@@ -1,23 +1,16 @@
 # PropertyOS customer mode
 
 ## Mandatory development policy
-Reuse the full upstream Pascal Editor and its native packages, host props, plugins, scene state, tools and camera controls. Configuration before customization; customization before new development. Do not recreate existing features or replace engines without explicit approval. Preserve upstream main and existing Decoratus production. Cloud-only development; no local PC installation. Do not provision paid infrastructure without approval.
+Reuse full upstream Pascal Editor, native scene schemas, tools, persistence and camera controls. Configuration before customization. Preserve upstream main and Decoratus production. Cloud only; no paid infrastructure without approval.
 
-## Customer experience
-Open directly inside one furnished room at an eye-level saved viewpoint. Default Decoratus experience: living room, selectable interior wall surfaces, paint, wallpaper, murals, tiles, panelling, furniture and custom artwork. Provide preset interior viewpoints, reset view, limited zoom and look-around. No exterior orbit, behind-wall views, roof/floor/site/structural editing or access to other rooms. Customer permissions must be enforced beyond hidden UI; isolate projects and validate permitted scene changes server-side before public release. Professional mode retains complete Pascal functionality.
+## Customer setup
+Ask number of rooms and shared ceiling height in metres. Generate a table of Room 1, Room 2, etc. with width and length inputs. Validate positive finite dimensions. Create independent rectangular blank room scenes grouped under one property project. No mandatory room labels, furniture, styles, doors or windows at setup. Dashboard lists rooms; customers may rename later without changing scene identity. Open selected room at eye level with neutral walls, floor and ceiling. Retain native opening placement and finish tools. Save independently and return to dashboard. No exterior orbit or behind-wall views. Professional mode remains unrestricted. Enforce permissions and project isolation before public release.
 
 ## Implementation order
-1. Audit existing editor host props, native preview/walkthrough, camera constraints, material tools, and scene initialization. Reuse existing behavior first.
-2. Run unmodified editor in private cloud preview using supported upstream setup. Use synthetic data only; never expose shared workspace to customers.
-3. Configure a customer host using the complete @pascal-app/editor package and existing extension points. Establish a single-room scene, saved opening view, restricted camera and tool set. Keep professional mode unchanged.
-4. Verify camera cannot leave room or expose wall backs via zoom, orbit, touch, keyboard, view switching or reset; verify permissions and project isolation. Test desktop/mobile.
-5. Add supplier materials and evaluate existing Decoratus renderer and 4K comparison work only after baseline passes.
+1. Private official runtime baseline: confirmed running in Codespaces on port 3002, version 1.1.6. Full monorepo dev failed with exit 137; reduced concurrency rejected by Turbo.
+2. Implement setup wizard and native scene creation using existing project/scene APIs. Verify graph schema and persistence first.
+3. Configure customer editor host, camera and allowed tools; verify desktop/mobile.
+4. Supplier materials and renderer integration after baseline passes.
 
-## Candidate upstream integration points (not yet validated)
-- packages/editor/README.md: host props, registered views, room selection and scene persistence.
-- packages/viewer/src/ui/components/viewer-opening-camera.tsx
-- packages/editor/src/components/editor/custom-camera-controls.tsx
-- packages/viewer/src/components/viewer/live-walkthrough-controller.tsx
-- apps/editor/components/scene-loader.tsx
-
-Status: requirements recorded; implementation, cloud runtime and tests pending.
+## Status
+Requirements updated. Official precompiled runtime is not the customized fork. Source changes and tests still pending.
