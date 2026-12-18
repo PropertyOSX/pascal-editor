@@ -30,7 +30,7 @@ export default async function SettingsPage() {
       <main className="mx-auto max-w-2xl px-6 py-10">
         <Link
           className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-muted-foreground text-sm transition-colors hover:bg-accent hover:text-foreground"
-          href="/"
+          href="/backoffice"
         >
           <ArrowLeft className="h-4 w-4" />
           All projects
