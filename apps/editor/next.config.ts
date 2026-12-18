@@ -4,6 +4,9 @@ import type { NextConfig } from 'next'
 
 const appDirectory = path.dirname(fileURLToPath(import.meta.url))
 const portableBuild = process.env.PASCAL_PORTABLE_BUILD === '1'
+// Amplify's SSR bundle has a 250 MiB limit. Preserve the actual 3D assets,
+// but avoid shipping production debugging maps or a duplicate image optimizer.
+const amplifyBuild = Boolean(process.env.AMPLIFY_NEXT_BUILD_TARGET)
 const nextConfig: NextConfig = {
   ...(process.env.PASCAL_AUTH === 'decoratus' && process.env.PASCAL_PUBLIC_URL
     ? { allowedDevOrigins: [new URL(process.env.PASCAL_PUBLIC_URL).hostname] }
@@ -76,6 +79,7 @@ const nextConfig: NextConfig = {
     },
   },
   experimental: {
+    ...(amplifyBuild ? { turbopackSourceMaps: false, serverSourceMaps: false } : {}),
     serverActions: {
       bodySizeLimit: '100mb',
     },
@@ -83,6 +87,7 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized:
       portableBuild ||
+      amplifyBuild ||
       (process.env.NEXT_PUBLIC_ASSETS_CDN_URL?.startsWith('http://localhost') ?? false),
     // Any https host stays allowed here even when PASCAL_ALLOWED_ASSET_ORIGINS
     // narrows `AssetUrl`: that variable is read at runtime and this list is
