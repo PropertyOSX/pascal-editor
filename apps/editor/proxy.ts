@@ -53,6 +53,9 @@ export function gateRequest(request: Request): NextResponse | null {
 
   if (sessionPrincipal(request)) return null
   if (isApi) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  if (process.env.PROPERTYOS_TEST_SSO_KEY && (pathname === '/' || pathname === '/customer' || pathname.startsWith('/customer/'))) {
+    return NextResponse.redirect('https://decoratus.co.uk/studio/')
+  }
   const login = new URL(
     '/login',
     process.env.PASCAL_AUTH === 'decoratus' ? process.env.PASCAL_PUBLIC_URL : request.url,
