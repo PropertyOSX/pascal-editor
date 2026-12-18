@@ -9,6 +9,7 @@ export async function POST(request: Request) {
   const origin=request.headers.get('origin')
   if(!key || origin!==DECORATUS_ORIGIN) return new NextResponse(null,{status:403})
   if(Number(request.headers.get('content-length'))>4096) return new NextResponse(null,{status:413})
+  if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return new NextResponse(null,{status:415})
   const form=await request.formData().catch(()=>null)
   const ticket=form?.get('ticket')
   const subject=typeof ticket==='string'?verifyHandoff(ticket,key):null
