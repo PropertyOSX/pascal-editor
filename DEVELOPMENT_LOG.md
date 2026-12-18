@@ -290,3 +290,8 @@ Outstanding
 - Per-customer room limits, backups and retention review, and moving this log to the private docs repo.
 - Rotate the temporary studio admin password; remove the unused `PROPERTYOS_TEST_CUSTOMER_EMAIL` setting; social-login still uses the `decoratus-web.backend.amplify.app` address.
 - Later: staff catalogue upload page, high-resolution rendering, faster and simpler room editor.
+
+## 2026-12-18 (late evening) — Disappearing item resolved
+
+- The owner confirmed on retest that items are no longer lost on refresh and everything saves correctly. The earlier report (item added about 19:10 UTC) was not reproduced; cause not established (likely a test made before the latest deployment finished or an edit refreshed before autosave ran). Removed from the open issues above.
+- Next from the owner's priority list: high-resolution curtain attachment, staff upload page, faster and simpler editor.
