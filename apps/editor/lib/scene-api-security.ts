@@ -1,3 +1,4 @@
+import { customerPathAllowed, customerPrincipal } from './decoratus-customer-auth'
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { FixedWindowLimiter, trustedClientAddress } from './rate-limit'
@@ -58,7 +59,7 @@ export function withSceneApiHeaders<T extends Response>(request: Request, respon
 
 function validateOrigin(request: Request): NextResponse | null {
   const origin = request.headers.get('origin')
-  if (!origin || isOriginAllowed(request, origin)) return null
+  if (!origin || isOriginAllowed(request, origin) || (customerPrincipal(request) && origin === 'https://propertyos-studio.amplify.app')) return null
   return sceneApiJson(request, { error: 'origin_not_allowed' }, { status: 403 })
 }
 
@@ -69,6 +70,11 @@ function validateOrigin(request: Request): NextResponse | null {
  * so a misconfigured deployment is loud rather than open.
  */
 function validateAuth(request: Request): NextResponse | null {
+  if (customerPrincipal(request)) {
+    if (!customerPathAllowed(new URL(request.url).pathname, request.method)) return sceneApiJson(request, {error:'customer_route_forbidden'}, {status:403})
+    if (request.method !== 'GET' && request.headers.get('origin') !== 'https://propertyos-studio.amplify.app') return sceneApiJson(request, {error:'origin_not_allowed'}, {status:403})
+    return null
+  }
   if (sessionPrincipal(request)) return null
 
   const token = process.env.PASCAL_SCENE_API_TOKEN
@@ -142,6 +148,8 @@ function rateLimitPerMinute(): number {
 }
 
 function credentialKey(request: Request): string {
+  const customer = customerPrincipal(request)
+  if (customer) return 'customer:'+customer
   if (sessionPrincipal(request)) return 'session'
   const token = process.env.PASCAL_SCENE_API_TOKEN
   const supplied = bearerToken(request) ?? request.headers.get('x-pascal-scene-token')
