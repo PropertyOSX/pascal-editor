@@ -5,10 +5,12 @@ import { liveView } from './live-view'
 // What a customer's room is made of; ceilings stay out so the sky lights the room from above.
 const ROOM_KINDS = ['wall', 'slab', 'item', 'door', 'window', 'stair'] as const
 const MAX_LONG_EDGE = 1600
-const MAX_SAMPLES = 256
+/** Passes drawn before the denoiser cleans the picture; it only runs once drawing stops. */
+export const PHOTO_PASSES = 32
 const MOVE_SETTLE_MS = 300
 const SKY_BLUR = 0.35
 const FRAME_BUDGET = 600_000
+const DENOISER_WEIGHTS_URL = '/oidn/rt_hdr_alb_nrm_small.tza'
 const ENVIRONMENT_URL = '/hdri/photo_studio_loft_hall_1k.hdr'
 
 type TracedMaterial = Material & {
@@ -76,10 +78,11 @@ export async function startPhotoRender({
   const live = liveView.camera as PerspectiveCamera | null
   if (!live?.isPerspectiveCamera) throw new Error('The 3D view is not ready yet.')
 
-  const [three, { WebGPUPathTracer, BlurredEnvMapGenerator }, { HDRLoader }] = await Promise.all([
+  const [three, { WebGPUPathTracer, BlurredEnvMapGenerator, OIDNDenoiser }, { HDRLoader }, { initUNetFromURL }] = await Promise.all([
     import('three/webgpu'),
     import('three-gpu-pathtracer/webgpu'),
     import('three/examples/jsm/loaders/HDRLoader.js'),
+    import('oidn-webgpu'),
   ])
 
   const scale = Math.min(1, MAX_LONG_EDGE / Math.max(width, height))
@@ -151,10 +154,14 @@ export async function startPhotoRender({
   const tracer = new WebGPUPathTracer(renderer)
   tracer.maxBounces = 6
   tracer.frameBudget = FRAME_BUDGET
-  tracer.maxSamples = MAX_SAMPLES
+  tracer.maxSamples = PHOTO_PASSES
   tracer.addEventListener('progress', (event) => {
     onProgress({ stage: event.stage, samples: event.samples?.avg ?? null })
   })
+  // The denoiser is a nicety: without it the picture still settles, only grainier.
+  try {
+    tracer.setDenoiser(new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: DENOISER_WEIGHTS_URL }))
+  } catch {}
   await tracer.setScene(buildScene(opening), camera)
 
   let stopped = false

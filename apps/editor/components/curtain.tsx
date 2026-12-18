@@ -2,14 +2,18 @@
 
 import { emitter, type SnapshotCapturedEvent, type SnapshotCaptureFailedEvent } from '@pascal-app/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { photoRenderSupported, startPhotoRender } from '@/lib/photo-render'
+import { PHOTO_PASSES, photoRenderSupported, startPhotoRender } from '@/lib/photo-render'
 
 const CAPTURE_TIMEOUT_MS = 60_000
 const SUPERSAMPLE = 3
 const PHOTO_SAMPLES_SHOWN = 2
-const PHOTO_SAMPLES_DONE = 256
 
-type PhotoState = { state: 'starting' | 'rendering' | 'failed'; samples: number; message?: string }
+type PhotoState = {
+  state: 'starting' | 'rendering' | 'failed'
+  samples: number
+  stage?: string
+  message?: string
+}
 
 type Frame = { left: number; top: number; width: number; height: number }
 
@@ -125,10 +129,12 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
       canvas,
       width: shot.frame.width,
       height: shot.frame.height,
-      onProgress: ({ samples }) => {
-        if (cancelled || samples === null) return
+      onProgress: ({ samples, stage }) => {
+        if (cancelled) return
         setPhoto((previous) =>
-          previous.state === 'failed' ? previous : { state: 'rendering', samples: Math.round(samples) },
+          previous.state === 'failed'
+            ? previous
+            : { state: 'rendering', stage, samples: samples === null ? previous.samples : Math.round(samples) },
         )
       },
       onError: fail,
@@ -328,7 +334,11 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
             >
               {photo.state === 'starting' && 'Starting the photo view…'}
               {photo.state === 'rendering' &&
-                `Photo render: ${photo.samples} of ${PHOTO_SAMPLES_DONE} passes${photo.samples >= PHOTO_SAMPLES_DONE ? ', done' : ''}`}
+                (photo.stage === 'denoising'
+                  ? 'Cleaning up the picture…'
+                  : photo.samples >= PHOTO_PASSES
+                    ? 'Photo render: done'
+                    : `Photo render: pass ${photo.samples} of ${PHOTO_PASSES}`)}
               {photo.state === 'failed' && photo.message}
             </div>
           )}
