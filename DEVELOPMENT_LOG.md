@@ -236,3 +236,30 @@ Outstanding: confirm the Amplify production build for this commit succeeds befor
 - `proxy.ts` matcher now skips `/icon.png` and `/apple-icon.png` (the sign-in gate would otherwise redirect the tab icon); `proxy.test.ts` updated to match.
 - Checks: not run. Dependencies cannot be installed in this sandbox (proxy refuses four GitHub plugin tarballs), so typecheck and `proxy.test.ts` are outstanding.
 - Next: run `proxy.test.ts` where dependencies install; after approval, fast-forward `propertyos/customer-mode` and create the studio deployment by hand.
+
+## 2026-12-18 — Session summary (Decoratus sign-in, old studio removed, tab icon, database in progress)
+
+Branch `propertyos/customer-mode` at the commit that carries this entry. Decoratus site is repo `Decoratusltd/decoratus-web` on `main`.
+
+Done today
+- Customer-facing hostname: studio is served at `studio.decoratus.co.uk` (Amplify custom domain, certificate issued). Both repos read the studio origin from `PROPERTYOS_STUDIO_ORIGIN`, defaulting to that address.
+- Open registration for testing: `app/api/studio/customer-launch/route.ts` in decoratus-web no longer restricts the hand-off to one allow-listed email; any verified Decoratus account gets a ticket (decoratus-web `1bc3f69`).
+- Old Decoratus "Review" prototype studio deleted from decoratus-web (`533ce7e`); signing in shows an "Opening your design studio" panel with a visible message if the hand-off fails.
+- Root cause of the sign-in loop found and fixed (decoratus-web `d7c26d0`): the launch code read a session value that nothing ever set, so it always stopped with "no session captured". The value is now captured from the sign-in client's own request through the `global.fetch` option. Confirmed working by the owner after the production deployment.
+- Studio tab icon: Pascal `favicon.ico` replaced by the Decoratus emblem (`app/icon.png`, `app/apple-icon.png`); `proxy.ts` matcher and `proxy.test.ts` exempt the icon paths from the sign-in gate.
+- GitHub checks added (`.github/workflows/propertyos-check.yml`): type check, gate tests, SQLite and Postgres storage tests against a Postgres 16 service. Final run green. Dependencies install on GitHub, so the sandbox install blocker no longer matters.
+- Postgres room store written and tested (see the previous entry); dormant until `PROPERTYOS_DATABASE_URL` is set.
+
+Production state
+- decoratus-web production deployed from `main` by hand in the Amplify console (automatic publish on push is off for production environments).
+- propertyos-studio production deploys from `propertyos/customer-mode` by hand. Latest commit on that branch is not necessarily deployed; check the Amplify deployment list.
+
+In progress
+- AWS RDS PostgreSQL instance `propertyos-studio` (London, db.t4g.micro, single instance, public access with password and SSL) is being created by the owner in the AWS console. Not yet confirmed Available.
+
+Outstanding
+- Finish the database, restrict its security group, set `PROPERTYOS_DATABASE_URL` on the studio app by hand in Amplify (never in source or chat), publish the studio, then sign in and confirm a room survives a redeploy.
+- Rooms stay in temporary storage until then; no per-customer room limits yet; isolation between customers is enforced in code by `workspace_id` (no Row Level Security yet).
+- Social-login still goes through the `decoratus-web.backend.amplify.app` address.
+- Rotate the temporary studio admin password before real customers; unused `PROPERTYOS_TEST_CUSTOMER_EMAIL` setting can be removed.
+- Later: staff catalogue upload page, high-resolution rendering, faster and simpler room editor, move this public log to the private docs repo.
