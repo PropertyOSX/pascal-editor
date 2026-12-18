@@ -4,7 +4,7 @@ export const DECORATUS_ORIGIN = 'https://decoratus.co.uk'
 const configuredStudioOrigin = process.env.PROPERTYOS_STUDIO_ORIGIN?.trim()
 export const STUDIO_ORIGIN = configuredStudioOrigin && /^https:\/\/[a-z0-9.-]+$/.test(configuredStudioOrigin)
   ? configuredStudioOrigin
-  : 'https://propertyos-studio.amplify.app'
+  : 'https://studio.decoratus.co.uk'
 const TTL = 45
 
 function mac(payload: string, key: string) {
