@@ -37,6 +37,7 @@ export default function Dashboard({ property, rooms }: { property?: string; room
     <main className="propertyRooms">
       <section>
         <small>PROPERTYOS / MY PROPERTY</small>
+        <form action="/api/auth/logout" method="post"><button type="submit">Return to sign-in</button></form>
         <h1>{property ? 'Your rooms' : 'Set up your property'}</h1>
         {property ? (
           <>
