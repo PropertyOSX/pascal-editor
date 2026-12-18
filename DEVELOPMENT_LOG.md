@@ -169,3 +169,5 @@ Deployment nitb5ajswc at commit a4f41275 completed successfully in eu-west-2; bu
 ## 2026-12-18 · owner access credential rotation
 
 Owner requested usable temporary admin access. Existing sensitive PASCAL_ADMIN_PASSWORD was not recoverable from GetDeployment. Rotated it in production as a SENSITIVE variable; supplied new temporary password only to owner in chat (not Git, logs, or this document). Deployment adm8e4q4p1 queued using the exact previously verified code commit a4f41275, deliberately avoiding potentially parallel branch changes. This is single-instance admin access, not multi-user authentication. Await deployment and verify production alias; prior deployment URL retains old credential. Future milestone: individual owner/customer accounts and backend authorisation; do not reuse temporary password for real customer data.
+
+Owner credential redeployment adm8e4q4p1 SUCCEEDED, build 13:40:41 UTC, deploy 13:40:56 UTC, production alias 100% routed to new deployment. Verified AWS status and exact code revision; owner login still to be exercised. No Git secrets or unrelated application changes.
