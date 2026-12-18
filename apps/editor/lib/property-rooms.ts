@@ -52,3 +52,32 @@ export function wallView(room: RoomInfo, index: number, fovDegrees: number, aspe
     distance,
   }
 }
+
+// Straight down on the floor, or up at the ceiling from near the floor with a lens wide enough for all of it.
+export function surfaceView(
+  room: RoomInfo,
+  surface: 'floor' | 'ceiling',
+  fovDegrees: number,
+  aspect: number,
+) {
+  const { width, length, height } = room
+  if (surface === 'floor') {
+    const tan = Math.tan((fovDegrees * Math.PI) / 360)
+    const distance = Math.max(length / 2 / tan, width / 2 / (tan * aspect)) * 1.15
+    return {
+      target: { x: 0, y: 0, z: 0 },
+      position: { x: 0, y: distance, z: distance * 0.04 },
+      fov: fovDegrees,
+    }
+  }
+  const eyeHeight = Math.min(0.25, height / 4)
+  const tilt = 0.2
+  const distance = (height - eyeHeight) / Math.cos(tilt)
+  const reach = Math.max(length / 2 / distance, width / 2 / (distance * aspect)) * 1.1
+  const fov = Math.min(100, Math.max(40, (2 * Math.atan(reach) * 180) / Math.PI))
+  return {
+    target: { x: 0, y: height, z: 0 },
+    position: { x: 0, y: eyeHeight, z: distance * Math.sin(tilt) },
+    fov,
+  }
+}

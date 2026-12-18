@@ -5,7 +5,7 @@ import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Box3, Vector3 } from 'three'
-import { orbitView, type RoomInfo, wallView } from '@/lib/property-rooms'
+import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
 
 export function CustomerMode() {
   useLayoutEffect(() => {
@@ -35,7 +35,7 @@ export function CustomerMode() {
 const VIEW_EVENT = 'customer-view'
 const WALL_NAMES = ['Wall 1', 'Wall 2', 'Wall 3', 'Wall 4']
 
-type CustomerView = 'room' | 0 | 1 | 2 | 3
+type CustomerView = 'room' | 'floor' | 'ceiling' | 0 | 1 | 2 | 3
 
 export function WallTabs() {
   const [active, setActive] = useState<CustomerView>('room')
@@ -58,6 +58,8 @@ export function WallTabs() {
     <div className="flex flex-wrap items-center gap-1">
       {tab('room', 'Whole room')}
       {WALL_NAMES.map((name, i) => tab(i as CustomerView, name))}
+      {tab('floor', 'Floor')}
+      {tab('ceiling', 'Ceiling')}
     </div>
   )
 }
@@ -68,11 +70,21 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
   const view = orbitView(room)
   const { x, y, z } = view.pan
   const action = CameraControlsImpl.ACTION
+  const lens = useRef<number | null>(null)
+  const sideLimit = Math.PI / 2 - 0.05
+  const setLens = (fov: number | null) => {
+    if (!('fov' in camera)) return
+    lens.current ??= camera.fov as number
+    camera.fov = fov ?? lens.current
+    camera.updateProjectionMatrix()
+  }
   const showRoom = (c: CameraControlsImpl, animate: boolean) => {
+    c.maxPolarAngle = sideLimit
     c.setTarget(view.target.x, view.target.y, view.target.z, animate)
     c.rotateTo(Math.PI / 5, Math.PI / 3, animate)
     c.dollyTo(view.start, animate)
   }
+  useEffect(() => () => setLens(null), [])
   useLayoutEffect(() => {
     const c = control.current
     if (!c) return
@@ -86,10 +98,14 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       const c = control.current
       if (!c) return
       const next = (event as CustomEvent<CustomerView>).detail
+      setLens(null)
       if (next === 'room') return showRoom(c, true)
       const fov = 'fov' in camera ? (camera.fov as number) : 50
       const aspect = 'aspect' in camera ? (camera.aspect as number) : 1.5
-      const w = wallView(room, next, fov, aspect)
+      c.maxPolarAngle = next === 'ceiling' ? Math.PI - 0.1 : sideLimit
+      const surface = next === 'floor' || next === 'ceiling' ? surfaceView(room, next, fov, aspect) : null
+      const w = surface ?? wallView(room, next, fov, aspect)
+      if (next === 'ceiling' && surface) setLens(surface.fov)
       c.setLookAt(
         w.position.x,
         w.position.y,
@@ -110,7 +126,7 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       minDistance={view.minDistance}
       maxDistance={view.maxDistance}
       minPolarAngle={0.2}
-      maxPolarAngle={Math.PI / 2 - 0.05}
+      maxPolarAngle={sideLimit}
       smoothTime={0.2}
       draggingSmoothTime={0.07}
       mouseButtons={{

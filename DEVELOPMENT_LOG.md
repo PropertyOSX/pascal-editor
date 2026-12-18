@@ -318,3 +318,10 @@ Outstanding
 - Added: a button strip (Whole room, Wall 1-4) in the customer toolbar. A wall button glides the camera square-on to that wall from inside the room with the whole wall in frame (`wallView` in `property-rooms.ts`); Whole room glides back to the orbit view. Buttons talk to the camera through a window event, since the 3D canvas is a separate React tree. Walls use Pascal's cutaway, so the near wall hides itself.
 - Not built: a true unfolding-walls animation.
 - Checks: GitHub propertyos-check green at 144667f (type check, tests). Not yet seen in a browser.
+
+## 2026-12-18 — Floor and ceiling views
+
+- Branch `claude/floor-ceiling`, from `propertyos/customer-mode` at 258f663.
+- Added Floor (straight down on the floor) and Ceiling (up at the ceiling from near the floor, with a temporary wide lens restored on any other view) buttons beside the wall buttons; `surfaceView` in `property-rooms.ts`, test added. Ceiling view lifts the upward tilt limit; Whole room restores it.
+- Known: dragging while in Ceiling view can tilt low; Whole room resets. Not yet seen in a browser.
+- Checks: recorded below once GitHub is green.

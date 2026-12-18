@@ -6,7 +6,7 @@ import { resolveCeilingHeight } from '@pascal-app/core'
 import { createSceneOperations } from '@pascal-app/mcp/operations'
 import { SqliteSceneStore } from '@pascal-app/mcp/storage'
 import { apiGraphSchema } from './graph-schema'
-import { orbitView, propertyInput, wallView } from './property-rooms'
+import { orbitView, propertyInput, surfaceView, wallView } from './property-rooms'
 import { blankRoom, saveProperty } from './property-scenes'
 
 const room = { number: 1, width: 4, length: 5, height: 2.6 }
@@ -87,6 +87,17 @@ test('each wall view faces its wall from inside the room side and frames all of 
     expect(eye(i).distance * tan * 2).toBeGreaterThan(room.height)
     expect(eye(i).distance * tan * 1.5 * 2).toBeGreaterThan(span)
   }
+})
+
+test('floor is seen from above and ceiling from below, inside the room height', () => {
+  const floor = surfaceView(room, 'floor', 50, 1.5)
+  expect(floor.position.y).toBeGreaterThan(floor.target.y)
+  const ceiling = surfaceView(room, 'ceiling', 50, 1.5)
+  expect(ceiling.position.y).toBeGreaterThan(0)
+  expect(ceiling.position.y).toBeLessThan(ceiling.target.y)
+  expect(ceiling.target.y).toBe(room.height)
+  expect(ceiling.fov).toBeGreaterThanOrEqual(40)
+  expect(ceiling.fov).toBeLessThanOrEqual(100)
 })
 
 test('failed property creation rolls back only new scenes and reports cleanup failures', async () => {
