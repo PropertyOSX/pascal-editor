@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   if (Number(request.headers.get('content-length')) > MAX_THUMBNAIL_BYTES)
     return sceneApiJson(request, { error: 'too_large' }, { status: 413 })
 
-  const operations = await getSceneOperations()
+  const operations = await getSceneOperations(request)
   if (!(await operations.loadStoredScene(id)))
     return sceneApiJson(request, { error: 'not_found' }, { status: 404 })
 
@@ -51,8 +51,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
   }
   const bytes = Buffer.concat(chunks, size)
-  await writeSceneThumbnail(id, bytes)
-  return sceneApiJson(request, { thumbnailUrl: await sceneThumbnailUrl(id) })
+  await writeSceneThumbnail(id, bytes, request)
+  return sceneApiJson(request, { thumbnailUrl: await sceneThumbnailUrl(id, request) })
 }
 
 export async function GET(request: Request, { params }: RouteParams) {
@@ -61,7 +61,7 @@ export async function GET(request: Request, { params }: RouteParams) {
   const { id } = await params
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
     return sceneApiJson(request, { error: 'invalid' }, { status: 400 })
-  const bytes = await readSceneThumbnail(id)
+  const bytes = await readSceneThumbnail(id, request)
   if (!bytes) return sceneApiJson(request, { error: 'not_found' }, { status: 404 })
   return withSceneApiHeaders(
     request,
