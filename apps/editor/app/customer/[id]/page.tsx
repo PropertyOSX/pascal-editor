@@ -1,0 +1,19 @@
+import { notFound } from 'next/navigation'
+import { SceneLoader } from '@/components/scene-loader'
+import { roomInfo } from '@/lib/property-rooms'
+import { getSceneOperations } from '@/lib/scene-store-server'
+
+export const dynamic = 'force-dynamic'
+export default async function RoomPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  if (!/^[a-z0-9-]{1,64}$/.test(id)) notFound()
+  const scene = await (await getSceneOperations()).loadStoredScene(id)
+  if (!scene?.projectId?.startsWith('property-')) notFound()
+  const { graph, ...meta } = scene
+  const site = graph.nodes[graph.rootNodeIds[0]!] as
+    | { metadata?: { propertyRoom?: unknown } }
+    | undefined
+  const room = roomInfo.safeParse(site?.metadata?.propertyRoom)
+  if (!room.success) notFound()
+  return <SceneLoader initialScene={graph} meta={meta} room={room.data} />
+}

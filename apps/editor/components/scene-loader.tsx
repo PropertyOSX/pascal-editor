@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PoolSectionBanner } from '@/components/pool-section-banner'
 import { countGraphNodes, isEmptyGraphOverwrite } from '@/lib/empty-graph-guard'
 import { useLocalArtifactStore } from '@/lib/local-artifact-store'
+import type { RoomInfo } from '@/lib/property-rooms'
 import {
   isPendingSceneGraphEcho,
   type PersistedSceneGraph,
@@ -28,6 +29,7 @@ import {
 import { downloadSnapshot } from '@/lib/snapshot-download'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
+import { CustomerCamera, CustomerMode } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { KitchenCommands } from './kitchen-browser'
 import { PaintPanel } from './paint-panel'
@@ -141,6 +143,7 @@ const SIDEBAR_TABS: (Omit<SidebarTab, 'label'> & {
 ]
 
 interface SceneLoaderProps {
+  room?: RoomInfo
   initialScene: SceneGraph
   meta: SceneMeta
 }
@@ -174,19 +177,22 @@ export function SceneLoader(props: SceneLoaderProps) {
     return () => document.body.classList.remove('dark')
   }, [])
   return (
-    <WebXRFeatureRuntime enabled={webXRInstalled}>
+    <WebXRFeatureRuntime enabled={!props.room && webXRInstalled}>
       <SceneEditor {...props} />
     </WebXRFeatureRuntime>
   )
 }
 
-function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
+function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps) {
   const i18n = usePascalI18n()
   const catalogVersion = i18n.getVersion()
   // biome-ignore lint/correctness/useExhaustiveDependencies: labels re-translate on a locale switch or a late registerMessages
   const sidebarTabs = useMemo(
-    () => SIDEBAR_TABS.map((tab) => ({ ...tab, label: i18n._(tab.label) })),
-    [i18n, catalogVersion],
+    () =>
+      SIDEBAR_TABS.filter((tab) => !room || ['build', 'paint', 'items'].includes(tab.id)).map(
+        (tab) => ({ ...tab, label: i18n._(tab.label) }),
+      ),
+    [i18n, catalogVersion, room],
   )
   // A rename must reach the autosave body, which sends `meta.name`.
   const [renamedTo, setRenamedTo] = useState<string | null>(null)
@@ -415,11 +421,22 @@ function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
         </div>
       )}
       <KitchenCommands />
+      {room && <CustomerMode />}
       <Editor
+        cameraControlsSlot={room ? <CustomerCamera room={room} /> : undefined}
         disablePostFx={lightPreview}
         immersive={vr?.session ? vr.immersive : undefined}
         layoutVersion="v2"
-        navbarSlot={<EditorNavbar name={meta.name} onRename={handleRename} sceneId={meta.id} />}
+        navbarSlot={
+          room ? (
+            <div className="flex gap-3 p-2">
+              <a href={`/customer?property=${meta.projectId}`}>← All rooms</a>
+              <strong>{meta.name}</strong>
+            </div>
+          ) : (
+            <EditorNavbar name={meta.name} onRename={handleRename} sceneId={meta.id} />
+          )
+        }
         onLoad={handleLoad}
         onSaveSerialized={handleSave}
         onThumbnailCapture={handleThumb}
@@ -427,19 +444,27 @@ function SceneEditor({ initialScene, meta: initialMeta }: SceneLoaderProps) {
         projectName={meta.name}
         sidebarTabs={sidebarTabs}
         viewerBanner={<PoolSectionBanner />}
-        viewerToolbarLeft={<EditorViewerToolbarLeft />}
+        viewerToolbarLeft={
+          room ? (
+            <span>Drag to look · Two fingers or right-drag to move</span>
+          ) : (
+            <EditorViewerToolbarLeft />
+          )
+        }
         viewerToolbarRight={
-          <EditorViewerToolbarRight
-            vrButton={
-              vr ? (
-                <PascalWebXRButton
-                  className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:bg-accent disabled:opacity-50"
-                  feature={vr}
-                />
-              ) : null
-            }
-            vrLabel="Enter VR"
-          />
+          room ? null : (
+            <EditorViewerToolbarRight
+              vrButton={
+                vr ? (
+                  <PascalWebXRButton
+                    className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:bg-accent disabled:opacity-50"
+                    feature={vr}
+                  />
+                ) : null
+              }
+              vrLabel="Enter VR"
+            />
+          )
         }
       />
     </div>

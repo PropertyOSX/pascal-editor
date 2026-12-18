@@ -14,3 +14,28 @@ Ask number of rooms and shared ceiling height in metres. Generate a table of Roo
 
 ## Status
 Requirements updated. Official precompiled runtime is not the customized fork. Source changes and tests still pending.
+
+## Development workflow on propertyos/customer-mode
+
+Read AGENTS.md and DEVELOPMENT_LOG.md before changing code. The initial status above describes the starting point. Use the latest log entry for verified progress.
+
+In a private cloud workspace with the pinned Bun and a current Node.js 24 runtime, run from the repository root:
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bash scripts/propertyos-dev.sh
+```
+
+Keep the forwarded port private. The script uses port 3003 by default. The separate packaged CLI on 3002 does not pick up source changes. The script emits workspace dependencies sequentially with TypeScript's --noCheck, creates the geometry sandbox and viewer theme, and starts only the native editor app. No Turbo watcher pool runs. Restart the script after changing a compiled package. Perform type checks separately from the memory-intensive dev server.
+
+- Start at /customer. Enter 1–100 rooms and a common clear height, then fill in the numbered width and length table in metres.
+- Bookmark /customer?property=… after creation. The native scene ID survives a dashboard rename. Each room is a separate Pascal scene sharing the property ID.
+- /customer/[id] uses the complete Pascal editor with a customer navigation configuration. Drag to look and use right-drag or two fingers to move. Return with All rooms. Pascal handles autosave.
+- / and /project/[id] retain professional editing. A private development environment is essential. The routes and camera constraints do not enforce tenant authorization. Keep the footprint rectangular and fixed during customer trials.
+
+Run focused checks after emitting dependencies:
+
+```sh
+bun test apps/editor/lib/property-scenes.test.ts
+git diff --check
+```

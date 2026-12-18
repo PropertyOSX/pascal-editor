@@ -296,6 +296,7 @@ export interface EditorProps {
 
   /** Host-owned content mounted inside the editor's React Three Fiber scene. */
   viewerSceneSlot?: ReactNode
+  cameraControlsSlot?: ReactNode
   /** Host-owned SVG content mounted in the transformed floor-plan scene. */
   floorplanSceneSlot?: ReactNode
 
@@ -989,6 +990,7 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
   isStudioMode,
   onThumbnailCapture,
   viewerSceneSlot,
+  cameraControlsSlot,
   presentationsReady,
 }: {
   isVersionPreviewMode: boolean
@@ -998,6 +1000,7 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
   isStudioMode: boolean
   onThumbnailCapture?: (blob: Blob, cameraData: SnapshotCameraData) => void
   viewerSceneSlot?: ReactNode
+  cameraControlsSlot?: ReactNode
   presentationsReady: boolean
 }) {
   // Studio mode is a clean render/snapshot surface — no selection or editing
@@ -1038,9 +1041,9 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
       {!(isLoading || noEditing) && <ToolManager />}
       {isFirstPersonMode && <FirstPersonControls />}
       {isCaptureMode && !isXRMode && <CaptureCameraRig />}
-      {!isXRMode && <CustomCameraControls sceneReady={!isLoading} />}
+      {!isXRMode && (cameraControlsSlot ?? <CustomCameraControls sceneReady={!isLoading} />)}
       <EditorThreeContextBridge />
-      {!isXRMode && <FollowPascal />}
+      {!isXRMode && !cameraControlsSlot && <FollowPascal />}
       {!isXRMode && <ThumbnailGenerator onThumbnailCapture={onThumbnailCapture} />}
       {!isXRMode && <VectorEdgeExtractor />}
       {!(isFirstPersonMode || isXRMode) && <SiteEdgeLabels />}
@@ -1280,6 +1283,7 @@ const ViewerCanvas = memo(function ViewerCanvas({
   presentationsReady,
   sceneDataPending,
   viewerSceneSlot,
+  cameraControlsSlot,
   floorplanSceneSlot,
   disablePostFx = false,
   immersive,
@@ -1302,6 +1306,7 @@ const ViewerCanvas = memo(function ViewerCanvas({
   presentationsReady: boolean
   sceneDataPending: boolean
   viewerSceneSlot?: ReactNode
+  cameraControlsSlot?: ReactNode
   floorplanSceneSlot?: ReactNode
   disablePostFx?: boolean
   immersive?: ViewerImmersiveSession
@@ -1499,6 +1504,7 @@ const ViewerCanvas = memo(function ViewerCanvas({
                   isVersionPreviewMode={isVersionPreviewMode}
                   onThumbnailCapture={onThumbnailCapture}
                   presentationsReady={presentationsReady}
+                  cameraControlsSlot={cameraControlsSlot}
                   viewerSceneSlot={viewerSceneSlot}
                 />
               </Viewer>
@@ -1660,6 +1666,7 @@ function EditorContent({
   inspectorFooter,
   multiSelectionFooter,
   viewerSceneSlot,
+  cameraControlsSlot,
   floorplanSceneSlot,
   projectId,
   onLoad,
@@ -2064,6 +2071,7 @@ function EditorContent({
       sceneDataPending={!showLoader && sceneData === 'loading'}
       sceneReadyKey={sceneReadyKey}
       showLoader={showLoader}
+      cameraControlsSlot={cameraControlsSlot}
       viewerSceneSlot={viewerSceneSlot}
       floorplanSceneSlot={floorplanSceneSlot}
       immersive={immersive}

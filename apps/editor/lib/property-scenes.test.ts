@@ -1,0 +1,81 @@
+import { expect, test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { resolveCeilingHeight } from '@pascal-app/core'
+import { createSceneOperations } from '@pascal-app/mcp/operations'
+import { SqliteSceneStore } from '@pascal-app/mcp/storage'
+import { apiGraphSchema } from './graph-schema'
+import { cameraBox, containEye, propertyInput } from './property-rooms'
+import { blankRoom, saveProperty } from './property-scenes'
+
+const room = { number: 1, width: 4, length: 5, height: 2.65 }
+test('positive finite measurements and bounded count', () => {
+  for (const n of [0, -2, NaN, Infinity]) {
+    expect(propertyInput.safeParse({ height: n, rooms: [room] }).success).toBe(false)
+    expect(propertyInput.safeParse({ height: 2, rooms: [{ ...room, width: n }] }).success).toBe(
+      false,
+    )
+  }
+  expect(propertyInput.safeParse({ height: 2, rooms: [] }).success).toBe(false)
+})
+test('native envelope has measured clear height and internal spans', () => {
+  const graph = blankRoom(room)
+  const nodes = Object.values(graph.nodes)
+  const walls = nodes.filter((n) => n.type === 'wall')
+  expect(walls).toHaveLength(4)
+  expect(nodes.filter((n) => ['door', 'window', 'item'].includes(n.type))).toHaveLength(0)
+  const ceiling = nodes.find((n) => n.type === 'ceiling')!
+  const slab = nodes.find((n) => n.type === 'slab')!
+  expect(resolveCeilingHeight(ceiling, graph.nodes) - slab.elevation).toBeCloseTo(room.height)
+  expect(
+    walls.map((w) => Math.hypot(w.start[0] - w.end[0], w.start[1] - w.end[1]) - w.thickness),
+  ).toEqual([4, 5, 4, 5].map((n) => expect.closeTo(n)))
+  const box = cameraBox(room)
+  expect(box.eye - slab.elevation).toBeCloseTo(1.6)
+  expect(box.x).toBeLessThan(room.width / 2)
+  expect(box.z).toBeLessThan(room.length / 2)
+})
+test('independent SQLite scenes survive reopening and rename', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'propertyos-'))
+  const open = () =>
+    createSceneOperations({ store: new SqliteSceneStore({ databasePath: join(dir, 'test.db') }) })
+  try {
+    const ops = open()
+    const projectId = await saveProperty(
+      ops,
+      { height: room.height, rooms: [room, { width: 6, length: 3 }] },
+      null,
+    )
+    const rooms = await ops.listScenes({ projectId })
+    expect(rooms).toHaveLength(2)
+    const first = rooms.find((s) => s.name === 'Room 1')!
+    const second = rooms.find((s) => s.name === 'Room 2')!
+    const before = await ops.loadStoredScene(first.id)
+    await ops.renameStoredScene(first.id, 'Kitchen', { expectedVersion: first.version })
+    const reopened = open()
+    const after = await reopened.loadStoredScene(first.id)
+    expect(after?.name).toBe('Kitchen')
+    expect(after?.graph).toEqual(before?.graph)
+    expect(apiGraphSchema.safeParse(after?.graph).success).toBe(true)
+    const other = await reopened.loadStoredScene(second.id)
+    expect(other?.name).toBe('Room 2')
+    expect(other?.graph.rootNodeIds).not.toEqual(after?.graph.rootNodeIds)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('orbit, pan and framing cannot cross any face or change eye height', () => {
+  for (const dimensions of [room, { ...room, width: 0.6, length: 0.7, height: 1.2 }]) {
+    const bounds = cameraBox(dimensions)
+    for (const delta of [-1000, 1000]) {
+      const p = { x: delta, y: -delta, z: -delta }
+      containEye(p, bounds)
+      expect(Math.abs(p.x)).toBeLessThan(dimensions.width / 2)
+      expect(Math.abs(p.z)).toBeLessThan(dimensions.length / 2)
+      expect(p.y).toBe(bounds.eye)
+      expect(p.y).toBeLessThan(dimensions.height)
+    }
+  }
+})

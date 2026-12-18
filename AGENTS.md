@@ -38,3 +38,9 @@ Use the Bun version in `package.json`. Run focused checks for the changed behavi
 - Old scenes must still load after your change (E-003).
 - Never cite private-repo plan paths from this repo (E-015).
 - Complete authorized work; honor review-only requests. Merge on green required CI and actual GitHub reviews, resolving P0/P1 findings. No fleet approval is needed. Reuse authorization; obtain it for secrets, spend, new access, sign-ins, destructive or access-widening data, and messages under a person's name. Preserve checks and branch protection.
+
+## PropertyOS session handoff
+
+Before any development session, read PROPERTYOS_CUSTOMER_MODE.md in full and then DEVELOPMENT_LOG.md. These are mandatory alongside the upstream instructions above. Work on propertyos/customer-mode in cloud development only. Preserve main, production and the independent professional editor. Prefer native configuration and APIs.
+
+Before finishing each session, append a dated entry to DEVELOPMENT_LOG.md with the branch and revision, changes, exact checks and results, outstanding issues and the next executable steps. Record no credentials or customer data. Commit the handoff with the work.

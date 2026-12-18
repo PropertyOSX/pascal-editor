@@ -1,0 +1,15 @@
+.propertyRooms{height:100dvh;overflow:auto;background:#f4f3ee;color:#193c38;padding:clamp(16px,5vw,64px)}
+.propertyRooms section{max-width:860px;margin:auto}
+.propertyRooms small{letter-spacing:.16em;font-size:11px}
+.propertyRooms h1{font:clamp(32px,5vw,56px)/1.15 Georgia,serif;margin:12px 0 28px}
+.propertyRooms h2{font:28px Georgia,serif;margin:8px 0 22px;overflow-wrap:anywhere}
+.propertyRooms .roomCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px;margin:24px 0}
+.propertyRooms article{background:white;border:1px solid #d2dbd7;border-radius:12px;padding:22px}
+.propertyRooms input{display:block;min-width:0;width:100%;padding:12px;background:white;border:1px solid #afc3bd;color:#142e29;border-radius:6px;margin:6px 0}
+.propertyRooms table{width:100%;margin:20px 0;text-align:left;table-layout:fixed}
+.propertyRooms :is(td,th){padding:6px}
+.propertyRooms tr{border-bottom:1px solid #c7d4cf}
+.propertyRooms button{background:#18493e;color:white;border-radius:8px;padding:12px 20px;cursor:pointer}
+.propertyRooms a{text-decoration:underline;text-underline-offset:4px}
+.propertyRooms summary{margin-top:18px;cursor:pointer}
+.propertyRooms [role=alert]{color:#a32c15;margin:15px 0}

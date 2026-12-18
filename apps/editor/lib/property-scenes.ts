@@ -1,0 +1,85 @@
+import { randomUUID } from 'node:crypto'
+import {
+  type AnyNode,
+  type AnyNodeId,
+  BuildingNode,
+  generateId,
+  LevelNode,
+  SiteNode,
+  SlabNode,
+  WallNode,
+} from '@pascal-app/core/schema'
+import { reconcileLevelStructure } from '@pascal-app/core/structure-kernel'
+import type { SceneOperations } from '@pascal-app/mcp/operations'
+import { apiGraphSchema } from './graph-schema'
+import { propertyInput, type RoomInfo, roomInfo } from './property-rooms'
+
+export function blankRoom(input: RoomInfo) {
+  const info = roomInfo.parse(input)
+  const site = SiteNode.parse({ metadata: { propertyRoom: info } })
+  const building = BuildingNode.parse({ parentId: site.id })
+  // Storey plane = clear height + walking surface + Pascal's 10 mm ceiling clearance.
+  const plane = info.height + SlabNode.shape.elevation.parse(undefined) + 0.01
+  const level = LevelNode.parse({ parentId: building.id, height: plane })
+  site.children = [building.id]
+  building.children = [level.id]
+  building.groundLevelId = level.id
+  // Wall axes sit half a wall outside the measured clear dimensions.
+  const x = info.width / 2 + 0.05,
+    z = info.length / 2 + 0.05
+  const corners = [
+    [-x, -z],
+    [x, -z],
+    [x, z],
+    [-x, z],
+  ]
+  const walls = corners.map((start, i) =>
+    WallNode.parse({
+      parentId: level.id,
+      start,
+      end: corners[(i + 1) % 4],
+      thickness: 0.1,
+      height: plane,
+    }),
+  )
+  level.children = walls.map((w) => w.id)
+  const nodes: Record<AnyNodeId, AnyNode> = Object.fromEntries(
+    [site, building, level, ...walls].map((n) => [n.id, n]),
+  )
+
+  const result = reconcileLevelStructure({ nodes, levelId: level.id, mintId: generateId })
+  for (const patch of result.patches) {
+    if (patch.op === 'create') {
+      const node = patch.node
+      nodes[node.id] = node
+      if (node.parentId === level.id && !level.children.includes(node.id))
+        level.children.push(node.id)
+      if (node.type === 'zone') node.name = `Room ${info.number}`
+    } else if (patch.op === 'update') {
+      Object.assign(nodes[patch.id]!, patch.data)
+    } else throw Error('Unexpected removal in a blank room')
+  }
+  const graph = { nodes, rootNodeIds: [site.id] }
+  const kinds = new Set(Object.values(graph.nodes).map((node) => node.type))
+  if (!kinds.has('zone') || !kinds.has('slab') || !kinds.has('ceiling'))
+    throw Error('Pascal could not enclose that room. Check dimensions.')
+  apiGraphSchema.parse(graph)
+  return graph
+}
+
+export async function saveProperty(ops: SceneOperations, raw: unknown, ownerId: string | null) {
+  const input = propertyInput.parse(raw)
+  const projectId = `property-${randomUUID()}`
+  const saved: string[] = []
+  try {
+    for (const [i, room] of input.rooms.entries()) {
+      const graph = blankRoom({ ...room, number: i + 1, height: input.height })
+      const meta = await ops.saveScene({ name: `Room ${i + 1}`, projectId, ownerId, graph })
+      saved.push(meta.id)
+    }
+    return projectId
+  } catch (error) {
+    await Promise.allSettled(saved.map((id) => ops.deleteStoredScene(id)))
+    throw error
+  }
+}
