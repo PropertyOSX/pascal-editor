@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: RouteParams) {
   if (guard) return guard
 
   const { id } = await params
-  const operations = await getSceneOperations()
+  const operations = await getSceneOperations(request)
 
   if (!operations.canListSceneEvents) {
     return sceneApiJson(request, { error: 'scene_events_unavailable' }, { status: 501 })
