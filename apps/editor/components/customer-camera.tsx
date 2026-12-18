@@ -64,7 +64,7 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       }}
       touches={{
         one: action.TOUCH_ROTATE,
-        two: action.TOUCH_DOLLY_SCREEN_PAN,
+        two: action.TOUCH_DOLLY_TRUCK,
         three: action.NONE,
       }}
     />
