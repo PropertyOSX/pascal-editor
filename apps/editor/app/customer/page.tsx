@@ -1,3 +1,4 @@
+import { headers } from 'next/headers'
 import { getSceneOperations } from '@/lib/scene-store-server'
 import Dashboard from './dashboard'
 
@@ -10,7 +11,7 @@ export default async function Customer({
   const { property } = await searchParams
   const id = property && /^property-[a-f0-9-]{36}$/.test(property) ? property : undefined
   const scenes = id
-    ? await (await getSceneOperations()).listScenes({ projectId: id, limit: 100 })
+    ? await (await getSceneOperations(new Request('https://propertyos-studio.amplify.app', { headers: await headers() }))).listScenes({ projectId: id, limit: 100 })
     : []
   return (
     <Dashboard
