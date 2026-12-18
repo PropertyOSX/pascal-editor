@@ -6,7 +6,9 @@ import { safeNextPath } from '@/lib/safe-next-path'
 import { LoginForm } from './login-form'
 
 export const dynamic = 'force-dynamic'
-export const metadata: Metadata = { title: 'Sign in · Pascal' }
+export function generateMetadata(): Metadata {
+  return { title: process.env.AMPLIFY_APP_NAME === 'propertyos-studio' ? 'Sign in · PropertyOS Studio' : 'Sign in · Pascal' }
+}
 
 export default async function LoginPage({
   searchParams,
@@ -14,14 +16,15 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string }>
 }) {
   const studio = process.env.PASCAL_AUTH === 'decoratus'
+  const propertyOS = process.env.AMPLIFY_APP_NAME === 'propertyos-studio'
   const { next } = await searchParams
   const origin = resolvePublicUrl(
     new Request('http://localhost/login', { headers: await headers() }),
   )
   return (
-    <AppCard>
+    <AppCard brandName={propertyOS ? 'PropertyOS Studio' : undefined}>
       <h1 className="mt-6 font-semibold text-lg">
-        {studio ? 'Decoratus Design Studio' : 'Sign in to this editor'}
+        {propertyOS ? 'Sign in to your studio' : studio ? 'Decoratus Design Studio' : 'Sign in to this editor'}
       </h1>
       <p className="mt-1 text-muted-foreground text-sm">
         {studio ? (
@@ -36,7 +39,7 @@ export default async function LoginPage({
           'Enter the admin password set for this instance.'
         )}
       </p>
-      <LoginForm next={safeNextPath(next || (studio ? '/customer' : undefined), origin)} />
+      <LoginForm next={safeNextPath(next || (studio || propertyOS ? '/customer' : undefined), origin)} />
     </AppCard>
   )
 }
