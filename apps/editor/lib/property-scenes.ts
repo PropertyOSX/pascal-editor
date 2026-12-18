@@ -67,19 +67,32 @@ export function blankRoom(input: RoomInfo) {
   return graph
 }
 
-export async function saveProperty(ops: SceneOperations, raw: unknown, ownerId: string | null) {
+export async function saveProperty(
+  ops: Pick<SceneOperations, 'saveScene' | 'deleteStoredScene'>,
+  raw: unknown,
+  ownerId: string | null,
+) {
   const input = propertyInput.parse(raw)
   const projectId = `property-${randomUUID()}`
-  const saved: string[] = []
+  const saved: { id: string; version: number }[] = []
   try {
     for (const [i, room] of input.rooms.entries()) {
       const graph = blankRoom({ ...room, number: i + 1, height: input.height })
       const meta = await ops.saveScene({ name: `Room ${i + 1}`, projectId, ownerId, graph })
-      saved.push(meta.id)
+      saved.push({ id: meta.id, version: meta.version })
     }
     return projectId
   } catch (error) {
-    await Promise.allSettled(saved.map((id) => ops.deleteStoredScene(id)))
+    const failures: unknown[] = []
+    for (const { id, version } of saved) {
+      try {
+        await ops.deleteStoredScene(id, { expectedVersion: version })
+      } catch (failure) {
+        failures.push(failure)
+      }
+    }
+    if (failures.length)
+      throw new AggregateError([error, ...failures], `Incomplete rollback for ${projectId}`)
     throw error
   }
 }

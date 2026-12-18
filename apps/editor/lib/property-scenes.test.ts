@@ -79,3 +79,41 @@ test('orbit, pan and framing cannot cross any face or change eye height', () => 
     }
   }
 })
+
+test('failed property creation rolls back only new scenes and reports cleanup failures', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'propertyos-'))
+  try {
+    const ops = createSceneOperations({
+      store: new SqliteSceneStore({ databasePath: join(dir, 'test.db') }),
+    })
+    const existing = await saveProperty(ops, { height: room.height, rooms: [room] }, null)
+    for (const failCleanup of [false, true]) {
+      const saved: string[] = []
+      const attempt = saveProperty(
+        {
+          ...ops,
+          async saveScene(input) {
+            if (saved.length === 2) throw Error('storage full')
+            const meta = await ops.saveScene(input)
+            saved.push(meta.id)
+            return meta
+          },
+          async deleteStoredScene(id, options) {
+            if (failCleanup && id === saved[0])
+              await ops.renameStoredScene(id, 'Concurrent edit', options)
+            return ops.deleteStoredScene(id, options)
+          },
+        },
+        { height: room.height, rooms: [room, room, room] },
+        null,
+      )
+      await expect(attempt).rejects.toThrow(failCleanup ? 'Incomplete rollback' : 'storage full')
+      expect(saved).toHaveLength(2)
+      expect(Boolean(await ops.loadStoredScene(saved[0]!))).toBe(failCleanup)
+      expect(await ops.loadStoredScene(saved[1]!)).toBeFalsy()
+      expect(await ops.listScenes({ projectId: existing })).toHaveLength(1)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
