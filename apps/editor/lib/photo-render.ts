@@ -34,7 +34,7 @@ function visibleThroughParents(object: Object3D) {
 function liveRoomMeshes(): Mesh[] {
   const meshes: Mesh[] = []
   for (const kind of ROOM_KINDS) {
-    for (const id of sceneRegistry.byType[kind]) {
+    for (const id of sceneRegistry.byType[kind] ?? []) {
       sceneRegistry.nodes.get(id)?.traverse((child) => {
         const mesh = child as Mesh & { isSkinnedMesh?: boolean; isInstancedMesh?: boolean }
         if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh) return
