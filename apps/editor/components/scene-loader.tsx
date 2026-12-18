@@ -30,7 +30,7 @@ import { downloadSnapshot } from '@/lib/snapshot-download'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
 import { Curtain } from './curtain'
-import { CustomerCamera, CustomerMode } from './customer-camera'
+import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { KitchenCommands } from './kitchen-browser'
 import { PaintPanel } from './paint-panel'
@@ -447,7 +447,7 @@ function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps
         viewerBanner={<PoolSectionBanner />}
         viewerToolbarLeft={
           room ? (
-            <span>Drag to turn · Scroll or pinch to zoom · Right-drag to move</span>
+            <WallTabs />
           ) : (
             <EditorViewerToolbarLeft />
           )

@@ -6,7 +6,7 @@ import { resolveCeilingHeight } from '@pascal-app/core'
 import { createSceneOperations } from '@pascal-app/mcp/operations'
 import { SqliteSceneStore } from '@pascal-app/mcp/storage'
 import { apiGraphSchema } from './graph-schema'
-import { orbitView, propertyInput } from './property-rooms'
+import { orbitView, propertyInput, wallView } from './property-rooms'
 import { blankRoom, saveProperty } from './property-scenes'
 
 const room = { number: 1, width: 4, length: 5, height: 2.6 }
@@ -72,6 +72,20 @@ test('the orbit view starts inside its own zoom range and pans only within the r
     expect(view.pan.x).toBe(dimensions.width / 2)
     expect(view.pan.z).toBe(dimensions.length / 2)
     expect(view.target.y).toBeLessThan(dimensions.height)
+  }
+})
+
+test('each wall view faces its wall from inside the room side and frames all of it', () => {
+  const eye = (i: number) => wallView(room, i, 50, 1.5)
+  expect(eye(0).position.z).toBeGreaterThan(eye(0).target.z)
+  expect(eye(1).position.x).toBeLessThan(eye(1).target.x)
+  expect(eye(2).position.z).toBeLessThan(eye(2).target.z)
+  expect(eye(3).position.x).toBeGreaterThan(eye(3).target.x)
+  const tan = Math.tan((50 * Math.PI) / 360)
+  for (let i = 0; i < 4; i++) {
+    const span = i % 2 === 0 ? room.width : room.length
+    expect(eye(i).distance * tan * 2).toBeGreaterThan(room.height)
+    expect(eye(i).distance * tan * 1.5 * 2).toBeGreaterThan(span)
   }
 })
 

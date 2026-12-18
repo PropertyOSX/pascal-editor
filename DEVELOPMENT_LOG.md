@@ -311,3 +311,10 @@ Outstanding
 - Changes: `customer-camera.tsx` now orbits the room centre (left-drag turn, wheel/pinch zoom, right-drag pan limited to the room, eased motion, never under the floor), starts on a whole-room dollhouse view, and walls use Pascal's cutaway so the view is clear from outside. `property-rooms.ts` `cameraBox`/`containEye` replaced by `orbitView`; test updated. Professional editor camera untouched.
 - Checks: GitHub `propertyos-check` green at 9cf589c (type check, tests). Not yet seen in a browser.
 - Next: customer to try zoom/orbit feel; tune speeds and start angle from feedback.
+
+## 2026-12-18 — Wall-by-wall views
+
+- Branch `claude/wall-views`, from `claude/room-camera` (fd0f02c, live on `propertyos/customer-mode`).
+- Added: a button strip (Whole room, Wall 1-4) in the customer toolbar. A wall button glides the camera square-on to that wall from inside the room with the whole wall in frame (`wallView` in `property-rooms.ts`); Whole room glides back to the orbit view. Buttons talk to the camera through a window event, since the 3D canvas is a separate React tree. Walls use Pascal's cutaway, so the near wall hides itself.
+- Not built: a true unfolding-walls animation.
+- Checks: recorded below once GitHub is green. Not yet seen in a browser.

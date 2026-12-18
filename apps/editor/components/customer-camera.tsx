@@ -2,9 +2,10 @@
 import { useEditor } from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
 import { CameraControls, CameraControlsImpl } from '@react-three/drei'
-import { useLayoutEffect, useRef } from 'react'
+import { useThree } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Box3, Vector3 } from 'three'
-import { orbitView, type RoomInfo } from '@/lib/property-rooms'
+import { orbitView, type RoomInfo, wallView } from '@/lib/property-rooms'
 
 export function CustomerMode() {
   useLayoutEffect(() => {
@@ -31,21 +32,77 @@ export function CustomerMode() {
   return null
 }
 
+const VIEW_EVENT = 'customer-view'
+const WALL_NAMES = ['Wall 1', 'Wall 2', 'Wall 3', 'Wall 4']
+
+type CustomerView = 'room' | 0 | 1 | 2 | 3
+
+export function WallTabs() {
+  const [active, setActive] = useState<CustomerView>('room')
+  const show = (view: CustomerView) => {
+    setActive(view)
+    window.dispatchEvent(new CustomEvent<CustomerView>(VIEW_EVENT, { detail: view }))
+  }
+  const tab = (view: CustomerView, label: string) => (
+    <button
+      aria-pressed={active === view}
+      className={`rounded px-2 py-1 text-xs font-medium ${active === view ? 'bg-accent' : ''}`}
+      key={label}
+      onClick={() => show(view)}
+      type="button"
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {tab('room', 'Whole room')}
+      {WALL_NAMES.map((name, i) => tab(i as CustomerView, name))}
+    </div>
+  )
+}
+
 export function CustomerCamera({ room }: { room: RoomInfo }) {
   const control = useRef<CameraControlsImpl>(null)
+  const camera = useThree((s) => s.camera)
   const view = orbitView(room)
   const { x, y, z } = view.pan
   const action = CameraControlsImpl.ACTION
+  const showRoom = (c: CameraControlsImpl, animate: boolean) => {
+    c.setTarget(view.target.x, view.target.y, view.target.z, animate)
+    c.rotateTo(Math.PI / 5, Math.PI / 3, animate)
+    c.dollyTo(view.start, animate)
+  }
   useLayoutEffect(() => {
     const c = control.current
     if (!c) return
     c.setBoundary(new Box3(new Vector3(-x, 0, -z), new Vector3(x, y, z)))
-    c.setTarget(view.target.x, view.target.y, view.target.z, false)
-    c.rotateTo(Math.PI / 5, Math.PI / 3, false)
-    c.dollyTo(view.start, false)
+    showRoom(c, false)
     c.update(0)
     useEditor.getState().setOpeningCameraSettled(true)
   }, [x, y, z, view.start, view.target.x, view.target.y, view.target.z])
+  useEffect(() => {
+    const onView = (event: Event) => {
+      const c = control.current
+      if (!c) return
+      const next = (event as CustomEvent<CustomerView>).detail
+      if (next === 'room') return showRoom(c, true)
+      const fov = 'fov' in camera ? (camera.fov as number) : 50
+      const aspect = 'aspect' in camera ? (camera.aspect as number) : 1.5
+      const w = wallView(room, next, fov, aspect)
+      c.setLookAt(
+        w.position.x,
+        w.position.y,
+        w.position.z,
+        w.target.x,
+        w.target.y,
+        w.target.z,
+        true,
+      )
+    }
+    window.addEventListener(VIEW_EVENT, onView)
+    return () => window.removeEventListener(VIEW_EVENT, onView)
+  })
   return (
     <CameraControls
       ref={control}

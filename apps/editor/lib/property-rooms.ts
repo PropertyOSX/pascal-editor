@@ -28,3 +28,27 @@ export function orbitView({ width, length, height }: RoomInfo) {
     pan: { x: width / 2, y: height, z: length / 2 },
   }
 }
+
+// Square-on to one wall (0 north, 1 east, 2 south, 3 west), from the room side, whole wall in frame.
+export function wallView(room: RoomInfo, index: number, fovDegrees: number, aspect: number) {
+  const { width, length, height } = room
+  const sides = [
+    { at: [0, -length / 2], inward: [0, 1], span: width },
+    { at: [width / 2, 0], inward: [-1, 0], span: length },
+    { at: [0, length / 2], inward: [0, -1], span: width },
+    { at: [-width / 2, 0], inward: [1, 0], span: length },
+  ] as const
+  const side = sides[index % 4]!
+  const tan = Math.tan((fovDegrees * Math.PI) / 360)
+  const distance = Math.max(height / 2 / tan, side.span / 2 / (tan * aspect)) * 1.15
+  const target = { x: side.at[0], y: height * 0.5, z: side.at[1] }
+  return {
+    target,
+    position: {
+      x: target.x + side.inward[0] * distance,
+      y: target.y + distance * 0.04,
+      z: target.z + side.inward[1] * distance,
+    },
+    distance,
+  }
+}
