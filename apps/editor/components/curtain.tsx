@@ -319,7 +319,7 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               style={{
                 position: 'absolute',
                 left: 12,
-                top: 12,
+                bottom: 30,
                 maxWidth: '60%',
                 fontSize: 11,
                 color: '#fff',

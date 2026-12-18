@@ -7,6 +7,8 @@ const ROOM_KINDS = ['wall', 'slab', 'item', 'door', 'window', 'stair'] as const
 const MAX_LONG_EDGE = 1600
 const MAX_SAMPLES = 256
 const MOVE_SETTLE_MS = 300
+const SKY_BLUR = 0.35
+const FRAME_BUDGET = 600_000
 const ENVIRONMENT_URL = '/hdri/photo_studio_loft_hall_1k.hdr'
 
 type TracedMaterial = Material & {
@@ -74,7 +76,7 @@ export async function startPhotoRender({
   const live = liveView.camera as PerspectiveCamera | null
   if (!live?.isPerspectiveCamera) throw new Error('The 3D view is not ready yet.')
 
-  const [three, { WebGPUPathTracer }, { HDRLoader }] = await Promise.all([
+  const [three, { WebGPUPathTracer, BlurredEnvMapGenerator }, { HDRLoader }] = await Promise.all([
     import('three/webgpu'),
     import('three-gpu-pathtracer/webgpu'),
     import('three/examples/jsm/loaders/HDRLoader.js'),
@@ -94,6 +96,11 @@ export async function startPhotoRender({
 
   const environment = await new HDRLoader().loadAsync(ENVIRONMENT_URL)
   environment.mapping = three.EquirectangularReflectionMapping
+  // A softened sky has no small bright spots, so the picture settles in far fewer passes.
+  const blurrer = new BlurredEnvMapGenerator(renderer)
+  const softSky = await blurrer.generate(environment, SKY_BLUR)
+  blurrer.dispose()
+  environment.dispose()
 
   const camera = new three.PerspectiveCamera(live.fov, canvas.width / canvas.height, 0.05, 1000)
   const followLiveCamera = () => {
@@ -111,7 +118,7 @@ export async function startPhotoRender({
 
   const buildScene = (meshes: Mesh[]) => {
     const scene = new three.Scene()
-    scene.environment = environment
+    scene.environment = softSky
     scene.background = new three.Color('#e8e5e0')
     for (const source of meshes) {
       source.updateWorldMatrix(true, false)
@@ -143,6 +150,7 @@ export async function startPhotoRender({
   let shown = signature(opening)
   const tracer = new WebGPUPathTracer(renderer)
   tracer.maxBounces = 6
+  tracer.frameBudget = FRAME_BUDGET
   tracer.maxSamples = MAX_SAMPLES
   tracer.addEventListener('progress', (event) => {
     onProgress({ stage: event.stage, samples: event.samples?.avg ?? null })
@@ -197,7 +205,7 @@ export async function startPhotoRender({
       cancelAnimationFrame(frame)
       if (settleTimer) clearTimeout(settleTimer)
       tracer.dispose()
-      environment.dispose()
+      softSky.dispose()
       renderer.dispose()
     },
   }
