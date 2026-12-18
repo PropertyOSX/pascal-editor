@@ -59,7 +59,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
 }
 
 /** A centred card for single-purpose pages (sign-in, setup, not found). */
-export function AppCard({ children, className }: { children: ReactNode; className?: string }) {
+export function AppCard({ children, className, brandName }: { children: ReactNode; className?: string; brandName?: string }) {
   return (
     <AppShell className="flex items-center justify-center p-6">
       <div
@@ -68,7 +68,7 @@ export function AppCard({ children, className }: { children: ReactNode; classNam
           className,
         )}
       >
-        <PascalLogo className="h-4" />
+        {brandName ? <div className="font-semibold text-sm tracking-wide">{brandName}</div> : <PascalLogo className="h-4" />}
         {children}
       </div>
     </AppShell>
