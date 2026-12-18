@@ -4,7 +4,7 @@ import { emitter, type SnapshotCapturedEvent, type SnapshotCaptureFailedEvent } 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 const CAPTURE_TIMEOUT_MS = 60_000
-const SUPERSAMPLE = 2
+const SUPERSAMPLE = 3
 
 type Frame = { left: number; top: number; width: number; height: number }
 
@@ -50,6 +50,7 @@ function captureView(projectId: string): Promise<Blob> {
       requestId,
       ephemeral: true,
       captureMode: 'viewport',
+      edges: 'off',
       supersample: SUPERSAMPLE,
     })
   })

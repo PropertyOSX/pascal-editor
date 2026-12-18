@@ -325,3 +325,10 @@ Outstanding
 - Added Floor (straight down on the floor) and Ceiling (up at the ceiling from near the floor, with a temporary wide lens restored on any other view) buttons beside the wall buttons; `surfaceView` in `property-rooms.ts`, test added. Ceiling view lifts the upward tilt limit; Whole room restores it.
 - Known: dragging while in Ceiling view can tilt low; Whole room resets. Not yet seen in a browser.
 - Checks: GitHub propertyos-check green at ba5970a (type check, tests).
+
+## 2026-12-18 — Curtain: cleaner, sharper picture
+
+- Branch `claude/curtain-quality-2`, from `propertyos/customer-mode` at edb0281.
+- Change: the Curtain capture turns off ink outlines (`edges: 'off'`, the drawn-line look) and renders at 3x instead of 2x (capped by Pascal's pixel limits). The capture already used Pascal's lighting pipeline (soft corner shadows, bounced light, sun and sky); this removes the sketch look and adds detail.
+- Not done: true photorealism (path tracing or AI image enhancement). Needs a decision on spend and a model key. Not yet seen in a browser.
+- Checks: recorded below once GitHub is green.
