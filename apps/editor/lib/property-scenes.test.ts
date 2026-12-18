@@ -9,7 +9,7 @@ import { apiGraphSchema } from './graph-schema'
 import { cameraBox, containEye, propertyInput } from './property-rooms'
 import { blankRoom, saveProperty } from './property-scenes'
 
-const room = { number: 1, width: 4, length: 5, height: 2.65 }
+const room = { number: 1, width: 4, length: 5, height: 2.6 }
 test('positive finite measurements and bounded count', () => {
   for (const n of [0, -2, NaN, Infinity]) {
     expect(propertyInput.safeParse({ height: n, rooms: [room] }).success).toBe(false)
