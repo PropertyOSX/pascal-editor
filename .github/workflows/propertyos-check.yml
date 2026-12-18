@@ -16,4 +16,5 @@ jobs:
       - name: Studio sign-in gate tests
         run: bun test apps/editor/proxy.test.ts
       - name: Storage tests
-        run: bun test packages/mcp/src/storage
+        working-directory: packages/mcp
+        run: bun test src/storage
