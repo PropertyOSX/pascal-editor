@@ -342,3 +342,11 @@ Outstanding
 - Checks: `check` job green (type check, sign-in gate tests, storage tests); `build` job green (production build compiled).
 - NOT verified: how it looks. No GPU in the sandbox or CI. Unknowns: whether Pascal's node materials and compressed finish textures trace correctly, brightness, speed on the customer's device, and the 512 px finish textures limit realism.
 - Next: customer to try the Photo view and report the picture; then tune lighting/bounces, convert unsupported materials, and replace 512 px finish images with 2K-4K sets via the staff upload page.
+
+## 2026-12-18 — Photo view: first live test and faster settling
+
+- Branch `claude/photo-faster`, from `claude/photo-curtain` (b32a5f6, live).
+- First real test by the customer on a furnished room (door, window, armchair, table, lamp): the path-traced right side lines up with the live camera and shows real sun shadows. Convergence was too slow: very grainy at the start, still speckled at 1 minute, clean at about 2 minutes. Not yet photoreal: dark navy default floor, flat grey walls, plain 512 px finishes, no window light in the traced scene.
+- Changes: the sky image is pre-blurred (`BlurredEnvMapGenerator`, 0.35) so it settles in fewer passes; `frameBudget` 250000 to 600000 (more work per frame; the tracer drops to a low-res preview while the camera moves); the pass counter moved to the bottom-left (it was hidden behind the Ground floor panel).
+- Checks: `check` and `build` jobs green on this branch.
+- Open: OIDN denoiser needs `rt_hdr_alb_nrm.tza` from RenderKit/oidn-weights; it is a Git LFS file the sandbox cannot download (clone gives a 132-byte pointer). Plan: have a GitHub Actions step fetch it and commit it under `apps/editor/public`. FSR upscaler (`@pmndrs/upscaler`) is the other speed-up. Window/area light, ceiling, and Decoratus 2K-4K finish sets are the realism work.
