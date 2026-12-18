@@ -236,3 +236,8 @@ Outstanding: confirm the Amplify production build for this commit succeeds befor
 - `proxy.ts` matcher now skips `/icon.png` and `/apple-icon.png` (the sign-in gate would otherwise redirect the tab icon); `proxy.test.ts` updated to match.
 - Checks: not run. Dependencies cannot be installed in this sandbox (proxy refuses four GitHub plugin tarballs), so typecheck and `proxy.test.ts` are outstanding.
 - Next: run `proxy.test.ts` where dependencies install; after approval, fast-forward `propertyos/customer-mode` and create the studio deployment by hand.
+
+## 2026-12-18 — Open the latest property after sign-in
+
+- Branch `claude/open-latest-property`. `/customer` without `?property=` now redirects to the customer's most recently edited property (first match of `listScenes`, newest first) instead of showing the create screen. Cause found from the studio access logs: autosave PUTs were succeeding (200) and rooms were stored, but nothing remembered which property to open after sign-in.
+- Checks: GitHub check on the branch (type check, gate tests, storage tests).
