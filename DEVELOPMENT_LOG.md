@@ -194,3 +194,11 @@ Integration acceptance: (1) signed-in customers enter the new PropertyOS room jo
 - AWS Studio production deployment `vm133r3bjf` (commit `95ef32b0`) succeeded at 14:18 UTC; Decoratus production deployment `arigphtm8m` (commit `3bf78979`) succeeded at 14:20 UTC. Both existing production configuration sets were verified intact after adding the separate sensitive test settings; no secrets or account identifiers logged.
 - Live unauthenticated Studio `/customer` redirected to `https://decoratus.co.uk/studio/` and displayed the existing Decoratus sign-in page in browser testing. No separate Pascal login needed for the intended test flow.
 - End-to-end real customer login, room creation and reopen still await the authorized tester signing in. Test remains allowlisted; temporary storage is not a durable database; no schema or IAM changes made.
+
+## 2026-12-18 · Claude session · branded studio address · base 3103f72
+
+Branch `claude/branded-studio-domain` (f9809aa, 0bc157e plus this entry). The studio hostname was hardcoded as `propertyos-studio.amplify.app` in `decoratus-handoff.ts`, two origin checks in `scene-api-security.ts` and the two `/customer` pages. It now comes from one exported `STUDIO_ORIGIN`, which reads `PROPERTYOS_STUDIO_ORIGIN` (validated as an https origin) and defaults to `https://studio.decoratus.co.uk`. The handoff ticket audience uses the same value, so the Decoratus site (`decoratus-web`, same change) must run the matching version. Custom domain `studio.decoratus.co.uk` is Active on the production environment with an issued certificate (owner console screenshot), DNS managed manually.
+
+Checks: no install or typecheck was possible in the Claude sandbox for this repo (proxy 403 on four GitHub plugin tarballs); edits are mechanical string-to-constant replacements. The Decoratus counterpart typechecked with `tsc --noEmit`. Not yet verified: live sign-in from decoratus.co.uk landing on studio.decoratus.co.uk, cookie behaviour on the new host.
+
+Outstanding: confirm the Amplify production build for this commit succeeds before updating Decoratus; test sign-in end to end; social-login callbacks still use the `decoratus-web.backend.amplify.app` backend address.
