@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server'
+import { customerPrincipal, customerPathAllowed } from '@/lib/decoratus-customer-auth'
 import { resolveAuthMode, sessionPrincipal } from '@/lib/self-host-auth'
 import { PASCAL_LOCALE_HEADER, resolveUiLocale } from '@/lib/ui-locale'
 
@@ -13,6 +14,7 @@ const OPEN_PATHS = new Set([
   '/api/health',
   '/api/auth/login',
   '/api/auth/logout',
+  '/api/auth/decoratus-customer',
 ])
 const OPEN_PREFIXES = ['/embed/']
 const SELF_GUARDED_API_PREFIXES = ['/api/scenes', '/api/artifacts']
@@ -29,8 +31,13 @@ export function proxy(request: NextRequest) {
 export function gateRequest(request: Request): NextResponse | null {
   const url = new URL(request.url)
   const { pathname } = url
-  if (OPEN_PATHS.has(pathname) || OPEN_PREFIXES.some((prefix) => pathname.startsWith(prefix)))
-    return null
+  if (pathname === '/api/auth/logout' || pathname === '/api/auth/decoratus-customer') return null
+  if (customerPrincipal(request)) {
+    if (customerPathAllowed(pathname, request.method)) return null
+    if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'customer_route_forbidden' }, { status: 403 })
+    return NextResponse.redirect(new URL('/customer', request.url))
+  }
+  if (OPEN_PATHS.has(pathname) || OPEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null
   if (SELF_GUARDED_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null
 
   const mode = resolveAuthMode(request)
