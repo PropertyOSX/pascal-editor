@@ -1,0 +1,19 @@
+name: PropertyOS checks
+on:
+  push:
+    branches: ['claude/**', 'propertyos/**']
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Studio sign-in gate tests
+        run: bun test apps/editor/proxy.test.ts
+      - name: Storage tests
+        run: bun test packages/mcp/src/storage
