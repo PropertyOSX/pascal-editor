@@ -5,6 +5,7 @@ import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Box3, Vector3 } from 'three'
+import { liveView } from '@/lib/live-view'
 import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
 
 export function CustomerMode() {
@@ -63,6 +64,18 @@ export function WallTabs() {
       {tab('ceiling', 'Ceiling')}
     </div>
   )
+}
+
+/** Lets the toolbar's Curtain follow the live camera from outside the 3D canvas. */
+export function LiveViewBridge() {
+  const camera = useThree((s) => s.camera)
+  useEffect(() => {
+    liveView.camera = camera
+    return () => {
+      if (liveView.camera === camera) liveView.camera = null
+    }
+  }, [camera])
+  return null
 }
 
 export function CustomerCamera({ room }: { room: RoomInfo }) {

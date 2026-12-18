@@ -2,9 +2,14 @@
 
 import { emitter, type SnapshotCapturedEvent, type SnapshotCaptureFailedEvent } from '@pascal-app/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { photoRenderSupported, startPhotoRender } from '@/lib/photo-render'
 
 const CAPTURE_TIMEOUT_MS = 60_000
 const SUPERSAMPLE = 3
+const PHOTO_SAMPLES_SHOWN = 2
+const PHOTO_SAMPLES_DONE = 256
+
+type PhotoState = { state: 'starting' | 'rendering' | 'failed'; samples: number; message?: string }
 
 type Frame = { left: number; top: number; width: number; height: number }
 
@@ -65,6 +70,9 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
   const [error, setError] = useState<string | null>(null)
   const [shot, setShot] = useState<{ url: string; frame: Frame } | null>(null)
   const [split, setSplit] = useState(50)
+  const [mode, setMode] = useState<'photo' | 'quick'>('photo')
+  const [photo, setPhoto] = useState<PhotoState>({ state: 'starting', samples: 0 })
+  const photoCanvas = useRef<HTMLCanvasElement>(null)
   const dragging = useRef(false)
   const urlRef = useRef<string | null>(null)
 
@@ -96,6 +104,46 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
     }
   }, [busy, projectId, release])
 
+  useEffect(() => {
+    const canvas = photoCanvas.current
+    if (!shot || mode !== 'photo' || !canvas) return
+    if (!photoRenderSupported()) {
+      setPhoto({
+        state: 'failed',
+        samples: 0,
+        message: 'This device cannot draw the photo view, so you are seeing the high-resolution picture.',
+      })
+      return
+    }
+    let cancelled = false
+    let render: { dispose(): void } | null = null
+    const fail = (error: Error) => {
+      if (!cancelled) setPhoto({ state: 'failed', samples: 0, message: error.message })
+    }
+    setPhoto({ state: 'starting', samples: 0 })
+    startPhotoRender({
+      canvas,
+      width: shot.frame.width,
+      height: shot.frame.height,
+      onProgress: ({ samples }) => {
+        if (cancelled || samples === null) return
+        setPhoto((previous) =>
+          previous.state === 'failed' ? previous : { state: 'rendering', samples: Math.round(samples) },
+        )
+      },
+      onError: fail,
+    })
+      .then((started) => {
+        if (cancelled) started.dispose()
+        else render = started
+      })
+      .catch((caught) => fail(caught instanceof Error ? caught : new Error('The photo view failed.')))
+    return () => {
+      cancelled = true
+      render?.dispose()
+    }
+  }, [shot, mode])
+
   const close = useCallback(() => {
     release()
     setShot(null)
@@ -109,6 +157,9 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
     },
     [shot],
   )
+
+  const photoShowing =
+    mode === 'photo' && photo.state === 'rendering' && photo.samples >= PHOTO_SAMPLES_SHOWN
 
   const fileName = `${roomName.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'room'} high resolution.png`
 
@@ -151,6 +202,23 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               clipPath: `inset(0 0 0 ${split}%)`,
             }}
           />
+          {mode === 'photo' && (
+            <canvas
+              key={shot.url}
+              ref={photoCanvas}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                clipPath: `inset(0 0 0 ${split}%)`,
+                visibility:
+                  photo.state === 'rendering' && photo.samples >= PHOTO_SAMPLES_SHOWN
+                    ? 'visible'
+                    : 'hidden',
+              }}
+            />
+          )}
           <div
             aria-label="Drag to compare the live view with the high resolution picture"
             aria-valuemax={100}
@@ -220,6 +288,13 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               pointerEvents: 'auto',
             }}
           >
+            <button
+              className="rounded border bg-background px-3 py-1 text-xs"
+              onClick={() => setMode((value) => (value === 'photo' ? 'quick' : 'photo'))}
+              type="button"
+            >
+              {mode === 'photo' ? 'Photo view: on' : 'Photo view: off'}
+            </button>
             <a className="rounded border bg-background px-3 py-1 text-xs" download={fileName} href={shot.url}>
               Download
             </a>
@@ -237,8 +312,26 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               textShadow: '0 1px 3px #000',
             }}
           >
-            Live view ← → High resolution
+            Live view ← → {photoShowing ? 'Photo render' : 'High resolution'}
           </div>
+          {mode === 'photo' && (
+            <div
+              style={{
+                position: 'absolute',
+                left: 12,
+                top: 12,
+                maxWidth: '60%',
+                fontSize: 11,
+                color: '#fff',
+                textShadow: '0 1px 3px #000',
+              }}
+            >
+              {photo.state === 'starting' && 'Starting the photo view…'}
+              {photo.state === 'rendering' &&
+                `Photo render: ${photo.samples} of ${PHOTO_SAMPLES_DONE} passes${photo.samples >= PHOTO_SAMPLES_DONE ? ', done' : ''}`}
+              {photo.state === 'failed' && photo.message}
+            </div>
+          )}
         </div>
       )}
     </>
