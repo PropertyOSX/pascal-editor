@@ -32,7 +32,7 @@ export function getSceneOperations(request?: Request): Promise<SceneOperations> 
       operations = (async () => {
         const storage = await import('@pascal-app/mcp/storage')
         const { createSceneOperations } = await import('@pascal-app/mcp/operations')
-        const store = await storage.createSceneStore({ ...process.env, PASCAL_DB_PATH: undefined, PASCAL_DATA_DIR: customerDataDir(principal) })
+        const store = await storage.createSceneStore({ ...process.env, PASCAL_DB_PATH: undefined, PASCAL_DATA_DIR: customerDataDir(principal), PROPERTYOS_WORKSPACE: principal })
         return createSceneOperations({ store })
       })()
       customerOperations.set(principal, operations)

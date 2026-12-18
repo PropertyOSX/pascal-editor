@@ -70,6 +70,7 @@
     "@modelcontextprotocol/server": "^2.5.0",
     "@pascal-app/geometry-script": "^1.1.6",
     "@pascal-app/lingo": "^0.5.0",
+    "pg": "8.13.1",
     "zod": ">=4.6.7 <4.7"
   },
   "devDependencies": {
