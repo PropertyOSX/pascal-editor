@@ -210,3 +210,14 @@ Checks: `bun install --frozen-lockfile --ignore-scripts` FAILED in the Claude sa
 Outstanding: install is blocked in this sandbox; database product and target AWS account networking not chosen or provisioned; no Postgres SceneStore adapter exists. Nothing deployed or pushed to other branches.
 
 Next: obtain a working install (CI runner, Codespace, or attach the four plugin repos), then add a `postgres` backend to the `SceneStore` union and implement the adapter against `propertyos-database/001_customer.sql` with the per-request `propertyos.account_id` / `propertyos.organization_id` transaction context, plus cross-account denial tests, before touching customer routes.
+
+## 2026-12-18 — Postgres room store (dormant until configured)
+
+- Branch `claude/customer-db-adapter`, fast-forwarded into `propertyos/customer-mode`.
+- Added `packages/mcp/src/storage/postgres-scene-store.ts` (+ `postgres-pool.ts`): same behaviour as the SQLite store, in Postgres, with every table keyed by `workspace_id` (one customer each). `createSceneStore` uses it only when `PROPERTYOS_DATABASE_URL` and `PROPERTYOS_WORKSPACE` are both set; the studio passes the customer principal as the workspace. With the variable unset nothing changes (temporary SQLite).
+- Added `pg` 8.13.1 (+ `@types/pg`) to `packages/mcp`; `bun.lock` changes are additive only.
+- Fixed a pre-existing type error in `apps/editor/lib/property-scenes.ts` (cast of child id).
+- Added `.github/workflows/propertyos-check.yml`: type check, `apps/editor/proxy.test.ts`, SQLite and Postgres store tests against a Postgres 16 service container. Dependencies install fine on GitHub, so the sandbox install blocker no longer matters.
+- Results (GitHub run on the final commit): type check pass; proxy tests 14 pass; storage tests 51 pass, 0 fail (9 Postgres tests incl. persistence across new store instances, cross-customer isolation, version conflicts, events).
+- Outstanding: create the production database in AWS and set `PROPERTYOS_DATABASE_URL` on the studio app (needs owner approval: cost); network path from Amplify compute to the database; per-customer room limits; Row Level Security (isolation is currently enforced in code by `workspace_id`).
+- Next: owner creates the database; set the variable; create a studio deployment; sign in and confirm a room survives a redeploy.
