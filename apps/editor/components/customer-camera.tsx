@@ -32,6 +32,7 @@ export function CustomerMode() {
   return null
 }
 
+type Vector3Like = { x: number; y: number; z: number }
 const VIEW_EVENT = 'customer-view'
 const WALL_NAMES = ['Wall 1', 'Wall 2', 'Wall 3', 'Wall 4']
 
@@ -103,9 +104,14 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       const fov = 'fov' in camera ? (camera.fov as number) : 50
       const aspect = 'aspect' in camera ? (camera.aspect as number) : 1.5
       c.maxPolarAngle = next === 'ceiling' ? Math.PI - 0.1 : sideLimit
-      const surface = next === 'floor' || next === 'ceiling' ? surfaceView(room, next, fov, aspect) : null
-      const w = surface ?? wallView(room, next, fov, aspect)
-      if (next === 'ceiling' && surface) setLens(surface.fov)
+      let w: { position: Vector3Like; target: Vector3Like }
+      if (typeof next === 'number') {
+        w = wallView(room, next, fov, aspect)
+      } else {
+        const surface = surfaceView(room, next, fov, aspect)
+        if (next === 'ceiling') setLens(surface.fov)
+        w = surface
+      }
       c.setLookAt(
         w.position.x,
         w.position.y,
