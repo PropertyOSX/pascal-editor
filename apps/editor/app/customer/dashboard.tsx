@@ -40,7 +40,7 @@ export default function Dashboard({ property, rooms }: { property?: string; room
         <h1>{property ? 'Your rooms' : 'Set up your property'}</h1>
         {property ? (
           <>
-            <p>Open a room to edit it in Pascal. Bookmark this page to return to your property.</p>
+            <p>Open a room to configure its design. Bookmark this page to return to your property.</p>
             <div className="roomCards">
               {rooms.map((room, index) => (
                 <article key={room.id}>
