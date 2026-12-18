@@ -1,0 +1,8 @@
+{
+  "name": "propertyos-studio",
+  "deploy": {
+    "install": "npm exec --yes --package=bun@1.4.4 -- bun install --frozen-lockfile --ignore-scripts",
+    "build": "npm exec --yes --package=bun@1.4.4 -- bash -c 'bash scripts/propertyos-dev.sh --prepare-only && cd apps/editor && npx --yes @aws-amplifygen3/adapter-nextjs'",
+    "output_directory": "apps/editor/.amplify"
+  }
+}
