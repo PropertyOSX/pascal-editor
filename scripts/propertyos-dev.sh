@@ -13,5 +13,6 @@ for package in core geometry-script viewer nodes ifc-converter mcp; do
   esac
   if [[ "$package" == geometry-script ]]; then (cd packages/geometry-script && bun scripts/build-sandbox.ts); fi
 done
+if [[ "${1:-}" == "--prepare-only" ]]; then exit 0; fi
 cd apps/editor
 exec bun run dev --port "${PORT:-3003}"
