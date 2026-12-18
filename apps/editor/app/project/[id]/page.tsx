@@ -27,7 +27,7 @@ export default async function ScenePage({ params }: { params: Promise<{ id: stri
         <p className="mt-1 text-muted-foreground text-sm">
           There is no project with id <code className="font-mono">{id}</code> on this editor.
         </p>
-        <Link className={cn(PRIMARY_PILL, 'mt-5')} href="/">
+        <Link className={cn(PRIMARY_PILL, 'mt-5')} href="/backoffice">
           All projects
         </Link>
       </AppCard>
