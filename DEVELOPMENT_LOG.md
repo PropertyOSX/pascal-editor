@@ -188,3 +188,9 @@ Integration acceptance: (1) signed-in customers enter the new PropertyOS room jo
 - Existing verified Decoratus sign-in is the customer entry point. Restricted signed short-lived server handoff, separate customer session, scoped scene routes and per-account temporary storage. Customer cannot use staff/editor administration routes. No new customer password, no credentials committed.
 - Local signed-ticket, expiry, tamper, isolated account workspace and route restriction tests passed. Decoratus Amplify preview build `h1oqhxbsti` succeeded. Existing Studio Amplify preview deployment `ugo1vsrwzy` queued for integration commit. Production remains unchanged pending explicit approval and successful build. End-to-end verified-account browser testing still outstanding.
 - Test storage is ephemeral, not production-grade persistent PostgreSQL; no live customer data should be entered. Ticket expires after 45 seconds; durable single-use replay protection remains a future hardening task.
+
+### Production deployment — approved and completed 2026-12-18
+
+- AWS Studio production deployment `vm133r3bjf` (commit `95ef32b0`) succeeded at 14:18 UTC; Decoratus production deployment `arigphtm8m` (commit `3bf78979`) succeeded at 14:20 UTC. Both existing production configuration sets were verified intact after adding the separate sensitive test settings; no secrets or account identifiers logged.
+- Live unauthenticated Studio `/customer` redirected to `https://decoratus.co.uk/studio/` and displayed the existing Decoratus sign-in page in browser testing. No separate Pascal login needed for the intended test flow.
+- End-to-end real customer login, room creation and reopen still await the authorized tester signing in. Test remains allowlisted; temporary storage is not a durable database; no schema or IAM changes made.
