@@ -78,6 +78,7 @@
     "@pascal-app/core": "^1.1.6",
     "@pascal/typescript-config": "*",
     "@types/node": "^26.6.12",
+    "@types/pg": "8.11.10",
     "typescript": "7.0.2"
   },
   "keywords": [
