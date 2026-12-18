@@ -202,3 +202,11 @@ Branch `claude/branded-studio-domain` (f9809aa, 0bc157e plus this entry). The st
 Checks: no install or typecheck was possible in the Claude sandbox for this repo (proxy 403 on four GitHub plugin tarballs); edits are mechanical string-to-constant replacements. The Decoratus counterpart typechecked with `tsc --noEmit`. Not yet verified: live sign-in from decoratus.co.uk landing on studio.decoratus.co.uk, cookie behaviour on the new host.
 
 Outstanding: confirm the Amplify production build for this commit succeeds before updating Decoratus; test sign-in end to end; social-login callbacks still use the `decoratus-web.backend.amplify.app` backend address.
+
+## 2026-12-18 — Decoratus tab icon
+
+- Branch `claude/decoratus-tab-icon`, from `propertyos/customer-mode` 9633670.
+- Replaced the Pascal `app/favicon.ico` with `app/icon.png` (192px) and `app/apple-icon.png` (180px), cropped from the Decoratus emblem.
+- `proxy.ts` matcher now skips `/icon.png` and `/apple-icon.png` (the sign-in gate would otherwise redirect the tab icon); `proxy.test.ts` updated to match.
+- Checks: not run. Dependencies cannot be installed in this sandbox (proxy refuses four GitHub plugin tarballs), so typecheck and `proxy.test.ts` are outstanding.
+- Next: run `proxy.test.ts` where dependencies install; after approval, fast-forward `propertyos/customer-mode` and create the studio deployment by hand.
