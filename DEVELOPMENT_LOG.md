@@ -267,3 +267,26 @@ Outstanding
 - Social-login still goes through the `decoratus-web.backend.amplify.app` address.
 - Rotate the temporary studio admin password before real customers; unused `PROPERTYOS_TEST_CUSTOMER_EMAIL` setting can be removed.
 - Later: staff catalogue upload page, high-resolution rendering, faster and simpler room editor, move this public log to the private docs repo.
+
+## 2026-12-18 (evening) — Permanent room storage live
+
+Branch `propertyos/customer-mode`. Production environment of `propertyos-studio` deployed by hand from it.
+
+Done
+- AWS: RDS PostgreSQL 18.3 instance `propertyos-studio` (eu-west-2, db.t4g.micro, 20 GiB gp2, single instance, public access, own security group `propertyos-studio-db` with port 5432 open to the internet, password and TLS required, no initial database name so the default `postgres` database is used). Created by the owner in the console. No credentials recorded here.
+- The owner added the connection string as `PROPERTYOS_DATABASE_URL` in the studio's Amplify environment (sslmode=no-verify; never in source or chat). The studio created its tables (`scenes`, `scene_revisions`, `scene_events`) on first use.
+- AWS MCP connector linked to this session (read logs and metrics, edit the security group). Used to read the studio's access and runtime logs (`/aws/amplifygen3/propertyos-studio/production/*`) and the database's CloudWatch metrics and error log.
+- Fix: `/customer` without `?property=` now redirects to the customer's most recently edited property (the studio did not remember which property to open after sign-in). Branch `claude/open-latest-property`, merged into `propertyos/customer-mode` at 85f8868.
+
+Verified
+- Autosave PUT requests to `/api/scenes/<id>` returned 200 (18:34-18:36 UTC) and were written to the database (connection and network activity on the instance, no errors in the Postgres log).
+- A room edited at about 18:34 UTC was still present after the studio restarted at 19:02 UTC and after sign-out and sign-in. The old temporary storage would not have survived that, so rooms are stored in the database. Owner confirmed the table he placed in room `d924023e0ca0` is shown.
+
+Open issue
+- The owner reports an item added at about 19:10 UTC disappeared on refresh. The studio logs after 18:41 UTC show static files only (no page or save requests), so it is not yet known whether this was log delay, a save the browser did not send, or a save error shown in the editor. Needs a screenshot of the editor right after an edit (save status text, address bar) and the matching log minute.
+
+Outstanding
+- Restrict the database firewall (currently open to the internet), use a verified TLS certificate instead of `sslmode=no-verify`, store the secret with Amplify's secret option, and consider Row Level Security (isolation is by `workspace_id` in code).
+- Per-customer room limits, backups and retention review, and moving this log to the private docs repo.
+- Rotate the temporary studio admin password; remove the unused `PROPERTYOS_TEST_CUSTOMER_EMAIL` setting; social-login still uses the `decoratus-web.backend.amplify.app` address.
+- Later: staff catalogue upload page, high-resolution rendering, faster and simpler room editor.
