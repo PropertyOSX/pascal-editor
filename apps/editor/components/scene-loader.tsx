@@ -29,6 +29,7 @@ import {
 import { downloadSnapshot } from '@/lib/snapshot-download'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
+import { Curtain } from './curtain'
 import { CustomerCamera, CustomerMode } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { KitchenCommands } from './kitchen-browser'
@@ -452,7 +453,9 @@ function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps
           )
         }
         viewerToolbarRight={
-          room ? null : (
+          room ? (
+            <Curtain projectId={meta.projectId ?? 'default'} roomName={meta.name} />
+          ) : (
             <EditorViewerToolbarRight
               vrButton={
                 vr ? (
