@@ -70,6 +70,6 @@ export const config = {
   // live, never by a file extension, since dynamic route segments accept dots.
   // Keep this in sync with the folders in `public/`.
   matcher: [
-    '/((?!_next/|icon\\.png$|apple-icon\\.png$|(?:audios|demos|fonts|hdri|icons|items|material|material-preview)/|[^/]+\\.svg$).*)',
+    '/((?!_next/|icon\\.png$|apple-icon\\.png$|(?:audios|demos|fonts|hdri|icons|items|material|material-preview|oidn)/|[^/]+\\.svg$).*)',
   ],
 }
