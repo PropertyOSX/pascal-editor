@@ -1,3 +1,4 @@
+import { customerPrincipal } from '@/lib/decoratus-customer-auth'
 import { type NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { countGraphNodes, isEmptyGraphOverwrite } from '@/lib/empty-graph-guard'
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   if (guard) return guard
 
   const { id } = await params
-  const operations = await getSceneOperations()
+  const operations = await getSceneOperations(request)
   try {
     const scene = await operations.loadStoredScene(id)
     if (!scene) {
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       request,
       {
         ...scene,
-        thumbnailUrl: scene.thumbnailUrl ?? (await sceneThumbnailUrl(id)),
+        thumbnailUrl: scene.thumbnailUrl ?? (await sceneThumbnailUrl(id, request)),
       },
       {
         headers: { ETag: `"${scene.version}"` },
@@ -94,7 +95,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   const ifMatch = parseIfMatch(request.headers.get('If-Match'))
   const expectedVersion = ifMatch ?? parsed.data.expectedVersion
 
-  const operations = await getSceneOperations()
+  const operations = await getSceneOperations(request)
   try {
     const existing = await operations.loadStoredScene(id)
     if (!existing) {
@@ -125,7 +126,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         parsed.data.thumbnailUrl === undefined ? existing.thumbnailUrl : parsed.data.thumbnailUrl,
       expectedVersion: expectedVersion ?? existing.version,
     })
-    await updateSharedSceneArtifacts(id)
+    if (!customerPrincipal(request)) await updateSharedSceneArtifacts(id)
     return sceneApiJson(request, meta, {
       headers: { ETag: `"${meta.version}"` },
     })
@@ -141,7 +142,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
   const { id } = await params
   const ifMatch = parseIfMatch(request.headers.get('If-Match'))
 
-  const operations = await getSceneOperations()
+  const operations = await getSceneOperations(request)
   try {
     const removed = await operations.deleteStoredScene(id, { expectedVersion: ifMatch })
     if (!removed) {
@@ -184,7 +185,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   const ifMatch = parseIfMatch(request.headers.get('If-Match'))
   const expectedVersion = ifMatch ?? parsed.data.expectedVersion
 
-  const operations = await getSceneOperations()
+  const operations = await getSceneOperations(request)
   try {
     const meta = await operations.renameStoredScene(id, parsed.data.name, { expectedVersion })
     return sceneApiJson(request, meta, {
@@ -222,7 +223,7 @@ async function handleStoreError(
     let currentVersion: number | undefined
     if (opts.includeCurrentVersionFor) {
       try {
-        const operations = await getSceneOperations()
+        const operations = await getSceneOperations(request)
         const current = await operations.loadStoredScene(opts.includeCurrentVersionFor)
         currentVersion = current?.version
       } catch {
