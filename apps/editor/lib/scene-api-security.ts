@@ -1,4 +1,5 @@
 import { customerPathAllowed, customerPrincipal } from './decoratus-customer-auth'
+import { STUDIO_ORIGIN } from './decoratus-handoff'
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { FixedWindowLimiter, trustedClientAddress } from './rate-limit'
@@ -59,7 +60,7 @@ export function withSceneApiHeaders<T extends Response>(request: Request, respon
 
 function validateOrigin(request: Request): NextResponse | null {
   const origin = request.headers.get('origin')
-  if (!origin || isOriginAllowed(request, origin) || (customerPrincipal(request) && origin === 'https://propertyos-studio.amplify.app')) return null
+  if (!origin || isOriginAllowed(request, origin) || (customerPrincipal(request) && origin === STUDIO_ORIGIN)) return null
   return sceneApiJson(request, { error: 'origin_not_allowed' }, { status: 403 })
 }
 
@@ -72,7 +73,7 @@ function validateOrigin(request: Request): NextResponse | null {
 function validateAuth(request: Request): NextResponse | null {
   if (customerPrincipal(request)) {
     if (!customerPathAllowed(new URL(request.url).pathname, request.method)) return sceneApiJson(request, {error:'customer_route_forbidden'}, {status:403})
-    if (request.method !== 'GET' && request.headers.get('origin') !== 'https://propertyos-studio.amplify.app') return sceneApiJson(request, {error:'origin_not_allowed'}, {status:403})
+    if (request.method !== 'GET' && request.headers.get('origin') !== STUDIO_ORIGIN) return sceneApiJson(request, {error:'origin_not_allowed'}, {status:403})
     return null
   }
   if (sessionPrincipal(request)) return null
