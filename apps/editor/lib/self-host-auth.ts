@@ -35,6 +35,15 @@ const LOGIN_MAX_TRACKED_KEYS = 10_000
 export type AuthMode = 'password' | 'open' | 'unconfigured'
 
 export function resolveAuthMode(request: Request, env: NodeJS.ProcessEnv = process.env): AuthMode {
+  if (env.PASCAL_AUTH === 'decoratus') {
+    return env.PASCAL_ADMIN_PASSWORD &&
+      env.PASCAL_ADMIN_PASSWORD.length >= 32 &&
+      env.STUDIO_OWNER_EMAIL &&
+      env.AMPLIFY_BACKEND_PUBLISHABLE_KEY &&
+      env.PASCAL_PUBLIC_URL?.startsWith('https://')
+      ? 'password'
+      : 'unconfigured'
+  }
   if (env.PASCAL_ADMIN_PASSWORD) return 'password'
   if (env.PASCAL_AUTH === 'proxy') return 'open'
   if (env.PASCAL_AUTH === 'loopback' && isLoopbackRequest(request)) return 'open'
@@ -57,7 +66,13 @@ export function verifySession(
   env: NodeJS.ProcessEnv = process.env,
   now = Date.now(),
 ): boolean {
-  return verifySigned(value, ADMIN_PRINCIPAL, SESSION_TTL_SECONDS, env, now)
+  return verifySigned(
+    value,
+    ADMIN_PRINCIPAL,
+    env.PASCAL_AUTH === 'decoratus' ? 3600 : SESSION_TTL_SECONDS,
+    env,
+    now,
+  )
 }
 
 function verifySigned(
@@ -95,7 +110,7 @@ export function sessionCookie(request: Request, value: string, maxAge: number): 
     'SameSite=Lax',
     `Max-Age=${maxAge}`,
   ]
-  if (isSecureRequest(request)) parts.push('Secure')
+  if (process.env.PASCAL_AUTH === 'decoratus' || isSecureRequest(request)) parts.push('Secure')
   return parts.join('; ')
 }
 
@@ -117,7 +132,7 @@ export function loginDeviceCookie(
     'SameSite=Strict',
     `Max-Age=${LOGIN_DEVICE_TTL_SECONDS}`,
   ]
-  if (isSecureRequest(request)) parts.push('Secure')
+  if (process.env.PASCAL_AUTH === 'decoratus' || isSecureRequest(request)) parts.push('Secure')
   return parts.join('; ')
 }
 
@@ -193,7 +208,16 @@ function isSecureRequest(request: Request): boolean {
 
 function sign(message: string, env: NodeJS.ProcessEnv): string {
   const key = createHash('sha256')
-    .update(env.PASCAL_ADMIN_PASSWORD ?? '')
+    .update(
+      env.PASCAL_AUTH === 'decoratus'
+        ? JSON.stringify([
+            'decoratus',
+            env.STUDIO_OWNER_EMAIL,
+            env.PASCAL_PUBLIC_URL,
+            env.PASCAL_ADMIN_PASSWORD,
+          ])
+        : (env.PASCAL_ADMIN_PASSWORD ?? ''),
+    )
     .digest()
   return createHmac('sha256', key).update(message).digest('base64url')
 }

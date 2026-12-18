@@ -26,7 +26,11 @@ export function LoginForm({ next }: { next: string }) {
         return
       }
       if (!response.ok) {
-        setError('That password is not right.')
+        setError(
+          response.status === 503
+            ? 'Sign-in service unavailable. Try again later.'
+            : 'Sign-in failed. Check your account and password.',
+        )
         return
       }
       router.push(next)

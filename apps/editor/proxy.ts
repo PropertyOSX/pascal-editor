@@ -46,7 +46,10 @@ export function gateRequest(request: Request): NextResponse | null {
 
   if (sessionPrincipal(request)) return null
   if (isApi) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  const login = new URL('/login', request.url)
+  const login = new URL(
+    '/login',
+    process.env.PASCAL_AUTH === 'decoratus' ? process.env.PASCAL_PUBLIC_URL : request.url,
+  )
   if (pathname !== '/') login.searchParams.set('next', `${pathname}${url.search}`)
   return NextResponse.redirect(login)
 }

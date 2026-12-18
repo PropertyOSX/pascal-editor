@@ -13,17 +13,30 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string }>
 }) {
+  const studio = process.env.PASCAL_AUTH === 'decoratus'
   const { next } = await searchParams
   const origin = resolvePublicUrl(
     new Request('http://localhost/login', { headers: await headers() }),
   )
   return (
     <AppCard>
-      <h1 className="mt-6 font-semibold text-lg">Sign in to this editor</h1>
+      <h1 className="mt-6 font-semibold text-lg">
+        {studio ? 'Decoratus Design Studio' : 'Sign in to this editor'}
+      </h1>
       <p className="mt-1 text-muted-foreground text-sm">
-        Enter the admin password set for this instance.
+        {studio ? (
+          <>
+            Private staging for the designated owner. Enter your verified Design Studio account
+            password.{' '}
+            <a href="https://decoratus.co.uk/studio/" className="underline">
+              Register or manage your account
+            </a>
+          </>
+        ) : (
+          'Enter the admin password set for this instance.'
+        )}
       </p>
-      <LoginForm next={safeNextPath(next, origin)} />
+      <LoginForm next={safeNextPath(next || (studio ? '/customer' : undefined), origin)} />
     </AppCard>
   )
 }

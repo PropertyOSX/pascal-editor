@@ -59,3 +59,6 @@ og-test
 .claude/settings.local.json
 .vscode/launch.json
 .i18n-audit/
+
+# Private Design Studio staging scenes
+/.studio-staging-data/

@@ -11,6 +11,7 @@ import {
   sessionCookie,
   verifyPassword,
 } from '@/lib/self-host-auth'
+import { verifyStudioOwner } from '@/lib/studio-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,13 +37,32 @@ export async function POST(request: Request) {
     response.headers.set('Retry-After', String(retryAfter))
     return response
   }
-  if (!verifyPassword(password)) {
+  const studio = process.env.PASCAL_AUTH === 'decoratus'
+  let accepted: boolean
+  if (studio) {
+    if (request.headers.get('origin') !== process.env.PASCAL_PUBLIC_URL)
+      return new NextResponse(null, { status: 403 })
     recordLoginFailure(key)
+    try {
+      accepted = await verifyStudioOwner(
+        password,
+        process.env.STUDIO_OWNER_EMAIL!,
+        process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY!,
+      )
+    } catch {
+      return new NextResponse(null, { status: 503 })
+    }
+  } else accepted = verifyPassword(password)
+  if (!accepted) {
+    if (!studio) recordLoginFailure(key)
     return NextResponse.json({ error: 'invalid_password' }, { status: 401 })
   }
   clearLoginFailures(key)
   const response = new NextResponse(null, { status: 204 })
-  response.headers.append('Set-Cookie', sessionCookie(request, issueSession(), SESSION_TTL_SECONDS))
+  response.headers.append(
+    'Set-Cookie',
+    sessionCookie(request, issueSession(), studio ? 3600 : SESSION_TTL_SECONDS),
+  )
   response.headers.append('Set-Cookie', loginDeviceCookie(request))
   return response
 }
