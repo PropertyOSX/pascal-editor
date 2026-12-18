@@ -317,4 +317,4 @@ Outstanding
 - Branch `claude/wall-views`, from `claude/room-camera` (fd0f02c, live on `propertyos/customer-mode`).
 - Added: a button strip (Whole room, Wall 1-4) in the customer toolbar. A wall button glides the camera square-on to that wall from inside the room with the whole wall in frame (`wallView` in `property-rooms.ts`); Whole room glides back to the orbit view. Buttons talk to the camera through a window event, since the 3D canvas is a separate React tree. Walls use Pascal's cutaway, so the near wall hides itself.
 - Not built: a true unfolding-walls animation.
-- Checks: recorded below once GitHub is green. Not yet seen in a browser.
+- Checks: GitHub propertyos-check green at 144667f (type check, tests). Not yet seen in a browser.
