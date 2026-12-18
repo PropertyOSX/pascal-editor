@@ -1,3 +1,4 @@
+import { customerPrincipal } from '@/lib/decoratus-customer-auth'
 import { propertyInput } from '@/lib/property-rooms'
 import { saveProperty } from '@/lib/property-scenes'
 import { guardSceneApiRequest, sceneApiJson } from '@/lib/scene-api-security'
@@ -16,9 +17,9 @@ export async function POST(request: Request) {
     )
   try {
     const projectId = await saveProperty(
-      await getSceneOperations(),
+      await getSceneOperations(request),
       parsed.data,
-      sessionPrincipal(request),
+      customerPrincipal(request) ?? sessionPrincipal(request),
     )
     return sceneApiJson(request, { projectId }, { status: 201 })
   } catch (error) {
