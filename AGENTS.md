@@ -44,3 +44,5 @@ Use the Bun version in `package.json`. Run focused checks for the changed behavi
 Before any development session, read PROPERTYOS_CUSTOMER_MODE.md in full and then DEVELOPMENT_LOG.md. These are mandatory alongside the upstream instructions above. Work on propertyos/customer-mode in cloud development only. Preserve main, production and the independent professional editor. Prefer native configuration and APIs.
 
 Before finishing each session, append a dated entry to DEVELOPMENT_LOG.md with the branch and revision, changes, exact checks and results, outstanding issues and the next executable steps. Record no credentials or customer data. Commit the handoff with the work.
+
+For each functional milestone, run targeted tests before application checks, update DEVELOPMENT_LOG.md, commit and push to propertyos/customer-mode and verify the remote revision before proceeding. Prefer incremental builds and reuse installed dependencies. Report resource blockers instead of repeating costly failures.
