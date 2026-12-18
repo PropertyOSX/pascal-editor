@@ -1,7 +1,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export const DECORATUS_ORIGIN = 'https://decoratus.co.uk'
-export const STUDIO_ORIGIN = 'https://propertyos-studio.amplify.app'
+const configuredStudioOrigin = process.env.PROPERTYOS_STUDIO_ORIGIN?.trim()
+export const STUDIO_ORIGIN = configuredStudioOrigin && /^https:\/\/[a-z0-9.-]+$/.test(configuredStudioOrigin)
+  ? configuredStudioOrigin
+  : 'https://studio.decoratus.co.uk'
 const TTL = 45
 
 function mac(payload: string, key: string) {

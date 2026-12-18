@@ -221,3 +221,18 @@ Next: obtain a working install (CI runner, Codespace, or attach the four plugin 
 - Results (GitHub run on the final commit): type check pass; proxy tests 14 pass; storage tests 51 pass, 0 fail (9 Postgres tests incl. persistence across new store instances, cross-customer isolation, version conflicts, events).
 - Outstanding: create the production database in AWS and set `PROPERTYOS_DATABASE_URL` on the studio app (needs owner approval: cost); network path from Amplify compute to the database; per-customer room limits; Row Level Security (isolation is currently enforced in code by `workspace_id`).
 - Next: owner creates the database; set the variable; create a studio deployment; sign in and confirm a room survives a redeploy.
+## 2026-12-18 · Claude session · branded studio address · base 3103f72
+
+Branch `claude/branded-studio-domain` (f9809aa, 0bc157e plus this entry). The studio hostname was hardcoded as `propertyos-studio.amplify.app` in `decoratus-handoff.ts`, two origin checks in `scene-api-security.ts` and the two `/customer` pages. It now comes from one exported `STUDIO_ORIGIN`, which reads `PROPERTYOS_STUDIO_ORIGIN` (validated as an https origin) and defaults to `https://studio.decoratus.co.uk`. The handoff ticket audience uses the same value, so the Decoratus site (`decoratus-web`, same change) must run the matching version. Custom domain `studio.decoratus.co.uk` is Active on the production environment with an issued certificate (owner console screenshot), DNS managed manually.
+
+Checks: no install or typecheck was possible in the Claude sandbox for this repo (proxy 403 on four GitHub plugin tarballs); edits are mechanical string-to-constant replacements. The Decoratus counterpart typechecked with `tsc --noEmit`. Not yet verified: live sign-in from decoratus.co.uk landing on studio.decoratus.co.uk, cookie behaviour on the new host.
+
+Outstanding: confirm the Amplify production build for this commit succeeds before updating Decoratus; test sign-in end to end; social-login callbacks still use the `decoratus-web.backend.amplify.app` backend address.
+
+## 2026-12-18 — Decoratus tab icon
+
+- Branch `claude/decoratus-tab-icon`, from `propertyos/customer-mode` 9633670.
+- Replaced the Pascal `app/favicon.ico` with `app/icon.png` (192px) and `app/apple-icon.png` (180px), cropped from the Decoratus emblem.
+- `proxy.ts` matcher now skips `/icon.png` and `/apple-icon.png` (the sign-in gate would otherwise redirect the tab icon); `proxy.test.ts` updated to match.
+- Checks: not run. Dependencies cannot be installed in this sandbox (proxy refuses four GitHub plugin tarballs), so typecheck and `proxy.test.ts` are outstanding.
+- Next: run `proxy.test.ts` where dependencies install; after approval, fast-forward `propertyos/customer-mode` and create the studio deployment by hand.
