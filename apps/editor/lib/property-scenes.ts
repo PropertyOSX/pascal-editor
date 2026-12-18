@@ -52,8 +52,9 @@ export function blankRoom(input: RoomInfo) {
     if (patch.op === 'create') {
       const node = patch.node
       nodes[node.id] = node
-      if (node.parentId === level.id && !level.children.includes(node.id))
-        level.children.push(node.id)
+      const childId = node.id as (typeof level.children)[number]
+      if (node.parentId === level.id && !level.children.includes(childId))
+        level.children.push(childId)
       if (node.type === 'zone') node.name = `Room ${info.number}`
     } else if (patch.op === 'update') {
       Object.assign(nodes[patch.id]!, patch.data)
