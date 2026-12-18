@@ -62,3 +62,6 @@ og-test
 
 # Private Design Studio staging scenes
 /.studio-staging-data/
+
+# Amplify Gen 3 deployment artifacts
+/apps/editor/.amplify/
