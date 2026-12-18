@@ -303,3 +303,11 @@ Outstanding
 - New `apps/editor/components/curtain.tsx`, mounted in the customer room page toolbar (`scene-loader.tsx`, rooms only). The button requests an ephemeral viewport capture with `supersample: 2` through the existing `camera-controls:generate-thumbnail` / `snapshot:captured` events (nothing is stored), shows it over the 3D canvas clipped by a draggable, keyboard-accessible handle, and offers Download, Retake and Close.
 - Checks: GitHub run on the branch (type check, gate tests, storage tests) green. Not yet looked at in a real browser: the owner is to try it on a room. Known limits: the picture is a snapshot, so moving the camera afterwards means pressing Retake; "high resolution" here is the same pipeline at 2x pixel density, not path tracing.
 - Next: visual check of the Curtain in a browser, adaptive resolution, then the upscaler behind a test switch, and true photographic rendering as a later stage.
+
+## 2026-12-18 — Room camera: zoom and orbit instead of standing inside
+
+- Branch `claude/room-camera`, from `propertyos/customer-mode` at 6610e9f.
+- Why: the customer camera stood fixed inside the room (wheel disabled, no zoom out), which felt jumpy and could not show the whole room.
+- Changes: `customer-camera.tsx` now orbits the room centre (left-drag turn, wheel/pinch zoom, right-drag pan limited to the room, eased motion, never under the floor), starts on a whole-room dollhouse view, and walls use Pascal's cutaway so the view is clear from outside. `property-rooms.ts` `cameraBox`/`containEye` replaced by `orbitView`; test updated. Professional editor camera untouched.
+- Checks: GitHub `propertyos-check` run recorded below once green. Not yet seen in a browser.
+- Next: customer to try zoom/orbit feel; tune speeds and start angle from feedback.

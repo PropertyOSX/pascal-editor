@@ -16,18 +16,15 @@ export const roomInfo = z.object({
 })
 export type RoomInfo = z.infer<typeof roomInfo>
 
-export function cameraBox({ width, length, height }: RoomInfo) {
-  const margin = Math.min(0.16, width / 5, length / 5, height / 5)
-  const eye = 0.05 + Math.min(1.6, height * 0.7)
-  return { x: width / 2 - margin, z: length / 2 - margin, eye, margin }
-}
-
-// Applied after Pascal's controls and any focus request, before the frame renders.
-export function containEye(
-  position: { x: number; y: number; z: number },
-  box: ReturnType<typeof cameraBox>,
-) {
-  position.x = Math.max(-box.x, Math.min(box.x, position.x))
-  position.y = box.eye
-  position.z = Math.max(-box.z, Math.min(box.z, position.z))
+// The whole room seen from above and the side: orbit about its middle, zoom between
+// close-up and the full dollhouse, pan only as far as the walls.
+export function orbitView({ width, length, height }: RoomInfo) {
+  const diagonal = Math.hypot(width, length, height)
+  return {
+    target: { x: 0, y: height * 0.4, z: 0 },
+    start: diagonal * 1.1,
+    minDistance: Math.min(0.8, diagonal / 4),
+    maxDistance: diagonal * 2.2,
+    pan: { x: width / 2, y: height, z: length / 2 },
+  }
 }

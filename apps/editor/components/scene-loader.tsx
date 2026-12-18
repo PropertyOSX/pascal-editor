@@ -447,7 +447,7 @@ function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps
         viewerBanner={<PoolSectionBanner />}
         viewerToolbarLeft={
           room ? (
-            <span>Drag to look · Two fingers or right-drag to move</span>
+            <span>Drag to turn · Scroll or pinch to zoom · Right-drag to move</span>
           ) : (
             <EditorViewerToolbarLeft />
           )

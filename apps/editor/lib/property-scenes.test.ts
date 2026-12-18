@@ -6,7 +6,7 @@ import { resolveCeilingHeight } from '@pascal-app/core'
 import { createSceneOperations } from '@pascal-app/mcp/operations'
 import { SqliteSceneStore } from '@pascal-app/mcp/storage'
 import { apiGraphSchema } from './graph-schema'
-import { cameraBox, containEye, propertyInput } from './property-rooms'
+import { orbitView, propertyInput } from './property-rooms'
 import { blankRoom, saveProperty } from './property-scenes'
 
 const room = { number: 1, width: 4, length: 5, height: 2.6 }
@@ -31,10 +31,6 @@ test('native envelope has measured clear height and internal spans', () => {
   expect(
     walls.map((w) => Math.hypot(w.start[0] - w.end[0], w.start[1] - w.end[1]) - w.thickness),
   ).toEqual([4, 5, 4, 5].map((n) => expect.closeTo(n)))
-  const box = cameraBox(room)
-  expect(box.eye - slab.elevation).toBeCloseTo(1.6)
-  expect(box.x).toBeLessThan(room.width / 2)
-  expect(box.z).toBeLessThan(room.length / 2)
 })
 test('independent SQLite scenes survive reopening and rename', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'propertyos-'))
@@ -66,17 +62,16 @@ test('independent SQLite scenes survive reopening and rename', async () => {
   }
 })
 
-test('orbit, pan and framing cannot cross any face or change eye height', () => {
+test('the orbit view starts inside its own zoom range and pans only within the room', () => {
   for (const dimensions of [room, { ...room, width: 0.6, length: 0.7, height: 1.2 }]) {
-    const bounds = cameraBox(dimensions)
-    for (const delta of [-1000, 1000]) {
-      const p = { x: delta, y: -delta, z: -delta }
-      containEye(p, bounds)
-      expect(Math.abs(p.x)).toBeLessThan(dimensions.width / 2)
-      expect(Math.abs(p.z)).toBeLessThan(dimensions.length / 2)
-      expect(p.y).toBe(bounds.eye)
-      expect(p.y).toBeLessThan(dimensions.height)
-    }
+    const view = orbitView(dimensions)
+    expect(view.minDistance).toBeGreaterThan(0)
+    expect(view.start).toBeGreaterThan(view.minDistance)
+    expect(view.start).toBeLessThan(view.maxDistance)
+    expect(view.maxDistance).toBeGreaterThan(Math.hypot(dimensions.width, dimensions.length))
+    expect(view.pan.x).toBe(dimensions.width / 2)
+    expect(view.pan.z).toBe(dimensions.length / 2)
+    expect(view.target.y).toBeLessThan(dimensions.height)
   }
 })
 
