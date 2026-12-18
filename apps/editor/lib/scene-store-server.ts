@@ -1,4 +1,5 @@
 import type { SceneOperations } from '@pascal-app/mcp/operations'
+import { customerDataDir, customerPrincipal } from './decoratus-customer-auth'
 import type { SceneStore } from '@pascal-app/mcp/storage'
 
 /**
@@ -21,7 +22,24 @@ export function getSceneStore(): Promise<SceneStore> {
   return cachedStore
 }
 
-export function getSceneOperations(): Promise<SceneOperations> {
+const customerOperations = new Map<string, Promise<SceneOperations>>()
+
+export function getSceneOperations(request?: Request): Promise<SceneOperations> {
+  const principal = request && customerPrincipal(request)
+  if (principal) {
+    let operations = customerOperations.get(principal)
+    if (!operations) {
+      operations = (async () => {
+        const storage = await import('@pascal-app/mcp/storage')
+        const { createSceneOperations } = await import('@pascal-app/mcp/operations')
+        const store = await storage.createSceneStore({ ...process.env, PASCAL_DB_PATH: undefined, PASCAL_DATA_DIR: customerDataDir(principal) })
+        return createSceneOperations({ store })
+      })()
+      customerOperations.set(principal, operations)
+      void operations.catch(() => { if (customerOperations.get(principal) === operations) customerOperations.delete(principal) })
+    }
+    return operations
+  }
   if (!cachedOperations) {
     cachedOperations = (async () => {
       const store = await getSceneStore()
