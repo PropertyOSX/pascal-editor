@@ -11,7 +11,7 @@ export function AppHomeLink({ children }: { children: ReactNode }) {
     <Link
       aria-label={i18n._({ id: 'app.appShell.pascalHome', message: 'Pascal home' })}
       className="-mx-2 flex items-center rounded-lg px-2 py-1.5 transition-colors hover:bg-accent"
-      href="/"
+      href="/backoffice"
     >
       {children}
     </Link>
