@@ -309,5 +309,5 @@ Outstanding
 - Branch `claude/room-camera`, from `propertyos/customer-mode` at 6610e9f.
 - Why: the customer camera stood fixed inside the room (wheel disabled, no zoom out), which felt jumpy and could not show the whole room.
 - Changes: `customer-camera.tsx` now orbits the room centre (left-drag turn, wheel/pinch zoom, right-drag pan limited to the room, eased motion, never under the floor), starts on a whole-room dollhouse view, and walls use Pascal's cutaway so the view is clear from outside. `property-rooms.ts` `cameraBox`/`containEye` replaced by `orbitView`; test updated. Professional editor camera untouched.
-- Checks: GitHub `propertyos-check` run recorded below once green. Not yet seen in a browser.
+- Checks: GitHub `propertyos-check` green at 9cf589c (type check, tests). Not yet seen in a browser.
 - Next: customer to try zoom/orbit feel; tune speeds and start angle from feedback.
