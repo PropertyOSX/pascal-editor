@@ -295,3 +295,11 @@ Outstanding
 
 - The owner confirmed on retest that items are no longer lost on refresh and everything saves correctly. The earlier report (item added about 19:10 UTC) was not reproduced; cause not established (likely a test made before the latest deployment finished or an edit refreshed before autosave ran). Removed from the open issues above.
 - Next from the owner's priority list: high-resolution curtain attachment, staff upload page, faster and simpler editor.
+
+## 2026-12-18 (night) — Curtain: high-resolution reveal over the live view
+
+- Branch `claude/curtain`, fast-forwarded into `propertyos/customer-mode`.
+- Owner's "curtain" request (clarified): a draggable overlay comparing the live editor view with a high-resolution picture of the same view. (Not the FSR upscaler; `@pmndrs/upscaler` was researched and deferred: WebGPU-only, needs scene colour, depth and velocity, and Pascal's custom pipeline makes a blind integration risky. Safer first step noted: adaptive resolution.)
+- New `apps/editor/components/curtain.tsx`, mounted in the customer room page toolbar (`scene-loader.tsx`, rooms only). The button requests an ephemeral viewport capture with `supersample: 2` through the existing `camera-controls:generate-thumbnail` / `snapshot:captured` events (nothing is stored), shows it over the 3D canvas clipped by a draggable, keyboard-accessible handle, and offers Download, Retake and Close.
+- Checks: GitHub run on the branch (type check, gate tests, storage tests) green. Not yet looked at in a real browser: the owner is to try it on a room. Known limits: the picture is a snapshot, so moving the camera afterwards means pressing Retake; "high resolution" here is the same pipeline at 2x pixel density, not path tracing.
+- Next: visual check of the Curtain in a browser, adaptive resolution, then the upscaler behind a test switch, and true photographic rendering as a later stage.
