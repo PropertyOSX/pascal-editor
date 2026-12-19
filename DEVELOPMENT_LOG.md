@@ -654,3 +654,4 @@ Branch `propertyos/customer-mode`.
 Checks: bun tests for customer-nav, property-input, property-admin, room-lock pass; scoped Biome clean; type check and build in CI.
 Also this session: studio side of the Cocoon catalogue link, commit 69d1a61, CI green (see entry above).
 
+At the property limit the notes now read "Delete a property to add a new one." (page, create form and the server's refusal).

@@ -272,7 +272,7 @@ export default function Dashboard({
               {properties.length < MAX_PROPERTIES ? (
                 <a href="/customer?new=1">Set up another property</a>
               ) : (
-                `You have ${MAX_PROPERTIES} properties, the most one login can keep.`
+                `You have ${MAX_PROPERTIES} properties, the most one login can keep. Delete a property to add a new one.`
               )}
             </p>
             {pending?.kind === 'property' ? (
@@ -386,8 +386,8 @@ export default function Dashboard({
             </table>
             {properties.length >= MAX_PROPERTIES && (
               <p role="alert">
-                You have {MAX_PROPERTIES} properties, the most one login can keep. Delete one to add
-                another.
+                You have {MAX_PROPERTIES} properties, the most one login can keep. Delete a property
+                to add a new one.
               </p>
             )}
             <div className="confirmButtons">
