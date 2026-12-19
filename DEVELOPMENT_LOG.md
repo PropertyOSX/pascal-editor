@@ -553,3 +553,9 @@ Outstanding
 - Change: the navigation panel is now a horizontal bar at the bottom centre (step chooser, then each control as a label over its two buttons), wrapping on narrow screens. Behaviour unchanged. The "Moving: …" pill stays at the top centre.
 - NOT verified in a browser: whether the bar collides with another Pascal control at the bottom, its width on a tablet, or whether item buttons now respond.
 
+## 2026-12-19 — Customer studio: item buttons click but nothing moves, and no error showed (customer: the pill can be moved, so it is not the cause)
+
+- Customer: the Pascal pill is movable and the buttons do click; Spin stays the same; no message appeared. So the pill theory was wrong (the bottom bar, 31b57d6, CI success, stays as requested).
+- Change: the whole item move is inside one try/catch, missing/read-only/unchanged cases are reported on the panel, and 0.4 s after a successful write the item is re-read: if something rewrote its position or rotation the panel says "The studio moved the item back." Still no cause found by reading; this isolates silent revert from silent failure on the next deploy.
+- NOT verified in a browser.
+

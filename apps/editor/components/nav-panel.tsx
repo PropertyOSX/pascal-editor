@@ -275,31 +275,39 @@ function ItemControls({
   const radians = degreesToRadians(step)
   // Moves are as the viewer sees them, and read the item as it is at the click.
   const move = (right: number, forward: number, turn: number) => () => {
-    const live = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
-    if (!live) return
-    const { dx, dz } = screenMove(navViewStore.get()?.azimuth ?? 0, right, forward, metres)
-    const fitted = fitFloorItem(room, footprint, {
-      x: live.position[0] + dx,
-      z: live.position[2] + dz,
-      spin: live.rotation[1] + turn * radians,
-    })
-    if (useScene.getState().readOnly)
-      return setProblem('This room is read-only, so it cannot be changed.')
     try {
+      const live = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
+      if (!live) return setProblem('This item is no longer in the room.')
+      if (useScene.getState().readOnly)
+        return setProblem('This room is read-only, so it cannot be changed.')
+      const { dx, dz } = screenMove(navViewStore.get()?.azimuth ?? 0, right, forward, metres)
+      const fitted = fitFloorItem(room, footprint, {
+        x: live.position[0] + dx,
+        z: live.position[2] + dz,
+        spin: live.rotation[1] + turn * radians,
+      })
+      const position: [number, number, number] = [fitted.x, live.position[1], fitted.z]
+      const rotation: [number, number, number] = [live.rotation[0], fitted.spin, live.rotation[2]]
       runWithoutNodeWriteLock(() =>
-        useScene.getState().updateNode(itemId, {
-          position: [fitted.x, live.position[1], fitted.z],
-          rotation: [live.rotation[0], fitted.spin, live.rotation[2]],
-        } as unknown as Partial<AnyNode>),
+        useScene
+          .getState()
+          .updateNode(itemId, { position, rotation } as unknown as Partial<AnyNode>),
       )
+      const now = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
+      if (!now || now === live) return setProblem('The studio did not accept this move.')
+      setProblem(null)
+      // Something else rewriting the item straight afterwards would look like a dead button.
+      setTimeout(() => {
+        const later = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
+        if (
+          (later && later.position.join() !== position.join()) ||
+          later.rotation.join() !== rotation.join()
+        )
+          setProblem('The studio moved the item back.')
+      }, 400)
     } catch (error) {
-      return setProblem(
-        `The move failed: ${error instanceof Error ? error.message : String(error)}`,
-      )
+      setProblem(`The move failed: ${error instanceof Error ? error.message : String(error)}`)
     }
-    setProblem(
-      useScene.getState().nodes[itemId] === live ? 'The studio did not accept this move.' : null,
-    )
   }
   return (
     <>
