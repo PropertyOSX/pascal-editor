@@ -1,15 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  alongWall,
   degreesToRadians,
-  inchesToMetres,
-  screenMove,
-  STEP_SIZES,
   fitFloorItem,
   floorItemLimits,
+  inchesToMetres,
   movingLabel,
   navViewStore,
+  nudgeWallItem,
+  STEP_SIZES,
+  screenMove,
   spinDegrees,
   turnedHalfExtent,
+  wallItemSeat,
 } from './customer-nav'
 
 const room = { width: 4, length: 5 }
@@ -109,5 +112,54 @@ describe('click steps', () => {
     const left = screenMove(0.7, -1, 0, 0.3)
     expect(left.dx).toBeCloseTo(-right.dx)
     expect(left.dz).toBeCloseTo(-right.dz)
+  })
+})
+
+describe('wall items', () => {
+  const wall = { length: 4, height: 2.6 }
+
+  test('first hang centred along the wall with the middle at eye level', () => {
+    const seat = wallItemSeat(wall, { width: 0.8, height: 0.6 })
+    expect(seat.x).toBeCloseTo(2)
+    expect(seat.y).toBeCloseTo(1.2)
+  })
+
+  test('are kept inside the wall, whatever size or height is asked for', () => {
+    expect(wallItemSeat(wall, { width: 0.8, height: 3 }).y).toBe(0)
+    expect(wallItemSeat(wall, { width: 0.8, height: 0.6 }, 5).y).toBeCloseTo(2)
+    expect(wallItemSeat(wall, { width: 0.8, height: 0.6 }, -1).y).toBe(0)
+    expect(wallItemSeat({ length: 0.5, height: 2.6 }, { width: 0.8, height: 0.6 }).x).toBeCloseTo(
+      0.4,
+    )
+  })
+
+  test('Left/right follow the screen when the wall runs across it', () => {
+    const east = { x: 1, z: 0 }
+    expect(alongWall(0, east, 1)).toBe(1)
+    expect(alongWall(0, east, -1)).toBe(-1)
+    // The same wall seen from the other side swaps the buttons.
+    expect(alongWall(Math.PI, east, 1)).toBe(-1)
+  })
+
+  test('still do something when the view is side-on to the wall', () => {
+    const north = { x: 0, z: -1 }
+    const a = alongWall(0, north, 1)
+    expect(Math.abs(a)).toBe(1)
+    expect(alongWall(0, north, -1)).toBe(-a)
+  })
+
+  test('a click slides and lifts it but never past the wall edges', () => {
+    const size = { width: 1, height: 0.5 }
+    const moved = nudgeWallItem(wall, size, { x: 2, y: 1 }, { along: 0.1, up: 0.2 })
+    expect(moved.x).toBeCloseTo(2.1)
+    expect(moved.y).toBeCloseTo(1.2)
+    expect(moved.t).toBeCloseTo(2.1 / 4)
+    expect(nudgeWallItem(wall, size, { x: 3.4, y: 2 }, { along: 1, up: 1 })).toEqual({
+      x: 3.5,
+      y: 2.1,
+      t: 3.5 / 4,
+    })
+    expect(nudgeWallItem(wall, size, { x: 0.6, y: 0.1 }, { along: -1, up: -1 }).x).toBe(0.5)
+    expect(nudgeWallItem(wall, size, { x: 0.6, y: 0.1 }, { along: -1, up: -1 }).y).toBe(0)
   })
 })

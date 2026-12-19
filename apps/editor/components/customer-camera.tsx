@@ -9,6 +9,7 @@ import { Vector3 } from 'three'
 import { NAV_EVENT, type NavCommand, navViewStore } from '@/lib/customer-nav'
 import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
 import { roomLevelId } from '@/lib/room-level'
+import { isSettledHungItem } from '@/lib/room-lock'
 
 export function CustomerMode() {
   useLayoutEffect(() => {
@@ -20,8 +21,13 @@ export function CustomerMode() {
       if (editor.viewMode !== '3d') editor.setViewMode('3d')
       // Pascal's carry-the-item move puts an item back where it started when it ends uncommitted,
       // which undoes the navigation buttons; floor items move only through those buttons.
-      const carried = getMovingNode() as { type: string; asset?: { attachTo?: string } } | null
-      if (carried?.type === 'item' && !carried.asset?.attachTo) editor.setMovingNode(null)
+      const carried = getMovingNode() as {
+        type: string
+        asset?: { attachTo?: string }
+        metadata?: { isTransient?: boolean } | null
+      } | null
+      if (carried?.type === 'item' && (!carried.asset?.attachTo || isSettledHungItem(carried)))
+        editor.setMovingNode(null)
       const viewer = useViewer.getState()
       if (viewer.cameraMode !== 'perspective') viewer.setCameraMode('perspective')
       if (viewer.wallMode !== 'cutaway') viewer.setWallMode('cutaway')

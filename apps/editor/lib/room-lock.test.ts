@@ -14,7 +14,7 @@ describe('the customer room lock', () => {
     expect(CUSTOMER_ROOM_LOCK.lockedFields?.(node('level'))).toEqual(['height'])
   })
 
-  test('holds a floor item where the sliders put it, but not one hung on a wall or ceiling', () => {
+  test('holds a floor item where the buttons put it, and a wall or ceiling item too', () => {
     const floor = { type: 'item', asset: {} } as never
     const wall = { type: 'item', asset: { attachTo: 'wall' } } as never
     const ceiling = { type: 'item', asset: { attachTo: 'ceiling' } } as never
@@ -24,8 +24,19 @@ describe('the customer room lock', () => {
       'surfaceBinding',
       'surfaceRotation',
     ])
-    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(wall)).toEqual([])
-    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(ceiling)).toEqual([])
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(wall)).toEqual([
+      'position',
+      'rotation',
+      'wallId',
+      'wallT',
+      'side',
+    ])
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(ceiling)).toContain('position')
+  })
+
+  test('lets a wall or ceiling item still being placed finish its placement', () => {
+    const draft = { type: 'item', asset: { attachTo: 'wall' }, metadata: { isTransient: true } }
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(draft as never)).toEqual([])
   })
 
   test('leaves paint, doors, windows and the room surfaces free', () => {

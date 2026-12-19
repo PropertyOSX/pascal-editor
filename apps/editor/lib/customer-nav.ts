@@ -126,3 +126,50 @@ export function movingLabel(selected: { type: string; name?: string | null } | u
   if (!selected || selected.type !== 'item') return { kind: 'view' as const, text: 'Moving: View' }
   return { kind: 'item' as const, text: `Moving: ${selected.name?.trim() || 'Item'}` }
 }
+
+export type WallBox = { length: number; height: number }
+export type WallItemSize = { width: number; height: number }
+
+const EYE_LEVEL = 1.5
+
+/**
+ * Where something hung on a wall first goes: centred along the wall, its middle at eye level,
+ * kept inside the wall's length and height. `y` is the height of its bottom edge.
+ */
+export function wallItemSeat(wall: WallBox, size: WallItemSize, bottom?: number) {
+  const half = size.width / 2
+  return {
+    x: clamp(wall.length / 2, half, Math.max(half, wall.length - half)),
+    y: clamp(bottom ?? EYE_LEVEL - size.height / 2, 0, Math.max(0, wall.height - size.height)),
+  }
+}
+
+/**
+ * Which way along a wall a Left/right click slides an item: +1 toward the wall's end, -1 toward
+ * its start. It follows screen-right when the wall runs across the view, and screen-forward when
+ * the view is side-on to the wall, so the buttons always do something.
+ */
+export function alongWall(azimuth: number, wallDirection: { x: number; z: number }, right: 1 | -1) {
+  const across = screenMove(azimuth, 1, 0, 1)
+  const ahead = screenMove(azimuth, 0, 1, 1)
+  const r = across.dx * wallDirection.x + across.dz * wallDirection.z
+  const f = ahead.dx * wallDirection.x + ahead.dz * wallDirection.z
+  const along = Math.abs(r) >= 0.35 ? r : f
+  return (along >= 0 ? 1 : -1) * right
+}
+
+/**
+ * A wall item after a click: slid `along` the wall (+1 toward its end, -1 toward its start, in
+ * metres) and raised by `up`, kept entirely inside the wall.
+ */
+export function nudgeWallItem(
+  wall: WallBox,
+  size: WallItemSize,
+  pose: { x: number; y: number },
+  move: { along: number; up: number },
+) {
+  const half = size.width / 2
+  const x = clamp(pose.x + move.along, half, Math.max(half, wall.length - half))
+  const y = clamp(pose.y + move.up, 0, Math.max(0, wall.height - size.height))
+  return { x, y, t: wall.length > 0 ? x / wall.length : 0 }
+}

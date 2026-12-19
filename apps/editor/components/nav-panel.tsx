@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
+  alongWall,
   DEFAULT_STEP,
   degreesToRadians,
   fitFloorItem,
@@ -30,6 +31,7 @@ import {
   movingLabel,
   type NavViewAxis,
   navViewStore,
+  nudgeWallItem,
   STEP_SIZES,
   type StepSize,
   screenMove,
@@ -262,6 +264,106 @@ type ItemLike = AnyNode & {
   asset: { dimensions: [number, number, number]; attachTo?: string }
 }
 
+type WallLike = AnyNode & {
+  start: [number, number]
+  end: [number, number]
+  height?: number
+}
+
+/** Buttons for a picture, shelf or light: along and up a wall, or across a ceiling. */
+function HungItemControls({
+  item,
+  room,
+  step,
+}: {
+  item: ItemLike
+  room: RoomInfo
+  step: StepSize
+}) {
+  const [problem, setProblem] = useState<string | null>(null)
+  const onCeiling = item.asset.attachTo === 'ceiling'
+  const metres = inchesToMetres(step)
+  const size = { width: item.asset.dimensions[0], height: item.asset.dimensions[1] }
+  const apply = (data: Record<string, unknown>) => {
+    if (useScene.getState().readOnly)
+      return setProblem('This room is read-only, so it cannot be changed.')
+    runWithoutNodeWriteLock(() =>
+      useScene.getState().updateNode(item.id as AnyNodeId, data as unknown as Partial<AnyNode>),
+    )
+    setProblem(null)
+  }
+  const nudge = (right: number, other: number) => () => {
+    try {
+      const live = useScene.getState().nodes[item.id as AnyNodeId] as unknown as
+        | ItemLike
+        | undefined
+      if (!live) return setProblem('This item is no longer in the room.')
+      const azimuth = navViewStore.get()?.azimuth ?? 0
+      if (onCeiling) {
+        const { dx, dz } = screenMove(azimuth, right, other, metres)
+        const fitted = fitFloorItem(
+          room,
+          { width: size.width, depth: item.asset.dimensions[2] },
+          { x: live.position[0] + dx, z: live.position[2] + dz, spin: live.rotation[1] },
+        )
+        return apply({ position: [fitted.x, live.position[1], fitted.z] })
+      }
+      const wall = useScene.getState().nodes[live.parentId as AnyNodeId] as unknown as
+        | WallLike
+        | undefined
+      if (!wall || wall.type !== 'wall') return setProblem('This item is not on a wall.')
+      const run = { x: wall.end[0] - wall.start[0], z: wall.end[1] - wall.start[1] }
+      const length = Math.hypot(run.x, run.z)
+      const moved = nudgeWallItem(
+        { length, height: wall.height ?? room.height },
+        size,
+        { x: live.position[0], y: live.position[1] },
+        {
+          along: right
+            ? alongWall(azimuth, { x: run.x / length, z: run.z / length }, right > 0 ? 1 : -1) *
+              metres
+            : 0,
+          up: other * metres,
+        },
+      )
+      apply({ position: [moved.x, moved.y, live.position[2]], wallT: moved.t })
+    } catch (error) {
+      setProblem(`The move failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return (
+    <>
+      <Row
+        label="Left / right"
+        first={{
+          label: 'Move item left',
+          icon: <ArrowLeft className={ICON} />,
+          onStep: nudge(-1, 0),
+        }}
+        second={{
+          label: 'Move item right',
+          icon: <ArrowRight className={ICON} />,
+          onStep: nudge(1, 0),
+        }}
+      />
+      <Row
+        label={onCeiling ? 'Forward / back' : 'Up / down'}
+        first={{
+          label: onCeiling ? 'Move item forward' : 'Move item up',
+          icon: <ArrowUp className={ICON} />,
+          onStep: nudge(0, 1),
+        }}
+        second={{
+          label: onCeiling ? 'Move item back' : 'Move item down',
+          icon: <ArrowDown className={ICON} />,
+          onStep: nudge(0, -1),
+        }}
+      />
+      {problem && <p className="max-w-sm text-[10px] text-red-300">{problem}</p>}
+    </>
+  )
+}
+
 function ItemControls({
   itemId,
   room,
@@ -275,12 +377,7 @@ function ItemControls({
   const [problem, setProblem] = useState<string | null>(null)
   const latest = useRef(0)
   if (!item) return null
-  if (item.asset.attachTo)
-    return (
-      <p className="text-[11px] text-zinc-300">
-        This one hangs on a wall or ceiling. Drag it into place for now; buttons for it are coming.
-      </p>
-    )
+  if (item.asset.attachTo) return <HungItemControls item={item} room={room} step={step} />
   const footprint = { width: item.asset.dimensions[0], depth: item.asset.dimensions[2] }
   const metres = inchesToMetres(step)
   const radians = degreesToRadians(step)

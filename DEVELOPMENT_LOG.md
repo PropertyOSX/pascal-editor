@@ -615,3 +615,17 @@ Outstanding
 - "Add another property" button beside "Create property": saves the property, then returns to a blank form (`/customer?new=1&saved=1`) with a "Property saved" line; the property list above the form then shows it.
 - Tests: new `lib/property-input.test.ts` (2 pass: per-room height, bad measurements refused, name optional/trimmed/not blank/max 80). `lib/property-scenes.test.ts` updated to the new shape but cannot run locally (workspace packages do not resolve in this sandbox; runs in CI). Not verified in a browser.
 - Decided with the customer: floor plan, LiDAR, photo and live-scan uploads are NOT for the Decoratus studio; they belong in the back-of-house tool. Nothing built for them.
+
+## 2026-12-19 - Buttons for pictures, shelves and lights (wall and ceiling items)
+
+Branch `propertyos/customer-mode`.
+
+Changes:
+- The right-hand panel now moves an item hung on a wall (Left/right along the wall, Up/down) or on a ceiling (Left/right, Forward/back) in steps of the chosen inches. Wall items stay inside the wall's length and height and keep their wall, side and facing; `wallT` is updated. Ceiling items stay inside the room. Left/right follow what the viewer sees, and switch to the screen's forward direction when the view is side-on to the wall.
+- `CUSTOMER_ROOM_LOCK` now locks position, rotation, wall, wallT and side of settled wall/ceiling items, so dragging, the move tool and the rotate key no longer move them. A copy still being placed (`metadata.isTransient`) is left alone so Pascal can finish placing it. `CustomerMode` also ends a carry of a settled wall/ceiling item.
+- The red diagnostic text is untouched.
+
+Checks: `bun test lib/customer-nav.test.ts lib/room-lock.test.ts` pass; scoped Biome shows no errors. Not run locally: type check and build (workspace packages do not resolve here; CI runs them). Not tried in a browser.
+
+Outstanding: how placing a NEW wall/ceiling item from the catalogue behaves with the lock has not been seen in a browser; no spin buttons for hung items; wall items on curved or sloped walls untested.
+
