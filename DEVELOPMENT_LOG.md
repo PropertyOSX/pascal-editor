@@ -682,3 +682,9 @@ Branch `propertyos/customer-mode`.
 - Master cart: the property page (`app/customer/page.tsx`) loads the current property's rooms (at most 10), builds each room's basket (`lib/property-cart.ts`, reusing `lib/basket.ts`), and shows a "Property basket" summary button above the property name (`components/property-cart.tsx`). It opens an overlay with each room's Items and Services tiers, room subtotals and a grand total; it shows rooms as last saved and is read-only (deleting stays inside a room). A room that cannot be read is skipped and logged; the page still opens. `lib/property-cart.test.ts` 4 pass.
 Checks: bun tests pass; scoped Biome clean; type check and build in CI. Not seen in a browser.
 
+
+## 2026-12-19 - Show Cocoon materials when Paint opens first
+
+Branch propertyos/customer-mode, based on 8bd1c29. Customer rooms load the published feed without opening Items. Paint exposes published materials directly, using the native paint action and library refs. Visible rooms check every minute and on return. The upstream server cache lasts five minutes. The 35 commercial records are separate from published studio assets.
+
+Checks before commit: TypeScript transpilation of the three edited modules and a Node harness with mocked React, fetch and editor APIs passed for Paint first, request sharing, swatch selection, network failure, refresh and cleanup. Full type check and build in CI. Verify Warm Linen visually in a signed-in Decoratus room and reopen the room to check persistence. No supplier files published by this change.

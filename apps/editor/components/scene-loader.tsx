@@ -36,7 +36,7 @@ import {
 import { downloadSnapshot } from '@/lib/snapshot-download'
 import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { STUDIO_PAINTS } from '@/lib/studio-paints'
-import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
+import { usePublishedCatalogue, useRoomCatalogue } from '@/lib/use-published-catalogue'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { Basket, ItemPriceLabels } from './basket'
 import { BuildTab } from './build-tab'
@@ -73,7 +73,7 @@ const PANEL_ITEMS = [...CATALOG_ITEMS, ...STUDIO_ITEMS]
 registerLibraryMaterials(STUDIO_PAINTS)
 
 function EditorItemsPanel() {
-  const published = usePublishedCatalogue()
+  const { assets: published } = usePublishedCatalogue()
   const items = useMemo(() => [...PANEL_ITEMS, ...published], [published])
   return <ItemsPanel items={items} showSourceFilter={false} showTagFilters={false} />
 }
@@ -220,6 +220,7 @@ function SceneEditor({
   const i18n = usePascalI18n()
   const room = useLiveRoom(servedRoom)
   const isCustomerRoom = Boolean(servedRoom)
+  useRoomCatalogue(isCustomerRoom)
   // The walls stay as the customer's form set them; only "Edit room dimensions" lifts this.
   useEffect(() => {
     if (!isCustomerRoom) return
