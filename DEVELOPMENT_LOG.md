@@ -580,3 +580,9 @@ Outstanding
 - Fix: the item buttons now also write `surfaceBinding` `{u: x, v: z}` and `surfaceRotation: spin` when the item is bound. `CUSTOMER_ROOM_LOCK` now holds `surfaceBinding` and `surfaceRotation` of floor items as well, so the mouse cannot move a bound item through the binding. Items placed from the catalogue tile (no binding) are unchanged.
 - Tests: `bun test src/store/bound-floor-item.test.ts src/store/node-write-lock.test.ts` in packages/core, 8 pass; `bun test lib/room-lock.test.ts lib/customer-nav.test.ts` in apps/editor, 14 pass. NOT verified in a browser. The panel's moved-back diagnostic text (453e3fc) is kept for this deploy and should be removed once the buttons are confirmed working.
 
+## 2026-12-19 — Customer studio: up first in every up/down pair (customer tweak)
+
+- Customer confirmed the item buttons work after faf1a14. Requested: wherever there is an up/down pair, the up button comes first.
+- Change in `components/nav-panel.tsx`: Forward/back (view and item, arrow up first) and Up/down now put the up button first; Tilt already did. Left/right, Rotate, Zoom unchanged. The row's props are renamed `first`/`second` since they no longer mean minus/plus. Each button keeps its own action.
+- Tests: none for layout; scoped Biome check clean. NOT verified in a browser.
+

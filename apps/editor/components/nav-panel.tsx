@@ -89,13 +89,13 @@ function StepButton({
 function Row({
   label,
   readout,
-  minus,
-  plus,
+  first,
+  second,
 }: {
   label: string
   readout?: string
-  minus: { label: string; icon: ReactNode; onStep: () => void }
-  plus: { label: string; icon: ReactNode; onStep: () => void }
+  first: { label: string; icon: ReactNode; onStep: () => void }
+  second: { label: string; icon: ReactNode; onStep: () => void }
 }) {
   return (
     <div className="flex flex-col items-center gap-1 text-[11px]">
@@ -104,11 +104,11 @@ function Row({
         <span className="block h-3 text-[10px] text-zinc-400 tabular-nums">{readout}</span>
       </span>
       <div className="flex gap-1">
-        <StepButton label={minus.label} onStep={minus.onStep}>
-          {minus.icon}
+        <StepButton label={first.label} onStep={first.onStep}>
+          {first.icon}
         </StepButton>
-        <StepButton label={plus.label} onStep={plus.onStep}>
-          {plus.icon}
+        <StepButton label={second.label} onStep={second.onStep}>
+          {second.icon}
         </StepButton>
       </div>
     </div>
@@ -171,12 +171,12 @@ function ViewControls({ step }: { step: StepSize }) {
     <>
       <Row
         label="Left / right"
-        minus={{
+        first={{
           label: 'Move view left',
           icon: <ArrowLeft className={ICON} />,
           onStep: nudge('across', -metres, -reach, reach),
         }}
-        plus={{
+        second={{
           label: 'Move view right',
           icon: <ArrowRight className={ICON} />,
           onStep: nudge('across', metres, -reach, reach),
@@ -184,38 +184,38 @@ function ViewControls({ step }: { step: StepSize }) {
       />
       <Row
         label="Forward / back"
-        minus={{
-          label: 'Move view back',
-          icon: <ArrowDown className={ICON} />,
-          onStep: nudge('along', -metres, -reach, reach),
-        }}
-        plus={{
+        first={{
           label: 'Move view forward',
           icon: <ArrowUp className={ICON} />,
           onStep: nudge('along', metres, -reach, reach),
         }}
+        second={{
+          label: 'Move view back',
+          icon: <ArrowDown className={ICON} />,
+          onStep: nudge('along', -metres, -reach, reach),
+        }}
       />
       <Row
         label="Up / down"
-        minus={{
-          label: 'Move view down',
-          icon: <ChevronDown className={ICON} />,
-          onStep: nudge('height', -metres, -top, top),
-        }}
-        plus={{
+        first={{
           label: 'Move view up',
           icon: <ChevronUp className={ICON} />,
           onStep: nudge('height', metres, -top, top),
         }}
+        second={{
+          label: 'Move view down',
+          icon: <ChevronDown className={ICON} />,
+          onStep: nudge('height', -metres, -top, top),
+        }}
       />
       <Row
         label="Rotate"
-        minus={{
+        first={{
           label: 'Rotate view left',
           icon: <RotateCcw className={ICON} />,
           onStep: nudge('azimuth', -radians),
         }}
-        plus={{
+        second={{
           label: 'Rotate view right',
           icon: <RotateCw className={ICON} />,
           onStep: nudge('azimuth', radians),
@@ -224,12 +224,12 @@ function ViewControls({ step }: { step: StepSize }) {
       />
       <Row
         label="Tilt"
-        minus={{
+        first={{
           label: 'Tilt view up',
           icon: <ChevronUp className={ICON} />,
           onStep: nudge('tilt', -radians, 0, view.maxTilt),
         }}
-        plus={{
+        second={{
           label: 'Tilt view down',
           icon: <ChevronDown className={ICON} />,
           onStep: nudge('tilt', radians, 0, view.maxTilt),
@@ -238,12 +238,12 @@ function ViewControls({ step }: { step: StepSize }) {
       />
       <Row
         label="Zoom"
-        minus={{
+        first={{
           label: 'Zoom out',
           icon: <ZoomOut className={ICON} />,
           onStep: nudge('distance', metres, nearest, farthest),
         }}
-        plus={{
+        second={{
           label: 'Zoom in',
           icon: <ZoomIn className={ICON} />,
           onStep: nudge('distance', -metres, nearest, farthest),
@@ -349,12 +349,12 @@ function ItemControls({
     <>
       <Row
         label="Left / right"
-        minus={{
+        first={{
           label: 'Move item left',
           icon: <ArrowLeft className={ICON} />,
           onStep: move(-1, 0, 0),
         }}
-        plus={{
+        second={{
           label: 'Move item right',
           icon: <ArrowRight className={ICON} />,
           onStep: move(1, 0, 0),
@@ -362,25 +362,25 @@ function ItemControls({
       />
       <Row
         label="Forward / back"
-        minus={{
-          label: 'Move item back',
-          icon: <ArrowDown className={ICON} />,
-          onStep: move(0, -1, 0),
-        }}
-        plus={{
+        first={{
           label: 'Move item forward',
           icon: <ArrowUp className={ICON} />,
           onStep: move(0, 1, 0),
         }}
+        second={{
+          label: 'Move item back',
+          icon: <ArrowDown className={ICON} />,
+          onStep: move(0, -1, 0),
+        }}
       />
       <Row
         label="Spin"
-        minus={{
+        first={{
           label: 'Spin item left',
           icon: <RotateCcw className={ICON} />,
           onStep: move(0, 0, -1),
         }}
-        plus={{
+        second={{
           label: 'Spin item right',
           icon: <RotateCw className={ICON} />,
           onStep: move(0, 0, 1),
