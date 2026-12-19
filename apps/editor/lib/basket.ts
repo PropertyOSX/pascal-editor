@@ -24,7 +24,16 @@ export type ServiceLine = {
   pence: number
 }
 
-export type BasketLine = { id: string; name: string; pence: number | null }
+export type BasketLine = { id: string; name: string; pence: number | null; includes: string }
+
+/** Every price is supply and fit. A piece with a side this long is "larger": it is fitted, and the old one taken away if needed. */
+export const LARGE_ITEM_METRES = 1
+
+export function itemIncludes(dimensions: [number, number, number] | undefined) {
+  return Math.max(0, ...(dimensions ?? [])) >= LARGE_ITEM_METRES
+    ? 'Supply and fit, old one taken away if needed'
+    : 'Supply and delivery'
+}
 
 /** Every item in the room, in the order it was added, with its price when it has one. */
 export function basketLines(
@@ -37,6 +46,7 @@ export function basketLines(
       id: node.id,
       name: node.name?.trim() || node.asset?.name || 'Item',
       pence: priceOf(node.asset!.id),
+      includes: itemIncludes(node.asset!.dimensions),
     }))
 }
 
@@ -48,7 +58,7 @@ const set = (value: unknown) =>
   Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
 
 /**
- * The fitting work the room's finishes call for: each of walls, ceiling and floor that carries a
+ * The supply-and-fit work the room's finishes call for: each of walls, ceiling and floor that carries a
  * paint or finish is charged by its area. Clearing the finish takes the line away.
  */
 export function serviceLines(
@@ -88,9 +98,9 @@ export function serviceLines(
   const add = (id: ServiceLine['id'], name: string, area: number) => {
     if (area > 0) lines.push({ id, name, area, pence: Math.round(area * rates[id]) })
   }
-  add('walls', 'Fitting wall finish', wallArea)
-  add('ceiling', 'Fitting ceiling finish', ceilingDone ? floorArea : 0)
-  add('floor', 'Fitting floor finish', floorDone ? floorArea : 0)
+  add('walls', 'Supply and fit wall finish', wallArea)
+  add('ceiling', 'Supply and fit ceiling finish', ceilingDone ? floorArea : 0)
+  add('floor', 'Supply and fit floor finish', floorDone ? floorArea : 0)
   return lines
 }
 

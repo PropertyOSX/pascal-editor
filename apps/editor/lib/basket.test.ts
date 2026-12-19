@@ -38,8 +38,13 @@ describe('the basket', () => {
   test('lists every item with its price, and none of the other nodes', () => {
     const lines = basketLines(nodes, (id) => prices[id] ?? null)
     expect(lines).toEqual([
-      { id: 'item_1', name: 'Lounge chair', pence: 89900 },
-      { id: 'item_2', name: 'Picture', pence: null },
+      {
+        id: 'item_1',
+        name: 'Lounge chair',
+        pence: 89900,
+        includes: 'Supply and fit, old one taken away if needed',
+      },
+      { id: 'item_2', name: 'Picture', pence: null, includes: 'Supply and delivery' },
     ])
   })
 
@@ -101,7 +106,9 @@ describe('services', () => {
       room,
       rates,
     )
-    expect(lines).toEqual([{ id: 'walls', name: 'Fitting wall finish', area: 10, pence: 10000 }])
+    expect(lines).toEqual([
+      { id: 'walls', name: 'Supply and fit wall finish', area: 10, pence: 10000 },
+    ])
   })
 
   test('a finished ceiling and floor are charged by the floor area', () => {

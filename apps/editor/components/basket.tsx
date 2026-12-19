@@ -4,7 +4,7 @@ import { type AnyNodeId, useScene } from '@pascal-app/core'
 import { useViewer } from '@pascal-app/viewer'
 import { Html } from '@react-three/drei'
 import { ShoppingBasket, Trash2, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { basketLines, basketTotal, formatPence, itemLabelPoint, serviceLines } from '@/lib/basket'
 import { useCurtainOpen } from '@/lib/curtain-state'
 import type { RoomInfo } from '@/lib/property-rooms'
@@ -33,83 +33,116 @@ export function Basket({ room }: { room: RoomInfo }) {
     () => serviceLines(nodes, room, SERVICE_RATES_PENCE_PER_M2),
     [nodes, room],
   )
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
   if (hidden) return null
   const itemsTotal = basketTotal(lines)
   const servicesTotal = basketTotal(services)
   const total = itemsTotal + servicesTotal
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
   return (
-    <div className="dark pointer-events-auto absolute bottom-3 left-3 z-30 text-xs text-zinc-100">
-      {open && (
-        <div
-          aria-label="Basket"
-          className="mb-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl bg-zinc-950/85 p-3 shadow-lg backdrop-blur-md"
-          role="dialog"
-        >
-          <div className="mb-2 flex items-center justify-between font-medium">
-            <span>Basket</span>
-            <button
-              aria-label="Close basket"
-              className="rounded p-1 hover:bg-white/10"
-              onClick={() => setOpen(false)}
-              type="button"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-          <p className="mt-1 mb-1 font-medium text-zinc-300">Items</p>
-          {lines.length ? (
-            <ul className="max-h-[30vh] space-y-1 overflow-auto">
-              {lines.map((line) => (
-                <li className="flex items-center gap-2" key={line.id}>
-                  <span className="min-w-0 flex-1 truncate">{line.name}</span>
-                  <span className="text-zinc-300">
-                    {line.pence === null ? 'Price on request' : formatPence(line.pence)}
-                  </span>
-                  <button
-                    aria-label={`Remove ${line.name} from the room`}
-                    className="rounded p-1 hover:bg-white/10"
-                    onClick={() => removeFromRoom(line.id)}
-                    type="button"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-zinc-300">Nothing in the room yet.</p>
-          )}
-          <p className="mt-2 mb-1 font-medium text-zinc-300">Services</p>
-          {services.length ? (
-            <ul className="space-y-1">
-              {services.map((line) => (
-                <li className="flex items-center gap-2" key={line.id}>
-                  <span className="min-w-0 flex-1 truncate">
-                    {line.name} ({Math.round(line.area * 10) / 10} m²)
-                  </span>
-                  <span className="text-zinc-300">{formatPence(line.pence)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-zinc-300">No paint or finishes applied yet.</p>
-          )}
-          <div className="mt-2 flex justify-between border-white/10 border-t pt-2 font-medium">
-            <span>Total</span>
-            <span>{formatPence(total)}</span>
-          </div>
-        </div>
-      )}
+    <>
       <button
-        aria-expanded={open}
-        className="flex items-center gap-2 rounded-full bg-zinc-950/70 px-3 py-1.5 font-medium shadow-lg backdrop-blur-md hover:bg-zinc-900/80"
-        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="dialog"
+        className="dark pointer-events-auto absolute bottom-3 left-3 z-30 flex items-center gap-2 rounded-full bg-zinc-950/70 px-3 py-1.5 font-medium text-xs text-zinc-100 shadow-lg backdrop-blur-md hover:bg-zinc-900/80"
+        onClick={() => setOpen(true)}
         type="button"
       >
         <ShoppingBasket className="h-3.5 w-3.5" />
-        {lines.length} {lines.length === 1 ? 'item' : 'items'} · {formatPence(total)}
+        {plural(lines.length, 'item')} · {plural(services.length, 'service')} · {formatPence(total)}
       </button>
-    </div>
+      {open && (
+        <div
+          className="dark pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 text-sm text-zinc-100"
+          onClick={() => setOpen(false)}
+          role="presentation"
+        >
+          <div
+            aria-label="Your basket"
+            aria-modal="true"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-zinc-950 p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-semibold text-base">Your basket</h2>
+              <button
+                aria-label="Close basket"
+                className="rounded p-1.5 hover:bg-white/10"
+                onClick={() => setOpen(false)}
+                type="button"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-5 overflow-auto">
+              <section>
+                <div className="mb-1 flex justify-between border-white/10 border-b pb-1 font-medium">
+                  <h3>Items</h3>
+                  <span>{formatPence(itemsTotal)}</span>
+                </div>
+                {lines.length ? (
+                  <ul className="divide-y divide-white/5">
+                    {lines.map((line) => (
+                      <li className="flex items-center gap-3 py-2" key={line.id}>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{line.name}</span>
+                          <span className="block text-xs text-zinc-400">{line.includes}</span>
+                        </span>
+                        <span className="text-zinc-300">
+                          {line.pence === null ? 'Price on request' : formatPence(line.pence)}
+                        </span>
+                        <button
+                          aria-label={`Remove ${line.name} from the room`}
+                          className="rounded p-1.5 hover:bg-white/10"
+                          onClick={() => removeFromRoom(line.id)}
+                          type="button"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-2 text-zinc-400">Nothing in the room yet.</p>
+                )}
+              </section>
+              <section>
+                <div className="mb-1 flex justify-between border-white/10 border-b pb-1 font-medium">
+                  <h3>Services</h3>
+                  <span>{formatPence(servicesTotal)}</span>
+                </div>
+                {services.length ? (
+                  <ul className="divide-y divide-white/5">
+                    {services.map((line) => (
+                      <li className="flex items-center gap-3 py-2" key={line.id}>
+                        <span className="min-w-0 flex-1">
+                          {line.name} ({Math.round(line.area * 10) / 10} m²)
+                        </span>
+                        <span className="text-zinc-300">{formatPence(line.pence)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-2 text-zinc-400">No paint or finishes applied yet.</p>
+                )}
+              </section>
+            </div>
+            <div className="mt-4 border-white/10 border-t pt-3">
+              <p className="text-xs text-zinc-400">All prices are supply and fit.</p>
+              <div className="mt-1 flex justify-between font-semibold text-base">
+                <span>Total</span>
+                <span>{formatPence(total)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 
