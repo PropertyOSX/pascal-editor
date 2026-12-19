@@ -372,3 +372,16 @@ Outstanding
 - NOT verified: how the pieces look in the live editor (orientation, scale, shading, load time). Front is assumed to face +Z like Pascal's other items.
 - Decision recorded: always-on cloud rendering was costed in outline only (roughly $0.35-0.81 per GPU hour; nothing created in AWS). Direction for now: keep the live view, make pieces and finishes realistic, offer a later "Make photo" button. Supplier shortlist (Armourcoat, Omexco, Noël & Marquet and others) found but not yet checked for permission to show their products.
 - Next: customer checks the two pieces in the editor; then supplier permission and real finish sets via the staff upload page; then lighting upgrade in the live view.
+
+## 2026-12-19 — Customer sign-off on realistic editor pieces
+
+- Branch `claude/real-furniture-log`, from `propertyos/customer-mode` (ede2b45, live).
+- Customer deployed ede2b45 and reports the vision is achieved: textured, realistic pieces in the live editor (Mid Century Lounge Chair, Chinese Tea Table). Reported by the customer; no screenshot reviewed by Claude in this session.
+- Conclusion for the render question: realism comes mainly from the assets (real textured models, high-resolution finishes), then from lighting. The browser path-traced Photo view stays as an optional extra; no AWS resource was created and no GPU spend was approved.
+- Open items:
+  - Supplier shortlist (Armourcoat, Omexco, Noël & Marquet and others): get written permission to show their products, then fetch real finish and model sets. Armourcoat texture ZIPs and Omexco 3D files are free to download; formats, resolutions and usage terms still unconfirmed.
+  - Staff upload page (2K-4K PBR finish sets: colour, roughness, normal; GLB models), not started.
+  - Optional later: lighting upgrade in the live view; "Make photo" button using Blender Cycles on a capped cloud GPU (cost to be approved first; roughly $0.35-0.81 per GPU hour quoted by providers, not yet costed for AWS London). AWS Activate startup credits could offset it.
+  - Pascal's other bundled items have no recorded licence; replace over time.
+  - Hardening: tighten the RDS firewall (currently open), verified TLS, DB URL as an Amplify secret, rotate the temporary studio admin password.
+- Checks: documentation-only change; CI to run on push.
