@@ -566,3 +566,10 @@ Outstanding
 - Fix: `CustomerMode.sync` (also subscribed to the interaction scope) ends any carry of a floor item (an `item` with no `asset.attachTo`) with `setMovingNode(null)`, so floor items move only through the navigation buttons, as intended. Wall and ceiling items keep Pascal's placement. The pill's own "move" action for a floor item now does nothing.
 - NOT verified in a browser. If it still moves back, the panel's check will say so and the next suspect is the autosave echo in `scene-loader.tsx`.
 
+## 2026-12-19 — Customer studio: still "moved the item back" after ending the carry move (77c3432)
+
+- Customer: same message after 77c3432, so the carry-the-item move was not (the only) cause. (77c3432 stays: floor items are not carried by Pascal.)
+- Also fixed a flaw in the panel's check: a second click within 0.4 s, or hold-to-repeat, made the first click's check report a false "moved back". The check now applies only to the latest click.
+- Change: when an item is rewritten after a click, the panel now shows the first rewrite's context: whether it came from a remote scene apply (autosave echo), the interaction scope kind, and the top five stack frames. Diagnostic text for the next deploy, to be removed once the cause is fixed.
+- NOT verified in a browser.
+

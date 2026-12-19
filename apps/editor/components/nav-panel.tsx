@@ -1,6 +1,13 @@
 'use client'
 
-import { type AnyNode, type AnyNodeId, runWithoutNodeWriteLock, useScene } from '@pascal-app/core'
+import {
+  type AnyNode,
+  type AnyNodeId,
+  isApplyingRemoteSceneChange,
+  runWithoutNodeWriteLock,
+  useScene,
+} from '@pascal-app/core'
+import { useInteractionScope } from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
 import {
   ArrowDown,
@@ -263,6 +270,7 @@ function ItemControls({
 }) {
   const item = useScene((state) => state.nodes[itemId] as unknown as ItemLike | undefined)
   const [problem, setProblem] = useState<string | null>(null)
+  const latest = useRef(0)
   if (!item) return null
   if (item.asset.attachTo)
     return (
@@ -288,22 +296,42 @@ function ItemControls({
       })
       const position: [number, number, number] = [fitted.x, live.position[1], fitted.z]
       const rotation: [number, number, number] = [live.rotation[0], fitted.spin, live.rotation[2]]
+      const mine = ++latest.current
+      // Who rewrites the item afterwards: read the cause off the first write that differs from ours.
+      let culprit = ''
+      const watch = useScene.subscribe((state) => {
+        const seen = state.nodes[itemId] as unknown as ItemLike | undefined
+        if (culprit || !seen) return
+        if (seen.position.join() === position.join() && seen.rotation.join() === rotation.join())
+          return
+        const scope = useInteractionScope.getState().scope as { kind?: string } | null
+        const frames = (new Error().stack ?? '')
+          .split('\n')
+          .slice(2, 7)
+          .map((line) => line.trim().replace(/\(?https?:\/\/[^/]+\/_next\/static\//, '('))
+          .join(' | ')
+        culprit = `[remote=${isApplyingRemoteSceneChange()} scope=${scope?.kind ?? 'none'}] ${frames}`
+      })
       runWithoutNodeWriteLock(() =>
         useScene
           .getState()
           .updateNode(itemId, { position, rotation } as unknown as Partial<AnyNode>),
       )
       const now = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
-      if (!now || now === live) return setProblem('The studio did not accept this move.')
+      if (!now || now === live) {
+        watch()
+        return setProblem('The studio did not accept this move.')
+      }
       setProblem(null)
-      // Something else rewriting the item straight afterwards would look like a dead button.
       setTimeout(() => {
+        watch()
         const later = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
         if (
+          mine === latest.current &&
           later &&
           (later.position.join() !== position.join() || later.rotation.join() !== rotation.join())
         )
-          setProblem('The studio moved the item back.')
+          setProblem(`The studio moved the item back. ${culprit.slice(0, 420)}`)
       }, 400)
     } catch (error) {
       setProblem(`The move failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -351,7 +379,7 @@ function ItemControls({
         }}
         readout={`${spinDegrees(item.rotation[1])}°`}
       />
-      {problem && <p className="text-[10px] text-red-300">{problem}</p>}
+      {problem && <p className="max-w-sm break-all text-[10px] text-red-300">{problem}</p>}
     </>
   )
 }
