@@ -495,3 +495,10 @@ Outstanding
 - Existing rooms: a room that already has an extra Basement keeps it saved (nothing deletes data); it is no longer reachable or shown as the active level.
 - Tests: `lib/room-level.test.ts` 3 pass, `lib/room-lock.test.ts`, `room-resize`, `customer-nav` all pass (23 in total). Biome clean.
 - NOT verified in a browser: that the walls reappear on "gladis", that the empty Basement is not drawn under the room, what the tan rock-shaped object and the 9.33 m measurement line in the screenshot are (likely items of the empty Basement level or an active measure tool; not investigated), and the remaining Pascal widgets (view-mode strip, bottom tool bar, sky chip).
+- Checks: commit 6161125 on `propertyos/customer-mode`; GitHub `PropertyOS checks` success.
+
+## 2026-12-19 — Customer studio: navigation sliders fixed (customer said "the sliders dont do much")
+
+- Causes found by reading the code (not reproduced in a browser): (1) the Tilt slider ran to 174 degrees but the camera is held at 87 degrees outside the ceiling view, so its right half did nothing; (2) the Left/right slider's range was larger than the area the look-at point may move in (the camera boundary is the room), so most of it did nothing; (3) commands eased in over about 0.2 s while the slider thumb followed the camera, so dragging felt sticky.
+- Fix: the camera publishes its current maximum tilt and the slider uses it; Left/right runs to the room's half-diagonal; slider commands now apply with no easing so the camera stays under the thumb. Wall/Floor/Ceiling buttons still ease.
+- Tests: `lib/customer-nav.test.ts` 7 pass. NOT verified in a browser.

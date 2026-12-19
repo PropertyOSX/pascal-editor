@@ -12,6 +12,8 @@ export type NavView = {
   across: number
   /** Look-at point height, metres. */
   height: number
+  /** The furthest the camera may tilt right now (the ceiling view allows more). */
+  maxTilt: number
 }
 
 export type NavViewAxis = keyof NavView

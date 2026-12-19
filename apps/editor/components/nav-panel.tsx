@@ -57,6 +57,8 @@ function Slider({
 function ViewSliders({ room }: { room: RoomInfo }) {
   const view = useSyncExternalStore(navViewStore.subscribe, navViewStore.get, () => null)
   const orbit = orbitView(room)
+  // The look-at point stays inside the room, so that is as far across as the slider needs to go.
+  const reach = Math.hypot(orbit.pan.x, orbit.pan.z)
   if (!view) return null
   // Slid to the right means closer, so the slider runs opposite to the distance.
   const nearestFirst = (distance: number) => orbit.maxDistance + orbit.minDistance - distance
@@ -66,8 +68,8 @@ function ViewSliders({ room }: { room: RoomInfo }) {
       <Slider
         display={`${Math.round(view.across * 100) / 100} m`}
         label="Left / right"
-        max={orbit.pan.x + orbit.pan.z}
-        min={-(orbit.pan.x + orbit.pan.z)}
+        max={reach}
+        min={-reach}
         onChange={move('across')}
         step={0.05}
         value={view.across}
@@ -93,7 +95,7 @@ function ViewSliders({ room }: { room: RoomInfo }) {
       <Slider
         display={`${Math.round((view.tilt * 180) / Math.PI)}°`}
         label="Tilt"
-        max={Math.PI - 0.1}
+        max={view.maxTilt}
         min={0.2}
         onChange={move('tilt')}
         step={0.02}

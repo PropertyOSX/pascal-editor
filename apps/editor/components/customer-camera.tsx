@@ -146,15 +146,17 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
         distance: c.distance,
         across: target.x * Math.cos(c.azimuthAngle) - target.z * Math.sin(c.azimuthAngle),
         height: target.y,
+        maxTilt: c.maxPolarAngle,
       })
     }
     const onCommand = (event: Event) => {
       const { axis, value } = (event as CustomEvent<NavCommand>).detail
       c.getTarget(target)
-      if (axis === 'azimuth') c.rotateAzimuthTo(value, true)
-      else if (axis === 'tilt') c.rotatePolarTo(value, true)
-      else if (axis === 'distance') c.dollyTo(value, true)
-      else if (axis === 'height') c.moveTo(target.x, value, target.z, true)
+      // No easing: the camera stays under the slider thumb while it is dragged.
+      if (axis === 'azimuth') c.rotateAzimuthTo(value, false)
+      else if (axis === 'tilt') c.rotatePolarTo(value, false)
+      else if (axis === 'distance') c.dollyTo(value, false)
+      else if (axis === 'height') c.moveTo(target.x, value, target.z, false)
       else {
         const shift =
           value - (target.x * Math.cos(c.azimuthAngle) - target.z * Math.sin(c.azimuthAngle))
@@ -162,7 +164,7 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
           target.x + shift * Math.cos(c.azimuthAngle),
           target.y,
           target.z - shift * Math.sin(c.azimuthAngle),
-          true,
+          false,
         )
       }
     }
