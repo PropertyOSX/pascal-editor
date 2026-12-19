@@ -39,7 +39,7 @@ import { STUDIO_PAINTS } from '@/lib/studio-paints'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
 import { CatalogPlacer } from './catalog-placer'
-import { Curtain } from './curtain'
+import { Curtain, CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { KitchenCommands } from './kitchen-browser'
@@ -491,7 +491,9 @@ function SceneEditor({
           room ? (
             <>
               <PoolSectionBanner />
-              <NavPanel room={room} />
+              <CurtainFreeze>
+                <NavPanel room={room} />
+              </CurtainFreeze>
             </>
           ) : (
             <PoolSectionBanner />
@@ -499,11 +501,13 @@ function SceneEditor({
         }
         viewerToolbarLeft={
           room ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <WallTabs />
-              <RoomDimensionsButton room={room} />
-              {history && <VersionHistoryButton sceneId={meta.id} />}
-            </div>
+            <CurtainFreeze>
+              <div className="flex flex-wrap items-center gap-3" data-customer-toolbar>
+                <WallTabs />
+                <RoomDimensionsButton room={room} />
+                {history && <VersionHistoryButton sceneId={meta.id} />}
+              </div>
+            </CurtainFreeze>
           ) : (
             <EditorViewerToolbarLeft />
           )

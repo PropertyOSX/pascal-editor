@@ -4,8 +4,11 @@ import {
   emitter,
   type SnapshotCapturedEvent,
   type SnapshotCaptureFailedEvent,
+  useScene,
 } from '@pascal-app/core'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { curtainState, useCurtainOpen } from '@/lib/curtain-state'
 
 const CAPTURE_TIMEOUT_MS = 60_000
 const SUPERSAMPLE = 3
@@ -71,6 +74,22 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
   const [split, setSplit] = useState(50)
   const dragging = useRef(false)
   const urlRef = useRef<string | null>(null)
+  const [mounted, setMounted] = useState(false)
+  const [bar, setBar] = useState<{ top: number } | null>(null)
+  const open = shot !== null
+
+  useEffect(() => setMounted(true), [])
+
+  // Sit on the same row as the wall buttons, at the right-hand edge of the page.
+  useEffect(() => {
+    const place = () => {
+      const row = document.querySelector('[data-customer-toolbar]')?.getBoundingClientRect()
+      setBar({ top: row ? Math.max(4, row.top + (row.height - 28) / 2) : 12 })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [])
 
   const release = useCallback(() => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)
@@ -105,6 +124,27 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
     setShot(null)
   }, [release])
 
+  // The room is a still picture while the curtain is open: no edits, no view moves, no shortcuts.
+  useEffect(() => {
+    curtainState.set(open)
+    if (!open) return
+    const scene = useScene.getState()
+    const wasReadOnly = scene.readOnly
+    scene.setReadOnly(true)
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement | null)?.closest('[data-curtain-ui]')) return
+      event.stopImmediatePropagation()
+      event.preventDefault()
+      if (event.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      useScene.getState().setReadOnly(wasReadOnly)
+      curtainState.set(false)
+    }
+  }, [open, close])
+
   const move = useCallback(
     (clientX: number) => {
       if (!shot) return
@@ -118,17 +158,44 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
 
   return (
     <>
-      <div className="pointer-events-auto flex items-center gap-2">
-        <button
-          className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
-          disabled={busy}
-          onClick={() => void take()}
-          type="button"
-        >
-          {busy ? 'Rendering…' : shot ? 'Retake curtain' : 'Curtain'}
-        </button>
-        {error && <span className="text-destructive text-xs">{error}</span>}
-      </div>
+      {mounted &&
+        bar &&
+        createPortal(
+          <div
+            className="pointer-events-auto flex items-center gap-2"
+            data-curtain-ui
+            style={{ position: 'fixed', right: 16, top: bar.top, zIndex: 60 }}
+          >
+            {error && <span className="text-destructive text-xs">{error}</span>}
+            {shot && (
+              <>
+                <a
+                  className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
+                  download={fileName}
+                  href={shot.url}
+                >
+                  Download
+                </a>
+                <button
+                  className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
+                  onClick={close}
+                  type="button"
+                >
+                  Close
+                </button>
+              </>
+            )}
+            <button
+              className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
+              disabled={busy}
+              onClick={() => void take()}
+              type="button"
+            >
+              {busy ? 'Rendering…' : shot ? 'Retake curtain' : 'Curtain'}
+            </button>
+          </div>,
+          document.body,
+        )}
       {shot && (
         <div
           style={{
@@ -156,6 +223,11 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
             }}
           />
           <div
+            onContextMenu={(event) => event.preventDefault()}
+            onPointerDown={(event) => event.stopPropagation()}
+            style={{ position: 'absolute', inset: 0, pointerEvents: 'auto' }}
+          />
+          <div
             aria-label="Drag to compare the live view with the high resolution picture"
             aria-valuemax={100}
             aria-valuemin={0}
@@ -178,6 +250,7 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
             onPointerUp={() => {
               dragging.current = false
             }}
+            data-curtain-ui
             role="slider"
             style={{
               position: 'absolute',
@@ -219,31 +292,6 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
           <div
             style={{
               position: 'absolute',
-              right: 12,
-              top: 12,
-              display: 'flex',
-              gap: 8,
-              pointerEvents: 'auto',
-            }}
-          >
-            <a
-              className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
-              download={fileName}
-              href={shot.url}
-            >
-              Download
-            </a>
-            <button
-              className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
-              onClick={close}
-              type="button"
-            >
-              Close
-            </button>
-          </div>
-          <div
-            style={{
-              position: 'absolute',
               left: 12,
               bottom: 12,
               fontSize: 11,
@@ -256,5 +304,15 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
         </div>
       )}
     </>
+  )
+}
+
+/** Buttons and panels that must do nothing while the curtain is open. */
+export function CurtainFreeze({ children }: { children: ReactNode }) {
+  const frozen = useCurtainOpen()
+  return (
+    <div inert={frozen} style={{ display: 'contents' }}>
+      {children}
+    </div>
   )
 }

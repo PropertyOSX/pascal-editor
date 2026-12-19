@@ -633,3 +633,7 @@ Outstanding: how placing a NEW wall/ceiling item from the catalogue behaves with
 
 Branch `propertyos/customer-mode`. The Curtain, Download and Close buttons took their colours from theme variables that came out dark-on-dark over the picture (Download/Close were nearly invisible). They now use fixed brand colours (cream fill, dark text, hover and disabled states) in `components/curtain.tsx`. Checks: scoped Biome clean; type check and build run in CI. Not seen in a browser.
 
+## 2026-12-19 - Curtain buttons on the wall-button row; room frozen while the curtain is open
+
+Branch `propertyos/customer-mode`. Curtain / Retake / Download / Close now sit in one group at the right-hand edge of the page, level with the wall buttons (`components/curtain.tsx`, found through `data-customer-toolbar` in `scene-loader.tsx`). While the curtain is open: the scene is set read-only (restored on close), a full-frame layer over the picture takes the mouse, the top button row and the navigation panel are `inert` (`CurtainFreeze`, state in `lib/curtain-state.ts`), and keyboard shortcuts are swallowed except on the curtain's own controls; Escape closes it. Checks: scoped Biome clean; type check and build in CI. Not seen in a browser. Outstanding: the side panels (paint, build) are not greyed out, but edits through them are refused because the scene is read-only.
+
