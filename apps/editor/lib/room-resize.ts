@@ -32,6 +32,7 @@ export function parseRoomDims(
   return { ok: true, dims }
 }
 
+type Point = [number, number]
 type Side = 'north' | 'east' | 'south' | 'west'
 
 // The four walls of `blankRoom`, by the side of the room each runs along.
@@ -83,7 +84,7 @@ export function planRoomResize({
     const half = ((wall.thickness as number | undefined) ?? 0.1) / 2
     const x = next.width / 2 + half
     const z = next.length / 2 + half
-    const corner = {
+    const corner: Record<Side, [Point, Point]> = {
       north: [
         [-x, -z],
         [x, -z],
@@ -100,12 +101,13 @@ export function planRoomResize({
         [-x, z],
         [-x, -z],
       ],
-    }[side]
+    }
+    const [from, to] = corner[side]
     // Keep each wall's own direction, whichever way it was drawn.
     const forward =
-      Math.sign(end[0] - start[0]) === Math.sign(corner[1][0] - corner[0][0]) &&
-      Math.sign(end[1] - start[1]) === Math.sign(corner[1][1] - corner[0][1])
-    const [newStart, newEnd] = forward ? corner : [corner[1], corner[0]]
+      Math.sign(end[0] - start[0]) === Math.sign(to[0] - from[0]) &&
+      Math.sign(end[1] - start[1]) === Math.sign(to[1] - from[1])
+    const [newStart, newEnd] = forward ? [from, to] : [to, from]
     writes.push({ id: wall.id, data: { start: newStart, end: newEnd, height: plane } })
     wallLength.set(wall.id, side === 'north' || side === 'south' ? next.width : next.length)
   }
