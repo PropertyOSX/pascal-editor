@@ -5,6 +5,7 @@ import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Box3, Vector3 } from 'three'
+import { NAV_EVENT, type NavCommand, navViewStore } from '@/lib/customer-nav'
 import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
 
 export function CustomerMode() {
@@ -125,6 +126,49 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
     window.addEventListener(VIEW_EVENT, onView)
     return () => window.removeEventListener(VIEW_EVENT, onView)
   })
+  // The navigation panel's sliders are the only way the view moves, so the camera reports where it
+  // is and takes commands; it listens to no mouse, wheel or touch.
+  useEffect(() => {
+    const c = control.current
+    if (!c) return
+    const target = new Vector3()
+    const publish = () => {
+      c.getTarget(target)
+      navViewStore.set({
+        azimuth: c.azimuthAngle,
+        tilt: c.polarAngle,
+        distance: c.distance,
+        across: target.x * Math.cos(c.azimuthAngle) - target.z * Math.sin(c.azimuthAngle),
+        height: target.y,
+      })
+    }
+    const onCommand = (event: Event) => {
+      const { axis, value } = (event as CustomEvent<NavCommand>).detail
+      c.getTarget(target)
+      if (axis === 'azimuth') c.rotateAzimuthTo(value, true)
+      else if (axis === 'tilt') c.rotatePolarTo(value, true)
+      else if (axis === 'distance') c.dollyTo(value, true)
+      else if (axis === 'height') c.moveTo(target.x, value, target.z, true)
+      else {
+        const shift =
+          value - (target.x * Math.cos(c.azimuthAngle) - target.z * Math.sin(c.azimuthAngle))
+        c.moveTo(
+          target.x + shift * Math.cos(c.azimuthAngle),
+          target.y,
+          target.z - shift * Math.sin(c.azimuthAngle),
+          true,
+        )
+      }
+    }
+    publish()
+    c.addEventListener('update', publish)
+    window.addEventListener(NAV_EVENT, onCommand)
+    return () => {
+      c.removeEventListener('update', publish)
+      window.removeEventListener(NAV_EVENT, onCommand)
+      navViewStore.clear()
+    }
+  }, [])
   return (
     <CameraControls
       ref={control}
@@ -136,14 +180,14 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       smoothTime={0.2}
       draggingSmoothTime={0.07}
       mouseButtons={{
-        left: action.ROTATE,
-        right: action.SCREEN_PAN,
-        middle: action.DOLLY,
-        wheel: action.DOLLY,
+        left: action.NONE,
+        right: action.NONE,
+        middle: action.NONE,
+        wheel: action.NONE,
       }}
       touches={{
-        one: action.TOUCH_ROTATE,
-        two: action.TOUCH_DOLLY_TRUCK,
+        one: action.NONE,
+        two: action.NONE,
         three: action.NONE,
       }}
     />

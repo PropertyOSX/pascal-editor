@@ -14,8 +14,17 @@ describe('the customer room lock', () => {
     expect(CUSTOMER_ROOM_LOCK.lockedFields?.(node('level'))).toEqual(['height'])
   })
 
-  test('leaves paint, doors, windows and furniture free', () => {
-    for (const type of ['item', 'door', 'window', 'zone', 'slab', 'ceiling'])
+  test('holds a floor item where the sliders put it, but not one hung on a wall or ceiling', () => {
+    const floor = { type: 'item', asset: {} } as never
+    const wall = { type: 'item', asset: { attachTo: 'wall' } } as never
+    const ceiling = { type: 'item', asset: { attachTo: 'ceiling' } } as never
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(floor)).toEqual(['position', 'rotation'])
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(wall)).toEqual([])
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(ceiling)).toEqual([])
+  })
+
+  test('leaves paint, doors, windows and the room surfaces free', () => {
+    for (const type of ['door', 'window', 'zone', 'slab', 'ceiling'])
       expect(CUSTOMER_ROOM_LOCK.lockedFields?.(node(type))).toEqual([])
   })
 

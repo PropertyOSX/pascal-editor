@@ -38,10 +38,12 @@ import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { STUDIO_PAINTS } from '@/lib/studio-paints'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
+import { CatalogPlacer } from './catalog-placer'
 import { Curtain } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { KitchenCommands } from './kitchen-browser'
+import { NavPanel } from './nav-panel'
 import { PaintPanel } from './paint-panel'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
@@ -453,6 +455,7 @@ function SceneEditor({ initialScene, room: servedRoom, meta: initialMeta }: Scen
       )}
       <KitchenCommands />
       {room && <CustomerMode />}
+      {room && <CatalogPlacer room={room} />}
       <Editor
         cameraControlsSlot={room ? <CustomerCamera room={room} /> : undefined}
         disablePostFx={lightPreview}
@@ -475,7 +478,16 @@ function SceneEditor({ initialScene, room: servedRoom, meta: initialMeta }: Scen
         projectId={meta.projectId ?? 'default'}
         projectName={meta.name}
         sidebarTabs={sidebarTabs}
-        viewerBanner={<PoolSectionBanner />}
+        viewerBanner={
+          room ? (
+            <>
+              <PoolSectionBanner />
+              <NavPanel room={room} />
+            </>
+          ) : (
+            <PoolSectionBanner />
+          )
+        }
         viewerToolbarLeft={
           room ? (
             <div className="flex flex-wrap items-center gap-3">

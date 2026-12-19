@@ -1,0 +1,105 @@
+// The studio's navigation panel: what each slider means and how far it may go.
+// Pure helpers plus a tiny store the camera publishes into, so the panel never touches Three.js.
+
+export type NavView = {
+  /** Turn around the room, radians. */
+  azimuth: number
+  /** Angle down from straight above, radians. */
+  tilt: number
+  /** Distance from the point being looked at, metres. */
+  distance: number
+  /** Look-at point shifted along the screen's left-right, metres from the room centre. */
+  across: number
+  /** Look-at point height, metres. */
+  height: number
+}
+
+export type NavViewAxis = keyof NavView
+export type NavViewLimits = Record<NavViewAxis, { min: number; max: number; step: number }>
+
+export const NAV_EVENT = 'customer-nav'
+export type NavCommand = { axis: NavViewAxis; value: number }
+
+let current: NavView | null = null
+const listeners = new Set<() => void>()
+
+export const navViewStore = {
+  get: () => current,
+  set(next: NavView) {
+    if (
+      current &&
+      (Object.keys(next) as NavViewAxis[]).every(
+        (key) => Math.abs(next[key] - current![key]) < 1e-4,
+      )
+    )
+      return
+    current = next
+    for (const listener of listeners) listener()
+  },
+  subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  },
+  clear() {
+    current = null
+    for (const listener of listeners) listener()
+  },
+}
+
+export function sendNavCommand(command: NavCommand) {
+  window.dispatchEvent(new CustomEvent<NavCommand>(NAV_EVENT, { detail: command }))
+}
+
+export type FloorItemPose = { x: number; z: number; spin: number }
+export type Footprint = { width: number; depth: number }
+export type RoomBox = { width: number; length: number }
+
+const WALL_GAP = 0.02
+
+/** Half the room-aligned box a footprint takes up once turned by `spin` radians. */
+export function turnedHalfExtent(footprint: Footprint, spin: number) {
+  const c = Math.abs(Math.cos(spin))
+  const s = Math.abs(Math.sin(spin))
+  return {
+    x: (c * footprint.width + s * footprint.depth) / 2,
+    z: (s * footprint.width + c * footprint.depth) / 2,
+  }
+}
+
+/** The centre positions that keep a turned footprint inside the room's clear floor. */
+export function floorItemLimits(room: RoomBox, footprint: Footprint, spin: number) {
+  const half = turnedHalfExtent(footprint, spin)
+  const x = Math.max(0, room.width / 2 - half.x - WALL_GAP)
+  const z = Math.max(0, room.length / 2 - half.z - WALL_GAP)
+  return { x: { min: -x, max: x }, z: { min: -z, max: z } }
+}
+
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+
+/** A pose forced inside the room; turning an item near a wall pushes it back in, never out. */
+export function fitFloorItem(
+  room: RoomBox,
+  footprint: Footprint,
+  pose: FloorItemPose,
+): FloorItemPose {
+  const limits = floorItemLimits(room, footprint, pose.spin)
+  return {
+    spin: pose.spin,
+    x: clamp(pose.x, limits.x.min, limits.x.max),
+    z: clamp(pose.z, limits.z.min, limits.z.max),
+  }
+}
+
+/** Spin in whole degrees, 0 to 359, for the slider and its label. */
+export function spinDegrees(radians: number) {
+  const degrees = Math.round((radians * 180) / Math.PI) % 360
+  return degrees < 0 ? degrees + 360 : degrees
+}
+
+export const degreesToRadians = (degrees: number) => (degrees * Math.PI) / 180
+
+/** What the panel says is being moved. */
+export function movingLabel(selected: { type: string; name?: string | null } | undefined) {
+  if (!selected || selected.type !== 'item') return { kind: 'view' as const, text: 'Moving: View' }
+  return { kind: 'item' as const, text: `Moving: ${selected.name?.trim() || 'Item'}` }
+}
