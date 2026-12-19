@@ -505,7 +505,7 @@ function SceneEditor({
               <CurtainFreeze>
                 <NavPanel room={room} />
               </CurtainFreeze>
-              <Basket />
+              <Basket room={room} />
             </>
           ) : (
             <PoolSectionBanner />

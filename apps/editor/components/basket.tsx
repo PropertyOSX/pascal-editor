@@ -5,10 +5,10 @@ import { useViewer } from '@pascal-app/viewer'
 import { Html } from '@react-three/drei'
 import { ShoppingBasket, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { basketLines, basketTotal, formatPence, itemLabelPoint } from '@/lib/basket'
+import { basketLines, basketTotal, formatPence, itemLabelPoint, serviceLines } from '@/lib/basket'
 import { useCurtainOpen } from '@/lib/curtain-state'
 import type { RoomInfo } from '@/lib/property-rooms'
-import { priceInPence } from '@/lib/studio-prices'
+import { priceInPence, SERVICE_RATES_PENCE_PER_M2 } from '@/lib/studio-prices'
 
 const useNodes = () =>
   useScene((state) => state.nodes) as unknown as Parameters<typeof basketLines>[0]
@@ -24,13 +24,19 @@ function removeFromRoom(id: string) {
 }
 
 /** A small pill in the corner; opened, it lists what is in the room, and removing a line removes the item. */
-export function Basket() {
+export function Basket({ room }: { room: RoomInfo }) {
   const [open, setOpen] = useState(false)
   const hidden = useCurtainOpen()
   const nodes = useNodes()
   const lines = useMemo(() => basketLines(nodes, priceInPence), [nodes])
+  const services = useMemo(
+    () => serviceLines(nodes, room, SERVICE_RATES_PENCE_PER_M2),
+    [nodes, room],
+  )
   if (hidden) return null
-  const total = basketTotal(lines)
+  const itemsTotal = basketTotal(lines)
+  const servicesTotal = basketTotal(services)
+  const total = itemsTotal + servicesTotal
   return (
     <div className="dark pointer-events-auto absolute bottom-3 left-3 z-30 text-xs text-zinc-100">
       {open && (
@@ -50,8 +56,9 @@ export function Basket() {
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
+          <p className="mt-1 mb-1 font-medium text-zinc-300">Items</p>
           {lines.length ? (
-            <ul className="max-h-[50vh] space-y-1 overflow-auto">
+            <ul className="max-h-[30vh] space-y-1 overflow-auto">
               {lines.map((line) => (
                 <li className="flex items-center gap-2" key={line.id}>
                   <span className="min-w-0 flex-1 truncate">{line.name}</span>
@@ -71,6 +78,21 @@ export function Basket() {
             </ul>
           ) : (
             <p className="text-zinc-300">Nothing in the room yet.</p>
+          )}
+          <p className="mt-2 mb-1 font-medium text-zinc-300">Services</p>
+          {services.length ? (
+            <ul className="space-y-1">
+              {services.map((line) => (
+                <li className="flex items-center gap-2" key={line.id}>
+                  <span className="min-w-0 flex-1 truncate">
+                    {line.name} ({Math.round(line.area * 10) / 10} m²)
+                  </span>
+                  <span className="text-zinc-300">{formatPence(line.pence)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-zinc-300">No paint or finishes applied yet.</p>
           )}
           <div className="mt-2 flex justify-between border-white/10 border-t pt-2 font-medium">
             <span>Total</span>

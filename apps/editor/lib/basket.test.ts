@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { basketLines, basketTotal, formatPence, itemLabelPoint } from './basket'
+import { basketLines, basketTotal, formatPence, itemLabelPoint, serviceLines } from './basket'
 
 const chair = {
   id: 'item_1',
@@ -78,5 +78,50 @@ describe('price label positions', () => {
 
   test('an item on a missing wall has no label', () => {
     expect(itemLabelPoint({}, picture, 2.5)).toBeNull()
+  })
+})
+
+describe('services', () => {
+  const room = { width: 4, length: 5, height: 2.5 }
+  const rates = { walls: 1000, ceiling: 2000, floor: 3000 }
+  const longWall = {
+    id: 'w1',
+    type: 'wall',
+    start: [0, 0] as [number, number],
+    end: [4, 0] as [number, number],
+  }
+
+  test('an unfinished room needs no fitting', () => {
+    expect(serviceLines({ w1: longWall }, room, rates)).toEqual([])
+  })
+
+  test('a finished wall is charged by its area, using the room height when it has none', () => {
+    const lines = serviceLines(
+      { w1: { ...longWall, interiorMaterialPreset: 'studio-paint-matt-sage' } },
+      room,
+      rates,
+    )
+    expect(lines).toEqual([{ id: 'walls', name: 'Fitting wall finish', area: 10, pence: 10000 }])
+  })
+
+  test('a finished ceiling and floor are charged by the floor area', () => {
+    const lines = serviceLines(
+      {
+        c1: { id: 'c1', type: 'ceiling', materialPreset: 'plaster' },
+        z1: { id: 'z1', type: 'zone', floor: { finish: 'oak' } },
+      },
+      room,
+      rates,
+    )
+    expect(lines.map((line) => [line.id, line.pence])).toEqual([
+      ['ceiling', 40000],
+      ['floor', 60000],
+    ])
+  })
+
+  test('services and items add up in one total', () => {
+    expect(basketTotal([...basketLines(nodes, (id) => prices[id] ?? null), { pence: 10000 }])).toBe(
+      99900,
+    )
   })
 })

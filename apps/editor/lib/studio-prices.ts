@@ -6,3 +6,7 @@ const TEST_PRICES_PENCE: Record<string, number> = {
 }
 
 export const priceInPence = (assetId: string): number | null => TEST_PRICES_PENCE[assetId] ?? null
+
+// Placeholder prices for fitting a finish, in pence per square metre of surface. Real rates will
+// come from the Cocoon catalogue's installation rates.
+export const SERVICE_RATES_PENCE_PER_M2 = { walls: 1800, ceiling: 1600, floor: 4500 } as const

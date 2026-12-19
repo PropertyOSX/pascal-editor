@@ -665,3 +665,8 @@ Branch `propertyos/customer-mode`.
 Checks: bun tests pass; scoped Biome clean; type check and build in CI. Not seen in a browser.
 Outstanding: real prices. Cocoon's public manifest deliberately omits prices, so Cocoon needs to publish the customer sale price and the studio needs to read it in place of `studio-prices.ts`. Label positions for wall and ceiling items are estimates from the stored position (ceiling labels sit near the top of the room). Pascal's built-in furniture has no price, so it shows "Price on request" in the basket and no tag.
 
+## 2026-12-19 - Basket split into items and services
+
+Branch `propertyos/customer-mode`. The basket overlay now has two sections. Items: what stands or hangs in the room, with a bin to remove each (unchanged). Services: the fitting work the room's finishes call for, one line each for walls, ceiling and floor that carry a paint or finish, charged by area (walls: length x height of the finished walls; ceiling and floor: the room's floor area) at placeholder rates in `lib/studio-prices.ts` (walls £18, ceiling £16, floor £45 per m2). Service lines have no bin: clearing the finish removes the line. The pill and the basket total add both. `serviceLines` in `lib/basket.ts`, tests in `lib/basket.test.ts` (11 pass). Checks: scoped Biome clean; type check and build in CI. Not seen in a browser.
+Outstanding: the rates are invented placeholders; real ones belong to the Cocoon catalogue's installation rates. Services are inferred from finishes only; there is no installation charge for items yet. Wall area ignores door and window openings.
+

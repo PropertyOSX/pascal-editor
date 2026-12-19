@@ -8,6 +8,20 @@ type BasketNode = {
   asset?: { id: string; name?: string; dimensions?: [number, number, number]; attachTo?: string }
   start?: [number, number]
   end?: [number, number]
+  height?: number
+  material?: unknown
+  materialPreset?: unknown
+  interiorMaterial?: unknown
+  interiorMaterialPreset?: unknown
+  floor?: { finish?: unknown } | null
+}
+
+export type ServiceRates = { walls: number; ceiling: number; floor: number }
+export type ServiceLine = {
+  id: 'walls' | 'ceiling' | 'floor'
+  name: string
+  area: number
+  pence: number
 }
 
 export type BasketLine = { id: string; name: string; pence: number | null }
@@ -27,8 +41,58 @@ export function basketLines(
 }
 
 /** The total of the priced lines; items without a price add nothing. */
-export const basketTotal = (lines: BasketLine[]) =>
+export const basketTotal = (lines: { pence: number | null }[]) =>
   lines.reduce((sum, line) => sum + (line.pence ?? 0), 0)
+
+const set = (value: unknown) =>
+  Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
+
+/**
+ * The fitting work the room's finishes call for: each of walls, ceiling and floor that carries a
+ * paint or finish is charged by its area. Clearing the finish takes the line away.
+ */
+export function serviceLines(
+  nodes: Record<string, BasketNode>,
+  room: { width: number; length: number; height: number },
+  rates: ServiceRates,
+): ServiceLine[] {
+  const all = Object.values(nodes)
+  const floorArea = room.width * room.length
+  const wallArea = all
+    .filter(
+      (node) =>
+        node.type === 'wall' &&
+        node.start &&
+        node.end &&
+        (set(node.interiorMaterial) ||
+          set(node.interiorMaterialPreset) ||
+          set(node.material) ||
+          set(node.materialPreset)),
+    )
+    .reduce(
+      (sum, wall) =>
+        sum +
+        Math.hypot(wall.end![0] - wall.start![0], wall.end![1] - wall.start![1]) *
+          (wall.height ?? room.height),
+      0,
+    )
+  const ceilingDone = all.some(
+    (node) => node.type === 'ceiling' && (set(node.material) || set(node.materialPreset)),
+  )
+  const floorDone = all.some(
+    (node) =>
+      (node.type === 'slab' && (set(node.material) || set(node.materialPreset))) ||
+      (node.type === 'zone' && set(node.floor?.finish)),
+  )
+  const lines: ServiceLine[] = []
+  const add = (id: ServiceLine['id'], name: string, area: number) => {
+    if (area > 0) lines.push({ id, name, area, pence: Math.round(area * rates[id]) })
+  }
+  add('walls', 'Fitting wall finish', wallArea)
+  add('ceiling', 'Fitting ceiling finish', ceilingDone ? floorArea : 0)
+  add('floor', 'Fitting floor finish', floorDone ? floorArea : 0)
+  return lines
+}
 
 export const formatPence = (pence: number) =>
   new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(pence / 100)
