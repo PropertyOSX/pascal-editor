@@ -502,3 +502,9 @@ Outstanding
 - Causes found by reading the code (not reproduced in a browser): (1) the Tilt slider ran to 174 degrees but the camera is held at 87 degrees outside the ceiling view, so its right half did nothing; (2) the Left/right slider's range was larger than the area the look-at point may move in (the camera boundary is the room), so most of it did nothing; (3) commands eased in over about 0.2 s while the slider thumb followed the camera, so dragging felt sticky.
 - Fix: the camera publishes its current maximum tilt and the slider uses it; Left/right runs to the room's half-diagonal; slider commands now apply with no easing so the camera stays under the thumb. Wall/Floor/Ceiling buttons still ease.
 - Tests: `lib/customer-nav.test.ts` 7 pass. NOT verified in a browser.
+- Checks: commit eb9b2b8 on `propertyos/customer-mode`; GitHub `PropertyOS checks` success.
+
+## 2026-12-19 — Customer studio: Forward/back view slider (customer: "we are missing forward back")
+
+- Added a Forward/back slider to the view sliders: it moves the look-at point along the way the camera faces (level, no height change), alongside Left/right. Maths checked for several rotations: setting it reaches the requested value and leaves Left/right unchanged. Range is the room's half-diagonal, as the camera boundary is the room.
+- Tests: `lib/customer-nav.test.ts` 7 pass. NOT verified in a browser.

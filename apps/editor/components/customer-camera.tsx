@@ -145,6 +145,7 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
         tilt: c.polarAngle,
         distance: c.distance,
         across: target.x * Math.cos(c.azimuthAngle) - target.z * Math.sin(c.azimuthAngle),
+        along: -(target.x * Math.sin(c.azimuthAngle) + target.z * Math.cos(c.azimuthAngle)),
         height: target.y,
         maxTilt: c.maxPolarAngle,
       })
@@ -157,7 +158,16 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       else if (axis === 'tilt') c.rotatePolarTo(value, false)
       else if (axis === 'distance') c.dollyTo(value, false)
       else if (axis === 'height') c.moveTo(target.x, value, target.z, false)
-      else {
+      else if (axis === 'along') {
+        const along = -(target.x * Math.sin(c.azimuthAngle) + target.z * Math.cos(c.azimuthAngle))
+        const shift = value - along
+        c.moveTo(
+          target.x - shift * Math.sin(c.azimuthAngle),
+          target.y,
+          target.z - shift * Math.cos(c.azimuthAngle),
+          false,
+        )
+      } else {
         const shift =
           value - (target.x * Math.cos(c.azimuthAngle) - target.z * Math.sin(c.azimuthAngle))
         c.moveTo(

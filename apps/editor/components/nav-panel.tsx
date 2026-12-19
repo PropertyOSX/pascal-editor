@@ -75,6 +75,15 @@ function ViewSliders({ room }: { room: RoomInfo }) {
         value={view.across}
       />
       <Slider
+        display={`${Math.round(view.along * 100) / 100} m`}
+        label="Forward / back"
+        max={reach}
+        min={-reach}
+        onChange={move('along')}
+        step={0.05}
+        value={view.along}
+      />
+      <Slider
         display={`${Math.round(view.height * 100) / 100} m`}
         label="Up / down"
         max={orbit.pan.y}

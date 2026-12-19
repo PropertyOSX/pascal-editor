@@ -10,6 +10,8 @@ export type NavView = {
   distance: number
   /** Look-at point shifted along the screen's left-right, metres from the room centre. */
   across: number
+  /** Look-at point shifted along the way the camera faces, metres from the room centre. */
+  along: number
   /** Look-at point height, metres. */
   height: number
   /** The furthest the camera may tilt right now (the ceiling view allows more). */

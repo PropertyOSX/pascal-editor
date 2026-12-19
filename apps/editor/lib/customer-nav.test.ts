@@ -74,7 +74,7 @@ describe('the published view', () => {
   test('listeners hear a change, not a repeat of the same view', () => {
     let heard = 0
     const off = navViewStore.subscribe(() => heard++)
-    const view = { azimuth: 1, tilt: 1, distance: 5, across: 0, height: 1, maxTilt: 1.5 }
+    const view = { azimuth: 1, tilt: 1, distance: 5, across: 0, along: 0, height: 1, maxTilt: 1.5 }
     navViewStore.set(view)
     navViewStore.set({ ...view, azimuth: 1.00001 })
     navViewStore.set({ ...view, azimuth: 1.5 })
