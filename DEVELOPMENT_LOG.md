@@ -539,3 +539,11 @@ Outstanding
 - NOT verified in a browser. If the numbers still do not follow the mouse, the next suspect is that `publish` never runs (check the `update` event and `navViewStore`) or that the panel overlay is not receiving pointer events.
 
 - Checks: commit 4de64f6 on `propertyos/customer-mode`; GitHub `PropertyOS checks` success. (c698cc5 also success.)
+
+## 2026-12-19 — Customer studio: view buttons confirmed working; item buttons still do nothing (customer)
+
+- Customer confirmed the view buttons work after 4de64f6 (the live camera-controls fix). With an item selected the panel says "Moving: <item>" but Spin/Left/Right/Forward/back change nothing and the Spin degrees stay the same, so the write is not reaching the item.
+- Checked: Pascal's store accepts the same write under the customer lock (`bun test src/store/node-write-lock.test.ts` in packages/core: lock held, `runWithoutNodeWriteLock` lets it through). Cause in the browser not found by reading code.
+- Change: the item buttons now say why a move did not happen on the panel (read-only scene, a thrown error with its message, or the store leaving the item unchanged). Diagnostic and user-facing; next deploy should name the cause.
+- NOT verified in a browser.
+

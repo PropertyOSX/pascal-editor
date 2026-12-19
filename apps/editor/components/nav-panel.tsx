@@ -260,6 +260,7 @@ function ItemControls({
   step: StepSize
 }) {
   const item = useScene((state) => state.nodes[itemId] as unknown as ItemLike | undefined)
+  const [problem, setProblem] = useState<string | null>(null)
   if (!item) return null
   if (item.asset.attachTo)
     return (
@@ -280,11 +281,22 @@ function ItemControls({
       z: live.position[2] + dz,
       spin: live.rotation[1] + turn * radians,
     })
-    runWithoutNodeWriteLock(() =>
-      useScene.getState().updateNode(itemId, {
-        position: [fitted.x, live.position[1], fitted.z],
-        rotation: [live.rotation[0], fitted.spin, live.rotation[2]],
-      } as unknown as Partial<AnyNode>),
+    if (useScene.getState().readOnly)
+      return setProblem('This room is read-only, so it cannot be changed.')
+    try {
+      runWithoutNodeWriteLock(() =>
+        useScene.getState().updateNode(itemId, {
+          position: [fitted.x, live.position[1], fitted.z],
+          rotation: [live.rotation[0], fitted.spin, live.rotation[2]],
+        } as unknown as Partial<AnyNode>),
+      )
+    } catch (error) {
+      return setProblem(
+        `The move failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    setProblem(
+      useScene.getState().nodes[itemId] === live ? 'The studio did not accept this move.' : null,
     )
   }
   return (
@@ -329,6 +341,7 @@ function ItemControls({
         }}
         readout={`${spinDegrees(item.rotation[1])}°`}
       />
+      {problem && <p className="text-[10px] text-red-300">{problem}</p>}
     </>
   )
 }
