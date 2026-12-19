@@ -547,3 +547,9 @@ Outstanding
 - Change: the item buttons now say why a move did not happen on the panel (read-only scene, a thrown error with its message, or the store leaving the item unchanged). Diagnostic and user-facing; next deploy should name the cause.
 - NOT verified in a browser.
 
+## 2026-12-19 — Customer studio: navigation panel moved to the bottom (customer: Pascal's item pill covers it; no error shown on the item buttons)
+
+- The error line did not appear when pressing item buttons. Likely reason (not reproduced): Pascal's own item pill opens over the top-right navigation box when an item is selected, so the clicks landed on the pill, not our buttons.
+- Change: the navigation panel is now a horizontal bar at the bottom centre (step chooser, then each control as a label over its two buttons), wrapping on narrow screens. Behaviour unchanged. The "Moving: …" pill stays at the top centre.
+- NOT verified in a browser: whether the bar collides with another Pascal control at the bottom, its width on a tablet, or whether item buttons now respond.
+

@@ -91,17 +91,19 @@ function Row({
   plus: { label: string; icon: ReactNode; onStep: () => void }
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 text-[11px]">
-      <span className="min-w-0 flex-1">
+    <div className="flex flex-col items-center gap-1 text-[11px]">
+      <span className="text-center">
         <span className="block font-medium">{label}</span>
-        {readout && <span className="block text-[10px] text-zinc-400 tabular-nums">{readout}</span>}
+        <span className="block h-3 text-[10px] text-zinc-400 tabular-nums">{readout}</span>
       </span>
-      <StepButton label={minus.label} onStep={minus.onStep}>
-        {minus.icon}
-      </StepButton>
-      <StepButton label={plus.label} onStep={plus.onStep}>
-        {plus.icon}
-      </StepButton>
+      <div className="flex gap-1">
+        <StepButton label={minus.label} onStep={minus.onStep}>
+          {minus.icon}
+        </StepButton>
+        <StepButton label={plus.label} onStep={plus.onStep}>
+          {plus.icon}
+        </StepButton>
+      </div>
     </div>
   )
 }
@@ -110,7 +112,7 @@ const ICON = 'h-4 w-4'
 
 function StepChooser({ value, onChange }: { value: StepSize; onChange: (size: StepSize) => void }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex w-40 flex-col gap-1">
       <span className="text-[10px] text-zinc-400">Each click moves</span>
       <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Step size">
         {STEP_SIZES.map((size) => (
@@ -366,7 +368,7 @@ export function NavPanel({ room }: { room: RoomInfo }) {
       </div>
       <div
         aria-label="Navigation"
-        className="dark pointer-events-auto absolute top-14 right-3 z-30 flex w-52 flex-col gap-3 rounded-xl bg-zinc-950/60 p-3 text-zinc-100 shadow-xl backdrop-blur-md"
+        className="dark pointer-events-auto absolute bottom-4 left-1/2 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-row flex-wrap items-end justify-center gap-x-5 gap-y-2 rounded-xl bg-zinc-950/60 px-4 py-3 text-zinc-100 shadow-xl backdrop-blur-md"
         role="group"
       >
         <h3 className="font-semibold text-xs">
