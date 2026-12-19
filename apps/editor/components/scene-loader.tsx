@@ -6,6 +6,7 @@
 import { type MessageDescriptor, usePascalI18n } from '@pascal-app/core'
 import {
   applySceneGraphToEditor,
+  CATALOG_ITEMS,
   Editor,
   ItemsPanel,
   type SceneGraph,
@@ -27,6 +28,7 @@ import {
   sceneGraphSignature,
 } from '@/lib/scene-signature'
 import { downloadSnapshot } from '@/lib/snapshot-download'
+import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
 import { Curtain } from './curtain'
@@ -50,11 +52,13 @@ export interface SceneMeta {
   nodeCount: number
 }
 
-// The open-source editor only ships the built-in catalog (no uploaded items),
-// so the item source chips and tag filters add nothing — drop them and keep
-// the panel to plain categories.
+// The built-in catalog plus the studio's own licensed pieces (no uploaded
+// items), so the item source chips and tag filters add nothing — drop them and
+// keep the panel to plain categories.
+const PANEL_ITEMS = [...CATALOG_ITEMS, ...STUDIO_ITEMS]
+
 function EditorItemsPanel() {
-  return <ItemsPanel showSourceFilter={false} showTagFilters={false} />
+  return <ItemsPanel items={PANEL_ITEMS} showSourceFilter={false} showTagFilters={false} />
 }
 
 const SIDEBAR_TABS: (Omit<SidebarTab, 'label'> & {
