@@ -29,7 +29,7 @@ import {
   sendNavCommand,
   spinDegrees,
 } from '@/lib/customer-nav'
-import { orbitView, type RoomInfo } from '@/lib/property-rooms'
+import type { RoomInfo } from '@/lib/property-rooms'
 
 const HOLD_DELAY_MS = 380
 const HOLD_REPEAT_MS = 90
@@ -135,14 +135,18 @@ function StepChooser({ value, onChange }: { value: StepSize; onChange: (size: St
   )
 }
 
-function ViewControls({ room, step }: { room: RoomInfo; step: StepSize }) {
+function ViewControls({ step }: { step: StepSize }) {
   const view = useSyncExternalStore(navViewStore.subscribe, navViewStore.get, () => null)
-  const orbit = orbitView(room)
-  // The look-at point stays inside the room, so that is as far as a move can go.
-  const reach = Math.hypot(orbit.pan.x, orbit.pan.z)
+  // Limits are lifted for now, matching the camera.
+  const reach = 500
+  const top = 500
+  const nearest = 0.05
+  const farthest = 500
   const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
   if (!view) return null
-  const metres = inchesToMetres(step)
+  // A step on the view is scaled to how far away the camera is (5 m away is the reference), so a click
+  // shifts the picture by a visible amount in a big scene and a small one.
+  const metres = inchesToMetres(step) * Math.max(0.25, view.distance / 5)
   const radians = degreesToRadians(step)
   // Read the camera as it is at the click, not as it was at the last render.
   const nudge = (axis: NavViewAxis, by: number, min?: number, max?: number) => () => {
@@ -187,12 +191,12 @@ function ViewControls({ room, step }: { room: RoomInfo; step: StepSize }) {
         minus={{
           label: 'Move view down',
           icon: <ChevronDown className={ICON} />,
-          onStep: nudge('height', -metres, 0, orbit.pan.y),
+          onStep: nudge('height', -metres, -top, top),
         }}
         plus={{
           label: 'Move view up',
           icon: <ChevronUp className={ICON} />,
-          onStep: nudge('height', metres, 0, orbit.pan.y),
+          onStep: nudge('height', metres, -top, top),
         }}
       />
       <Row
@@ -214,12 +218,12 @@ function ViewControls({ room, step }: { room: RoomInfo; step: StepSize }) {
         minus={{
           label: 'Tilt view up',
           icon: <ChevronUp className={ICON} />,
-          onStep: nudge('tilt', -radians, 0.2, view.maxTilt),
+          onStep: nudge('tilt', -radians, 0, view.maxTilt),
         }}
         plus={{
           label: 'Tilt view down',
           icon: <ChevronDown className={ICON} />,
-          onStep: nudge('tilt', radians, 0.2, view.maxTilt),
+          onStep: nudge('tilt', radians, 0, view.maxTilt),
         }}
         readout={`${Math.round((view.tilt * 180) / Math.PI)}° from above`}
       />
@@ -228,12 +232,12 @@ function ViewControls({ room, step }: { room: RoomInfo; step: StepSize }) {
         minus={{
           label: 'Zoom out',
           icon: <ZoomOut className={ICON} />,
-          onStep: nudge('distance', metres, orbit.minDistance, orbit.maxDistance),
+          onStep: nudge('distance', metres, nearest, farthest),
         }}
         plus={{
           label: 'Zoom in',
           icon: <ZoomIn className={ICON} />,
-          onStep: nudge('distance', -metres, orbit.minDistance, orbit.maxDistance),
+          onStep: nudge('distance', -metres, nearest, farthest),
         }}
       />
     </>
@@ -359,7 +363,7 @@ export function NavPanel({ room }: { room: RoomInfo }) {
         {label.kind === 'item' && selectedId ? (
           <ItemControls itemId={selectedId as AnyNodeId} room={room} step={step} />
         ) : (
-          <ViewControls room={room} step={step} />
+          <ViewControls step={step} />
         )}
         {label.kind === 'item' && (
           <p className="text-[10px] text-zinc-400">Click an empty spot to move the view again.</p>

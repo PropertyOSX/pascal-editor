@@ -5,7 +5,7 @@ import { useViewer } from '@pascal-app/viewer'
 import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Box3, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { NAV_EVENT, type NavCommand, navViewStore } from '@/lib/customer-nav'
 import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
 import { roomLevelId } from '@/lib/room-level'
@@ -79,7 +79,8 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
   const { x, y, z } = view.pan
   const action = CameraControlsImpl.ACTION
   const lens = useRef<number | null>(null)
-  const sideLimit = Math.PI / 2 - 0.05
+  // Camera limits are lifted for now: any angle, any distance, anywhere.
+  const sideLimit = Math.PI
   const setLens = (fov: number | null) => {
     if (!('fov' in camera)) return
     lens.current ??= camera.fov as number
@@ -96,7 +97,6 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
   useLayoutEffect(() => {
     const c = control.current
     if (!c) return
-    c.setBoundary(new Box3(new Vector3(-x, 0, -z), new Vector3(x, y, z)))
     showRoom(c, false)
     c.update(0)
     useEditor.getState().setOpeningCameraSettled(true)
@@ -110,7 +110,7 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       if (next === 'room') return showRoom(c, true)
       const fov = 'fov' in camera ? (camera.fov as number) : 50
       const aspect = 'aspect' in camera ? (camera.aspect as number) : 1.5
-      c.maxPolarAngle = next === 'ceiling' ? Math.PI - 0.1 : sideLimit
+      c.maxPolarAngle = sideLimit
       let w: { position: Vector3Like; target: Vector3Like }
       if (typeof next === 'number') {
         w = wallView(room, next, fov, aspect)
@@ -191,21 +191,21 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
     <CameraControls
       ref={control}
       makeDefault
-      minDistance={view.minDistance}
-      maxDistance={view.maxDistance}
-      minPolarAngle={0.2}
+      minDistance={0.05}
+      maxDistance={500}
+      minPolarAngle={0}
       maxPolarAngle={sideLimit}
       smoothTime={0.2}
       draggingSmoothTime={0.07}
       mouseButtons={{
-        left: action.NONE,
-        right: action.NONE,
-        middle: action.NONE,
-        wheel: action.NONE,
+        left: action.ROTATE,
+        right: action.SCREEN_PAN,
+        middle: action.DOLLY,
+        wheel: action.DOLLY,
       }}
       touches={{
-        one: action.NONE,
-        two: action.NONE,
+        one: action.TOUCH_ROTATE,
+        two: action.TOUCH_DOLLY_TRUCK,
         three: action.NONE,
       }}
     />

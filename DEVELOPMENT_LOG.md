@@ -516,3 +516,10 @@ Outstanding
 - View: Left/right, Forward/back, Up/down, Rotate, Tilt, Zoom in/out, each clamped to the same limits as before (room-sized reach, tilt maximum, zoom range).
 - Floor items: Left/right, Forward/back, Spin. Moves are as the viewer sees them (right is screen-right at any rotation) and still stop at the walls; the item is read fresh at each click. Wall and ceiling items show a message that they are still dragged for now (not yet given buttons).
 - Tests: `lib/customer-nav.test.ts` 10 pass (step sizes, inch conversion, screen-relative moves). NOT verified in a browser: button feel, hold-to-repeat rate, icon clarity, or that the panel fits the screen.
+- Checks: commit 9f57e9d on `propertyos/customer-mode`; GitHub `PropertyOS checks` success.
+
+## 2026-12-19 — Customer studio: camera limits lifted for now (customer: "its no working ... lift any restrictions from camera movement for now")
+
+- Cause of "not working" not confirmed (no reproduction). Likely part of it: a 5 inch step is 0.127 m, which is barely visible when the camera is about 16 m away.
+- Temporary change, to be reinstated or re-decided later: mouse drag (rotate), right-drag (pan), wheel and middle (zoom) and touch work again alongside the buttons; the room-sized boundary is removed; tilt may be 0 to 180 degrees; distance 0.05 to 500 m; the buttons' clamps are 500 m. The view buttons' step is now scaled by camera distance (distance / 5 m, at least 0.25), so a click shifts the picture visibly in a large scene; item steps stay exact inches.
+- Tests: `lib/customer-nav.test.ts` 10 pass. NOT verified in a browser. The limits were previously `orbitView` (`apps/editor/lib/property-rooms.ts`) values and a `Box3` boundary in `customer-camera.tsx`.
