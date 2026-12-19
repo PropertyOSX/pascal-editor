@@ -523,3 +523,10 @@ Outstanding
 - Cause of "not working" not confirmed (no reproduction). Likely part of it: a 5 inch step is 0.127 m, which is barely visible when the camera is about 16 m away.
 - Temporary change, to be reinstated or re-decided later: mouse drag (rotate), right-drag (pan), wheel and middle (zoom) and touch work again alongside the buttons; the room-sized boundary is removed; tilt may be 0 to 180 degrees; distance 0.05 to 500 m; the buttons' clamps are 500 m. The view buttons' step is now scaled by camera distance (distance / 5 m, at least 0.25), so a click shifts the picture visibly in a large scene; item steps stay exact inches.
 - Tests: `lib/customer-nav.test.ts` 10 pass. NOT verified in a browser. The limits were previously `orbitView` (`apps/editor/lib/property-rooms.ts`) values and a `Box3` boundary in `customer-camera.tsx`.
+- Checks: commit 6603917 on `propertyos/customer-mode`; GitHub `PropertyOS checks` success.
+
+## 2026-12-19 — Customer studio: view buttons did nothing (customer: "the view buttons are not working")
+
+- Likely cause, found by reading the engine (not reproduced in a browser): the viewer draws frames on demand (`frame-scheduler.ts`; `frameloop: 'never'` with the island engine waking it). Mouse input and eased camera transitions wake it. The panel's commands moved the camera with no easing from outside any pointer event, and nothing woke the renderer, so no frame ran and the move was never drawn or published. This also explains the earlier "sliders don't do much", since those were eased moves that mostly did not wake it either.
+- Fix: after each view command `CustomerCamera` calls the live `invalidate` (through `useThree(s => s.get)`, since the island replaces `invalidate`), which requests a frame; the camera then updates and publishes its state as usual.
+- NOT verified in a browser. If the buttons still do nothing, next suspect is `watchEngineCameraControls` in `packages/viewer/src/engine`.

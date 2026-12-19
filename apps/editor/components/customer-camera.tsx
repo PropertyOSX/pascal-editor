@@ -75,6 +75,7 @@ export function WallTabs() {
 export function CustomerCamera({ room }: { room: RoomInfo }) {
   const control = useRef<CameraControlsImpl>(null)
   const camera = useThree((s) => s.camera)
+  const getThree = useThree((s) => s.get)
   const view = orbitView(room)
   const { x, y, z } = view.pan
   const action = CameraControlsImpl.ACTION
@@ -177,6 +178,8 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
           false,
         )
       }
+      // The viewer draws only when woken: a camera moved from outside a pointer event needs a nudge.
+      getThree().invalidate()
     }
     publish()
     c.addEventListener('update', publish)
