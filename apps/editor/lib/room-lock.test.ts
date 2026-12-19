@@ -14,16 +14,11 @@ describe('the customer room lock', () => {
     expect(CUSTOMER_ROOM_LOCK.lockedFields?.(node('level'))).toEqual(['height'])
   })
 
-  test('holds a floor item where the buttons put it, and a wall or ceiling item too', () => {
+  test('holds a wall or ceiling item where the buttons put it, but lets floor furniture be dragged', () => {
     const floor = { type: 'item', asset: {} } as never
     const wall = { type: 'item', asset: { attachTo: 'wall' } } as never
     const ceiling = { type: 'item', asset: { attachTo: 'ceiling' } } as never
-    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(floor)).toEqual([
-      'position',
-      'rotation',
-      'surfaceBinding',
-      'surfaceRotation',
-    ])
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(floor)).toEqual([])
     expect(CUSTOMER_ROOM_LOCK.lockedFields?.(wall)).toEqual([
       'position',
       'rotation',

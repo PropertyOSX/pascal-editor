@@ -40,10 +40,10 @@ import { usePublishedCatalogue, useRoomCatalogue } from '@/lib/use-published-cat
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { Basket, ItemPriceLabels } from './basket'
 import { BuildTab } from './build-tab'
-import { CatalogPlacer } from './catalog-placer'
 import { Curtain, CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
+import { FloorKeeper } from './floor-keeper'
 import { KitchenCommands } from './kitchen-browser'
 import { NavPanel } from './nav-panel'
 import { PaintPanel } from './paint-panel'
@@ -468,7 +468,7 @@ function SceneEditor({
       )}
       <KitchenCommands />
       {room && <CustomerMode />}
-      {room && <CatalogPlacer room={room} />}
+      {room && <FloorKeeper room={room} />}
       <Editor
         cameraControlsSlot={
           room ? (

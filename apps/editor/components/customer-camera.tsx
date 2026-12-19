@@ -20,14 +20,13 @@ export function CustomerMode() {
       if (editor.isCaptureMode) editor.setCaptureMode(false)
       if (editor.viewMode !== '3d') editor.setViewMode('3d')
       // Pascal's carry-the-item move puts an item back where it started when it ends uncommitted,
-      // which undoes the navigation buttons; floor items move only through those buttons.
+      // which undoes the navigation buttons; wall and ceiling items move only through those buttons.
       const carried = getMovingNode() as {
         type: string
         asset?: { attachTo?: string }
         metadata?: { isTransient?: boolean } | null
       } | null
-      if (carried?.type === 'item' && (!carried.asset?.attachTo || isSettledHungItem(carried)))
-        editor.setMovingNode(null)
+      if (carried && isSettledHungItem(carried)) editor.setMovingNode(null)
       const viewer = useViewer.getState()
       if (viewer.cameraMode !== 'perspective') viewer.setCameraMode('perspective')
       if (viewer.wallMode !== 'cutaway') viewer.setWallMode('cutaway')
