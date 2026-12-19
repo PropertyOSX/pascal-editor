@@ -112,6 +112,20 @@ export interface SceneEventListOptions {
   limit?: number
 }
 
+/** One saved version of a scene, without its graph. */
+export interface SceneRevisionMeta {
+  version: number
+  /** ISO 8601 timestamp. */
+  createdAt: string
+  authorKind: string
+  sizeBytes: number
+}
+
+export interface SceneRevisionListOptions {
+  /** Newest first; default 50, at most 200. */
+  limit?: number
+}
+
 export interface ProjectCreateOptions {
   id?: SceneId
   name: string
@@ -154,6 +168,19 @@ export interface SceneStore {
   rename(id: SceneId, newName: string, opts?: SceneMutateOptions): Promise<SceneMeta>
   appendSceneEvent?(opts: SceneEventAppendOptions): Promise<SceneEvent>
   listSceneEvents?(sceneId: SceneId, opts?: SceneEventListOptions): Promise<SceneEvent[]>
+  /** The scene's saved versions, newest first, without reading their graphs. */
+  listRevisions?(id: SceneId, opts?: SceneRevisionListOptions): Promise<SceneRevisionMeta[]>
+  /** The graph saved as `version`, or null when that version does not exist. */
+  loadRevision?(id: SceneId, version: number): Promise<SceneGraph | null>
+}
+
+export const DEFAULT_REVISION_LIMIT = 50
+export const MAX_REVISION_LIMIT = 200
+
+export function revisionLimit(requested: number | undefined): number {
+  return Number.isInteger(requested) && requested! > 0
+    ? Math.min(requested!, MAX_REVISION_LIMIT)
+    : DEFAULT_REVISION_LIMIT
 }
 
 export class SceneNotFoundError extends Error {

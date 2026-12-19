@@ -113,6 +113,27 @@ describe('SqliteSceneStore', () => {
     expect(loaded!.name).toBe('Kitchen')
   })
 
+  test('lists saved versions newest first without graphs, and loads one back', async () => {
+    const first = makeGraph()
+    const second = makeGraph({ rootNodeIds: ['building_def'] as SceneGraph['rootNodeIds'] })
+    await store.save({ id: 'kitchen', name: 'Kitchen', graph: first })
+    await store.save({ id: 'kitchen', name: 'Kitchen', graph: second, expectedVersion: 1 })
+
+    const versions = await store.listRevisions('kitchen')
+    expect(versions.map((v) => v.version)).toEqual([2, 1])
+    expect(versions[0]).toEqual({
+      version: 2,
+      createdAt: expect.any(String),
+      authorKind: expect.any(String),
+      sizeBytes: expect.any(Number),
+    })
+    expect(await store.listRevisions('kitchen', { limit: 1 })).toHaveLength(1)
+    expect((await store.loadRevision('kitchen', 1))!.rootNodeIds).toEqual(first.rootNodeIds)
+    expect((await store.loadRevision('kitchen', 2))!.rootNodeIds).toEqual(second.rootNodeIds)
+    expect(await store.loadRevision('kitchen', 9)).toBeNull()
+    expect(await store.listRevisions('nothing-here')).toEqual([])
+  })
+
   // `GraphSchema` strips any key it doesn't name, so a field missing from it
   // is dropped on load without an error — the save looks like it worked.
   test('round-trips collections, materials and installed plugins', async () => {

@@ -586,3 +586,13 @@ Outstanding
 - Change in `components/nav-panel.tsx`: Forward/back (view and item, arrow up first) and Up/down now put the up button first; Tilt already did. Left/right, Rotate, Zoom unchanged. The row's props are renamed `first`/`second` since they no longer mean minus/plus. Each button keeps its own action.
 - Tests: none for layout; scoped Biome check clean. NOT verified in a browser.
 
+## 2026-12-19 — Customer studio: version history (customer: "build it in ... keep as default")
+
+- Every save already wrote a numbered copy of the room to `scene_revisions` (Postgres and SQLite), but nothing read them back. Added a way to list and restore them. Nothing is pruned or deleted; no schema change.
+- Store: `listRevisions(id, {limit})` (newest first, version/createdAt/authorKind/sizeBytes, no graphs; default 50, max 200) and `loadRevision(id, version)` on `SqliteSceneStore` and `PostgresSceneStore`, `SceneRevisionMeta`/`SceneRevisionListOptions`/`revisionLimit` in `storage/types.ts`, and `canListRevisions`/`listRevisions`/`loadRevision` on the operations facade.
+- API (customer-reachable, each room scoped to the signed-in customer's workspace as before): `GET /api/scenes/[id]/revisions`; `POST /api/scenes/[id]/restore` `{version}` loads that version and saves it as a NEW version on top of the current one (history keeps today's too; empty versions refused; version conflict returns 409). `customerPathAllowed` allows exactly those two (GET revisions, POST restore); customer DELETE of a scene is still refused.
+- Switch: `PROPERTYOS_VERSION_HISTORY=off` turns off the customer-facing list, restore and button (`lib/version-history.ts`); default is on. Recording of versions is not affected. A per-project switch is not built yet.
+- Studio: a "Version history" button next to "Edit room dimensions" opens a dialog listing versions with time, "Current" on the newest, "Restore this" with a confirm step; a restore reloads the page.
+- Tests: `bun test src/storage/sqlite-scene-store.test.ts` in packages/mcp 21 pass (new listing/loading test); `bun test lib/version-history.test.ts` in apps/editor 4 pass (switch, restore input, customer gate). The Postgres store tests skip without a database, so the Postgres queries (`listRevisions`, `loadRevision`) are NOT run locally; the routes, dialog and typing are checked only by CI.
+- Not covered: retention (history grows with every autosave; old versions are never trimmed, to be decided), the editor reloading cleanly after a restore with unsaved local edits, and any viewing of what a version looks like before restoring it. NOT verified in a browser.
+

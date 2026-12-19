@@ -40,5 +40,7 @@ export function customerPathAllowed(path: string, method: string) {
   if (/^\/api\/scenes\/[a-z0-9-]{1,64}$/.test(path) && ['GET','PUT','PATCH'].includes(method)) return true
   if (/^\/api\/scenes\/[a-z0-9-]{1,64}\/events$/.test(path) && method==='GET') return true
   if (/^\/api\/scenes\/[a-z0-9-]{1,64}\/thumbnail$/.test(path) && ['GET','POST'].includes(method)) return true
+  if (/^\/api\/scenes\/[a-z0-9-]{1,64}\/revisions$/.test(path) && method==='GET') return true
+  if (/^\/api\/scenes\/[a-z0-9-]{1,64}\/restore$/.test(path) && method==='POST') return true
   return false
 }

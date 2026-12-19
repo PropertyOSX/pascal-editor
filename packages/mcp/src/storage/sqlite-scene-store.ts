@@ -18,12 +18,15 @@ import {
   type SceneMeta,
   type SceneMutateOptions,
   SceneNotFoundError,
+  type SceneRevisionListOptions,
+  type SceneRevisionMeta,
   type SceneSaveOptions,
   type SceneStore,
   SceneTooLargeError,
   SceneVersionConflictError,
   type SceneVersionStamp,
   type SceneWithGraph,
+  revisionLimit,
 } from './types'
 
 const DEFAULT_MAX_SCENE_BYTES = 10 * 1024 * 1024
@@ -604,6 +607,42 @@ export class SqliteSceneStore implements SceneStore {
       .all(sanitizeSlug(sceneId), afterEventId, limit)
 
     return rows.map((row) => rowToSceneEvent(row as SceneEventRow))
+  }
+
+  async listRevisions(
+    sceneId: string,
+    opts: SceneRevisionListOptions = {},
+  ): Promise<SceneRevisionMeta[]> {
+    const db = await this.database()
+    const rows = db
+      .query(
+        `SELECT version, author_kind, created_at, length(graph_json) AS size_bytes
+           FROM scene_revisions
+          WHERE scene_id = ?
+          ORDER BY version DESC
+          LIMIT ?`,
+      )
+      .all(sanitizeSlug(sceneId), revisionLimit(opts.limit)) as {
+      version: number
+      author_kind: string
+      created_at: string
+      size_bytes: number
+    }[]
+    return rows.map((row) => ({
+      version: Number(row.version),
+      createdAt: row.created_at,
+      authorKind: row.author_kind,
+      sizeBytes: Number(row.size_bytes),
+    }))
+  }
+
+  async loadRevision(sceneId: string, version: number): Promise<SceneGraph | null> {
+    const safeId = sanitizeSlug(sceneId)
+    const db = await this.database()
+    const row = db
+      .query('SELECT graph_json FROM scene_revisions WHERE scene_id = ? AND version = ?')
+      .get(safeId, version) as { graph_json: string } | null
+    return row ? parseGraph(row.graph_json, `${safeId}@${version}`) : null
   }
 
   close(): void {

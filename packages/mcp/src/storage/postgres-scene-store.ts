@@ -14,12 +14,15 @@ import {
   type SceneMeta,
   type SceneMutateOptions,
   SceneNotFoundError,
+  type SceneRevisionListOptions,
+  type SceneRevisionMeta,
   type SceneSaveOptions,
   type SceneStore,
   SceneTooLargeError,
   SceneVersionConflictError,
   type SceneVersionStamp,
   type SceneWithGraph,
+  revisionLimit,
 } from './types'
 
 const DEFAULT_MAX_SCENE_BYTES = 10 * 1024 * 1024
@@ -503,6 +506,36 @@ export class PostgresSceneStore implements SceneStore {
       createdAt: String(row.created_at),
       graph: parseGraph(String(row.graph_json), `${row.scene_id}@${row.version}`),
     }))
+  }
+
+  async listRevisions(
+    sceneId: string,
+    opts: SceneRevisionListOptions = {},
+  ): Promise<SceneRevisionMeta[]> {
+    const { rows } = await this.pool.query(
+      `SELECT version, author_kind, created_at, length(graph_json) AS size_bytes
+         FROM scene_revisions
+        WHERE workspace_id = $1 AND scene_id = $2
+        ORDER BY version DESC LIMIT $3`,
+      [this.workspace, sanitizeSlug(sceneId), revisionLimit(opts.limit)],
+    )
+    return rows.map((row) => ({
+      version: Number(row.version),
+      createdAt: String(row.created_at),
+      authorKind: String(row.author_kind),
+      sizeBytes: Number(row.size_bytes),
+    }))
+  }
+
+  async loadRevision(sceneId: string, version: number): Promise<SceneGraph | null> {
+    const safeId = sanitizeSlug(sceneId)
+    const { rows } = await this.pool.query(
+      `SELECT graph_json FROM scene_revisions
+        WHERE workspace_id = $1 AND scene_id = $2 AND version = $3`,
+      [this.workspace, safeId, version],
+    )
+    const row = rows[0]
+    return row ? parseGraph(String(row.graph_json), `${safeId}@${version}`) : null
   }
 
   private async getRow(db: PgQueryable, id: string, lock = false): Promise<SceneRow | null> {

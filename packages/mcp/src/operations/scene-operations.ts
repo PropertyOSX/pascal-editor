@@ -19,6 +19,8 @@ import type {
   SceneEvent,
   SceneEventAppendOptions,
   SceneEventListOptions,
+  SceneRevisionListOptions,
+  SceneRevisionMeta,
   SceneListOptions,
   SceneMeta,
   SceneMutateOptions,
@@ -124,6 +126,9 @@ export interface SceneOperations {
   renameStoredScene(id: string, newName: string, options?: SceneMutateOptions): Promise<SceneMeta>
   appendSceneEvent(options: SceneEventAppendOptions): Promise<SceneEvent | null>
   listSceneEvents(id: string, options?: SceneEventListOptions): Promise<SceneEvent[]>
+  readonly canListRevisions: boolean
+  listRevisions(id: string, options?: SceneRevisionListOptions): Promise<SceneRevisionMeta[]>
+  loadRevision(id: string, version: number): Promise<SceneGraph | null>
 }
 
 export function createSceneOperations(options: CreateSceneOperationsOptions): SceneOperations {
@@ -181,6 +186,13 @@ class SceneOperationsFacade implements SceneOperations {
 
   get canListSceneEvents(): boolean {
     return typeof this.#store?.listSceneEvents === 'function'
+  }
+
+  get canListRevisions(): boolean {
+    return (
+      typeof this.#store?.listRevisions === 'function' &&
+      typeof this.#store?.loadRevision === 'function'
+    )
   }
 
   get canCreateProject(): boolean {
@@ -410,6 +422,21 @@ class SceneOperationsFacade implements SceneOperations {
     const store = this.requireStore()
     if (!store.appendSceneEvent) return null
     return store.appendSceneEvent(options)
+  }
+
+  async listRevisions(
+    id: string,
+    options?: SceneRevisionListOptions,
+  ): Promise<SceneRevisionMeta[]> {
+    const store = this.requireStore()
+    if (!store.listRevisions) throw new Error('This scene store does not keep saved versions')
+    return store.listRevisions(id, options)
+  }
+
+  async loadRevision(id: string, version: number): Promise<SceneGraph | null> {
+    const store = this.requireStore()
+    if (!store.loadRevision) throw new Error('This scene store does not keep saved versions')
+    return store.loadRevision(id, version)
   }
 
   async listSceneEvents(id: string, options?: SceneEventListOptions): Promise<SceneEvent[]> {

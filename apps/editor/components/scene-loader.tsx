@@ -46,6 +46,7 @@ import { KitchenCommands } from './kitchen-browser'
 import { NavPanel } from './nav-panel'
 import { PaintPanel } from './paint-panel'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
+import { VersionHistoryButton } from './version-history'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
 import { useWebXRFeature, useWebXRInstalled, WebXRFeatureRuntime } from './webxr-feature-gate'
 
@@ -161,6 +162,8 @@ const SIDEBAR_TABS: (Omit<SidebarTab, 'label'> & {
 
 interface SceneLoaderProps {
   room?: RoomInfo
+  /** Whether the customer may open the room's saved versions (`PROPERTYOS_VERSION_HISTORY`). */
+  history?: boolean
   initialScene: SceneGraph
   meta: SceneMeta
 }
@@ -204,7 +207,12 @@ function CustomerBuildTab() {
   return <BuildTab hideRoomDrawing />
 }
 
-function SceneEditor({ initialScene, room: servedRoom, meta: initialMeta }: SceneLoaderProps) {
+function SceneEditor({
+  initialScene,
+  room: servedRoom,
+  meta: initialMeta,
+  history,
+}: SceneLoaderProps) {
   const i18n = usePascalI18n()
   const room = useLiveRoom(servedRoom)
   const isCustomerRoom = Boolean(servedRoom)
@@ -494,6 +502,7 @@ function SceneEditor({ initialScene, room: servedRoom, meta: initialMeta }: Scen
             <div className="flex flex-wrap items-center gap-3">
               <WallTabs />
               <RoomDimensionsButton room={room} />
+              {history && <VersionHistoryButton sceneId={meta.id} />}
             </div>
           ) : (
             <EditorViewerToolbarLeft />
