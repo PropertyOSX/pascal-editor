@@ -559,3 +559,10 @@ Outstanding
 - Change: the whole item move is inside one try/catch, missing/read-only/unchanged cases are reported on the panel, and 0.4 s after a successful write the item is re-read: if something rewrote its position or rotation the panel says "The studio moved the item back." Still no cause found by reading; this isolates silent revert from silent failure on the next deploy.
 - NOT verified in a browser.
 
+## 2026-12-19 — Customer studio: item buttons undone ("The studio moved the item back")
+
+- The panel's new check (27f85b1) reported "The studio moved the item back", so the write is accepted and then undone, not blocked. Store round trip checked here: a written position/rotation reads back exactly (scratch test, not kept), and the store accepts the write under the lock (`bun test src/store/node-write-lock.test.ts` 5 pass).
+- Likely cause, from `packages/editor/src/components/tools/registry/move-registry-node-tool.tsx` (not reproduced in a browser): clicking an item starts Pascal's carry-the-item move (interaction scope `moving`). When that move ends uncommitted its cleanup re-applies the item's original pose, which wipes the button's change.
+- Fix: `CustomerMode.sync` (also subscribed to the interaction scope) ends any carry of a floor item (an `item` with no `asset.attachTo`) with `setMovingNode(null)`, so floor items move only through the navigation buttons, as intended. Wall and ceiling items keep Pascal's placement. The pill's own "move" action for a floor item now does nothing.
+- NOT verified in a browser. If it still moves back, the panel's check will say so and the next suspect is the autosave echo in `scene-loader.tsx`.
+

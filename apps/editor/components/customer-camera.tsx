@@ -1,6 +1,6 @@
 'use client'
 import { useScene } from '@pascal-app/core'
-import { useEditor } from '@pascal-app/editor'
+import { getMovingNode, useEditor, useInteractionScope } from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
 import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
@@ -18,6 +18,10 @@ export function CustomerMode() {
       if (editor.isFirstPersonMode) editor.setFirstPersonMode(false)
       if (editor.isCaptureMode) editor.setCaptureMode(false)
       if (editor.viewMode !== '3d') editor.setViewMode('3d')
+      // Pascal's carry-the-item move puts an item back where it started when it ends uncommitted,
+      // which undoes the navigation buttons; floor items move only through those buttons.
+      const carried = getMovingNode() as { type: string; asset?: { attachTo?: string } } | null
+      if (carried?.type === 'item' && !carried.asset?.attachTo) editor.setMovingNode(null)
       const viewer = useViewer.getState()
       if (viewer.cameraMode !== 'perspective') viewer.setCameraMode('perspective')
       if (viewer.wallMode !== 'cutaway') viewer.setWallMode('cutaway')
@@ -30,10 +34,12 @@ export function CustomerMode() {
     useEditor.getState().setPhase('building')
     useEditor.getState().setActiveSidebarPanel('build')
     const off = useEditor.subscribe(sync),
-      stop = useViewer.subscribe(sync)
+      stop = useViewer.subscribe(sync),
+      carrying = useInteractionScope.subscribe(sync)
     return () => {
       off()
       stop()
+      carrying()
     }
   }, [])
   return null
