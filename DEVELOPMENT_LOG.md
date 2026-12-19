@@ -508,3 +508,11 @@ Outstanding
 
 - Added a Forward/back slider to the view sliders: it moves the look-at point along the way the camera faces (level, no height change), alongside Left/right. Maths checked for several rotations: setting it reaches the requested value and leaves Left/right unchanged. Range is the room's half-diagonal, as the camera boundary is the room.
 - Tests: `lib/customer-nav.test.ts` 7 pass. NOT verified in a browser.
+- Checks: commit 11bf4b6 on `propertyos/customer-mode`; GitHub `PropertyOS checks` success.
+
+## 2026-12-19 — Customer studio: step buttons replace the sliders (customer request)
+
+- The navigation panel now has arrow buttons instead of sliders, with a step chooser: 1, 2, 5 or 10 inches per click (default 5). Turning (Rotate, Tilt, Spin) uses the same number as degrees. Holding a button repeats the step (after 0.38 s, every 0.09 s).
+- View: Left/right, Forward/back, Up/down, Rotate, Tilt, Zoom in/out, each clamped to the same limits as before (room-sized reach, tilt maximum, zoom range).
+- Floor items: Left/right, Forward/back, Spin. Moves are as the viewer sees them (right is screen-right at any rotation) and still stop at the walls; the item is read fresh at each click. Wall and ceiling items show a message that they are still dragged for now (not yet given buttons).
+- Tests: `lib/customer-nav.test.ts` 10 pass (step sizes, inch conversion, screen-relative moves). NOT verified in a browser: button feel, hold-to-repeat rate, icon clarity, or that the panel fits the screen.

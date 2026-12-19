@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
   degreesToRadians,
+  inchesToMetres,
+  screenMove,
+  STEP_SIZES,
   fitFloorItem,
   floorItemLimits,
   movingLabel,
@@ -81,5 +84,30 @@ describe('the published view', () => {
     off()
     navViewStore.clear()
     expect(heard).toBe(2)
+  })
+})
+
+describe('click steps', () => {
+  test('the choices are 1, 2, 5 and 10 inches', () => {
+    expect([...STEP_SIZES]).toEqual([1, 2, 5, 10])
+    expect(inchesToMetres(10)).toBeCloseTo(0.254)
+  })
+
+  test('right and forward follow the way the view is turned', () => {
+    expect(screenMove(0, 1, 0, 1)).toEqual({ dx: 1, dz: 0 })
+    expect(screenMove(0, 0, 1, 1)).toEqual({ dx: 0, dz: -1 })
+    const turned = screenMove(Math.PI / 2, 1, 0, 1)
+    expect(turned.dx).toBe(0)
+    expect(turned.dz).toBeCloseTo(-1)
+    const ahead = screenMove(Math.PI / 2, 0, 1, 1)
+    expect(ahead.dx).toBeCloseTo(-1)
+    expect(ahead.dz).toBe(0)
+  })
+
+  test('left and back are the opposite moves', () => {
+    const right = screenMove(0.7, 1, 0, 0.3)
+    const left = screenMove(0.7, -1, 0, 0.3)
+    expect(left.dx).toBeCloseTo(-right.dx)
+    expect(left.dz).toBeCloseTo(-right.dz)
   })
 })

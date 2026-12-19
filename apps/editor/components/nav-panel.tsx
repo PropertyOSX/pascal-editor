@@ -2,122 +2,239 @@
 
 import { type AnyNode, type AnyNodeId, runWithoutNodeWriteLock, useScene } from '@pascal-app/core'
 import { useViewer } from '@pascal-app/viewer'
-import { useSyncExternalStore } from 'react'
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  DEFAULT_STEP,
   degreesToRadians,
   fitFloorItem,
-  floorItemLimits,
+  inchesToMetres,
   movingLabel,
   type NavViewAxis,
   navViewStore,
+  STEP_SIZES,
+  type StepSize,
+  screenMove,
   sendNavCommand,
   spinDegrees,
 } from '@/lib/customer-nav'
 import { orbitView, type RoomInfo } from '@/lib/property-rooms'
 
-function Slider({
+const HOLD_DELAY_MS = 380
+const HOLD_REPEAT_MS = 90
+
+/** One click is one step; holding the button repeats it. */
+function StepButton({
   label,
-  hint,
-  value,
-  min,
-  max,
-  step,
-  display,
-  onChange,
+  onStep,
+  children,
 }: {
   label: string
-  hint?: string
-  value: number
-  min: number
-  max: number
-  step: number
-  display: string
-  onChange: (value: number) => void
+  onStep: () => void
+  children: ReactNode
 }) {
+  const timers = useRef<{
+    start?: ReturnType<typeof setTimeout>
+    repeat?: ReturnType<typeof setInterval>
+  }>({})
+  const act = useRef(onStep)
+  act.current = onStep
+  const stop = () => {
+    clearTimeout(timers.current.start)
+    clearInterval(timers.current.repeat)
+  }
+  useEffect(() => stop, [])
   return (
-    <label className="flex flex-col gap-1 text-[11px]">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-medium">{label}</span>
-        <span className="text-muted-foreground tabular-nums">{display}</span>
-      </span>
-      <input
-        aria-label={hint ? `${label}, ${hint}` : label}
-        className="h-1.5 w-full cursor-pointer accent-[#b69a65]"
-        max={max}
-        min={min}
-        onChange={(event) => onChange(Number(event.target.value))}
-        step={step}
-        type="range"
-        value={Math.min(max, Math.max(min, value))}
-      />
-    </label>
+    <button
+      aria-label={label}
+      className="flex h-8 w-9 items-center justify-center rounded-lg bg-white/10 text-zinc-100 hover:bg-white/20 active:bg-[#b69a65] active:text-[#20211f]"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') act.current()
+      }}
+      onPointerCancel={stop}
+      onPointerDown={() => {
+        act.current()
+        timers.current.start = setTimeout(() => {
+          timers.current.repeat = setInterval(() => act.current(), HOLD_REPEAT_MS)
+        }, HOLD_DELAY_MS)
+      }}
+      onPointerLeave={stop}
+      onPointerUp={stop}
+      title={label}
+      type="button"
+    >
+      {children}
+    </button>
   )
 }
 
-function ViewSliders({ room }: { room: RoomInfo }) {
+function Row({
+  label,
+  readout,
+  minus,
+  plus,
+}: {
+  label: string
+  readout?: string
+  minus: { label: string; icon: ReactNode; onStep: () => void }
+  plus: { label: string; icon: ReactNode; onStep: () => void }
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 text-[11px]">
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{label}</span>
+        {readout && <span className="block text-[10px] text-zinc-400 tabular-nums">{readout}</span>}
+      </span>
+      <StepButton label={minus.label} onStep={minus.onStep}>
+        {minus.icon}
+      </StepButton>
+      <StepButton label={plus.label} onStep={plus.onStep}>
+        {plus.icon}
+      </StepButton>
+    </div>
+  )
+}
+
+const ICON = 'h-4 w-4'
+
+function StepChooser({ value, onChange }: { value: StepSize; onChange: (size: StepSize) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[10px] text-zinc-400">Each click moves</span>
+      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Step size">
+        {STEP_SIZES.map((size) => (
+          <button
+            aria-checked={value === size}
+            className={`rounded-md py-1 font-medium text-[11px] ${
+              value === size
+                ? 'bg-[#b69a65] text-[#20211f]'
+                : 'bg-white/10 text-zinc-100 hover:bg-white/20'
+            }`}
+            key={size}
+            onClick={() => onChange(size)}
+            role="radio"
+            type="button"
+          >
+            {size}"
+          </button>
+        ))}
+      </div>
+      <span className="text-[10px] text-zinc-500">Turning uses degrees: {value}°</span>
+    </div>
+  )
+}
+
+function ViewControls({ room, step }: { room: RoomInfo; step: StepSize }) {
   const view = useSyncExternalStore(navViewStore.subscribe, navViewStore.get, () => null)
   const orbit = orbitView(room)
-  // The look-at point stays inside the room, so that is as far across as the slider needs to go.
+  // The look-at point stays inside the room, so that is as far as a move can go.
   const reach = Math.hypot(orbit.pan.x, orbit.pan.z)
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
   if (!view) return null
-  // Slid to the right means closer, so the slider runs opposite to the distance.
-  const nearestFirst = (distance: number) => orbit.maxDistance + orbit.minDistance - distance
-  const move = (axis: NavViewAxis) => (value: number) => sendNavCommand({ axis, value })
+  const metres = inchesToMetres(step)
+  const radians = degreesToRadians(step)
+  // Read the camera as it is at the click, not as it was at the last render.
+  const nudge = (axis: NavViewAxis, by: number, min?: number, max?: number) => () => {
+    const now = navViewStore.get()
+    if (!now) return
+    const next = now[axis] + by
+    sendNavCommand({
+      axis,
+      value: min === undefined || max === undefined ? next : clamp(next, min, max),
+    })
+  }
   return (
     <>
-      <Slider
-        display={`${Math.round(view.across * 100) / 100} m`}
+      <Row
         label="Left / right"
-        max={reach}
-        min={-reach}
-        onChange={move('across')}
-        step={0.05}
-        value={view.across}
+        minus={{
+          label: 'Move view left',
+          icon: <ArrowLeft className={ICON} />,
+          onStep: nudge('across', -metres, -reach, reach),
+        }}
+        plus={{
+          label: 'Move view right',
+          icon: <ArrowRight className={ICON} />,
+          onStep: nudge('across', metres, -reach, reach),
+        }}
       />
-      <Slider
-        display={`${Math.round(view.along * 100) / 100} m`}
+      <Row
         label="Forward / back"
-        max={reach}
-        min={-reach}
-        onChange={move('along')}
-        step={0.05}
-        value={view.along}
+        minus={{
+          label: 'Move view back',
+          icon: <ArrowDown className={ICON} />,
+          onStep: nudge('along', -metres, -reach, reach),
+        }}
+        plus={{
+          label: 'Move view forward',
+          icon: <ArrowUp className={ICON} />,
+          onStep: nudge('along', metres, -reach, reach),
+        }}
       />
-      <Slider
-        display={`${Math.round(view.height * 100) / 100} m`}
+      <Row
         label="Up / down"
-        max={orbit.pan.y}
-        min={0}
-        onChange={move('height')}
-        step={0.05}
-        value={view.height}
+        minus={{
+          label: 'Move view down',
+          icon: <ChevronDown className={ICON} />,
+          onStep: nudge('height', -metres, 0, orbit.pan.y),
+        }}
+        plus={{
+          label: 'Move view up',
+          icon: <ChevronUp className={ICON} />,
+          onStep: nudge('height', metres, 0, orbit.pan.y),
+        }}
       />
-      <Slider
-        display={`${Math.round((view.azimuth * 180) / Math.PI)}°`}
+      <Row
         label="Rotate"
-        max={Math.PI}
-        min={-Math.PI}
-        onChange={move('azimuth')}
-        step={0.02}
-        value={view.azimuth}
+        minus={{
+          label: 'Rotate view left',
+          icon: <RotateCcw className={ICON} />,
+          onStep: nudge('azimuth', -radians),
+        }}
+        plus={{
+          label: 'Rotate view right',
+          icon: <RotateCw className={ICON} />,
+          onStep: nudge('azimuth', radians),
+        }}
+        readout={`${Math.round((view.azimuth * 180) / Math.PI)}°`}
       />
-      <Slider
-        display={`${Math.round((view.tilt * 180) / Math.PI)}°`}
+      <Row
         label="Tilt"
-        max={view.maxTilt}
-        min={0.2}
-        onChange={move('tilt')}
-        step={0.02}
-        value={view.tilt}
+        minus={{
+          label: 'Tilt view up',
+          icon: <ChevronUp className={ICON} />,
+          onStep: nudge('tilt', -radians, 0.2, view.maxTilt),
+        }}
+        plus={{
+          label: 'Tilt view down',
+          icon: <ChevronDown className={ICON} />,
+          onStep: nudge('tilt', radians, 0.2, view.maxTilt),
+        }}
+        readout={`${Math.round((view.tilt * 180) / Math.PI)}° from above`}
       />
-      <Slider
-        display={`${Math.round(view.distance * 10) / 10} m away`}
+      <Row
         label="Zoom"
-        max={orbit.maxDistance}
-        min={orbit.minDistance}
-        onChange={(value) => sendNavCommand({ axis: 'distance', value: nearestFirst(value) })}
-        step={0.05}
-        value={nearestFirst(view.distance)}
+        minus={{
+          label: 'Zoom out',
+          icon: <ZoomOut className={ICON} />,
+          onStep: nudge('distance', metres, orbit.minDistance, orbit.maxDistance),
+        }}
+        plus={{
+          label: 'Zoom in',
+          icon: <ZoomIn className={ICON} />,
+          onStep: nudge('distance', -metres, orbit.minDistance, orbit.maxDistance),
+        }}
       />
     </>
   )
@@ -126,62 +243,95 @@ function ViewSliders({ room }: { room: RoomInfo }) {
 type ItemLike = AnyNode & {
   position: [number, number, number]
   rotation: [number, number, number]
-  asset: { dimensions: [number, number, number] }
+  asset: { dimensions: [number, number, number]; attachTo?: string }
 }
 
-function ItemSliders({ item, room }: { item: ItemLike; room: RoomInfo }) {
-  const footprint = { width: item.asset.dimensions[0], depth: item.asset.dimensions[2] }
-  const spin = item.rotation[1]
-  const limits = floorItemLimits(room, footprint, spin)
-  const write = (data: Partial<ItemLike>) =>
-    runWithoutNodeWriteLock(() =>
-      useScene.getState().updateNode(item.id as AnyNodeId, data as unknown as Partial<AnyNode>),
+function ItemControls({
+  itemId,
+  room,
+  step,
+}: {
+  itemId: AnyNodeId
+  room: RoomInfo
+  step: StepSize
+}) {
+  const item = useScene((state) => state.nodes[itemId] as unknown as ItemLike | undefined)
+  if (!item) return null
+  if (item.asset.attachTo)
+    return (
+      <p className="text-[11px] text-zinc-300">
+        This one hangs on a wall or ceiling. Drag it into place for now; buttons for it are coming.
+      </p>
     )
-  const moveTo = (x: number, z: number, nextSpin: number) => {
-    const fitted = fitFloorItem(room, footprint, { x, z, spin: nextSpin })
-    write({
-      position: [fitted.x, item.position[1], fitted.z],
-      rotation: [item.rotation[0], fitted.spin, item.rotation[2]],
+  const footprint = { width: item.asset.dimensions[0], depth: item.asset.dimensions[2] }
+  const metres = inchesToMetres(step)
+  const radians = degreesToRadians(step)
+  // Moves are as the viewer sees them, and read the item as it is at the click.
+  const move = (right: number, forward: number, turn: number) => () => {
+    const live = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
+    if (!live) return
+    const { dx, dz } = screenMove(navViewStore.get()?.azimuth ?? 0, right, forward, metres)
+    const fitted = fitFloorItem(room, footprint, {
+      x: live.position[0] + dx,
+      z: live.position[2] + dz,
+      spin: live.rotation[1] + turn * radians,
     })
+    runWithoutNodeWriteLock(() =>
+      useScene.getState().updateNode(itemId, {
+        position: [fitted.x, live.position[1], fitted.z],
+        rotation: [live.rotation[0], fitted.spin, live.rotation[2]],
+      } as unknown as Partial<AnyNode>),
+    )
   }
-  const metres = (value: number) => `${Math.round(value * 100) / 100} m`
   return (
     <>
-      <Slider
-        display={metres(item.position[0])}
+      <Row
         label="Left / right"
-        max={limits.x.max}
-        min={limits.x.min}
-        onChange={(x) => moveTo(x, item.position[2], spin)}
-        step={0.01}
-        value={item.position[0]}
+        minus={{
+          label: 'Move item left',
+          icon: <ArrowLeft className={ICON} />,
+          onStep: move(-1, 0, 0),
+        }}
+        plus={{
+          label: 'Move item right',
+          icon: <ArrowRight className={ICON} />,
+          onStep: move(1, 0, 0),
+        }}
       />
-      <Slider
-        display={metres(item.position[2])}
+      <Row
         label="Forward / back"
-        max={limits.z.max}
-        min={limits.z.min}
-        onChange={(z) => moveTo(item.position[0], z, spin)}
-        step={0.01}
-        value={item.position[2]}
+        minus={{
+          label: 'Move item back',
+          icon: <ArrowDown className={ICON} />,
+          onStep: move(0, -1, 0),
+        }}
+        plus={{
+          label: 'Move item forward',
+          icon: <ArrowUp className={ICON} />,
+          onStep: move(0, 1, 0),
+        }}
       />
-      <Slider
-        display={`${spinDegrees(spin)}°`}
+      <Row
         label="Spin"
-        max={359}
-        min={0}
-        onChange={(degrees) =>
-          moveTo(item.position[0], item.position[2], degreesToRadians(degrees))
-        }
-        step={1}
-        value={spinDegrees(spin)}
+        minus={{
+          label: 'Spin item left',
+          icon: <RotateCcw className={ICON} />,
+          onStep: move(0, 0, -1),
+        }}
+        plus={{
+          label: 'Spin item right',
+          icon: <RotateCw className={ICON} />,
+          onStep: move(0, 0, 1),
+        }}
+        readout={`${spinDegrees(item.rotation[1])}°`}
       />
     </>
   )
 }
 
-/** Right-hand sliders: the only way the view, or a selected item, moves. */
+/** Right-hand buttons: the only way the view, or a selected item, moves. */
 export function NavPanel({ room }: { room: RoomInfo }) {
+  const [step, setStep] = useState<StepSize>(DEFAULT_STEP)
   const selectedId = useViewer((state) => state.selection.selectedIds[0])
   const selected = useScene((state) =>
     selectedId ? (state.nodes[selectedId as AnyNodeId] as AnyNode | undefined) : undefined,
@@ -199,16 +349,17 @@ export function NavPanel({ room }: { room: RoomInfo }) {
       </div>
       <div
         aria-label="Navigation"
-        className="dark pointer-events-auto absolute top-14 right-3 z-30 flex w-48 flex-col gap-3 rounded-xl bg-zinc-950/60 p-3 text-zinc-100 shadow-xl backdrop-blur-md"
+        className="dark pointer-events-auto absolute top-14 right-3 z-30 flex w-52 flex-col gap-3 rounded-xl bg-zinc-950/60 p-3 text-zinc-100 shadow-xl backdrop-blur-md"
         role="group"
       >
         <h3 className="font-semibold text-xs">
           {label.kind === 'item' ? 'Move item' : 'Move view'}
         </h3>
-        {label.kind === 'item' ? (
-          <ItemSliders item={selected as unknown as ItemLike} room={room} />
+        <StepChooser onChange={setStep} value={step} />
+        {label.kind === 'item' && selectedId ? (
+          <ItemControls itemId={selectedId as AnyNodeId} room={room} step={step} />
         ) : (
-          <ViewSliders room={room} />
+          <ViewControls room={room} step={step} />
         )}
         {label.kind === 'item' && (
           <p className="text-[10px] text-zinc-400">Click an empty spot to move the view again.</p>

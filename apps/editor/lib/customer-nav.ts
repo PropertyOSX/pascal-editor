@@ -54,6 +54,25 @@ export function sendNavCommand(command: NavCommand) {
   window.dispatchEvent(new CustomEvent<NavCommand>(NAV_EVENT, { detail: command }))
 }
 
+export const STEP_SIZES = [1, 2, 5, 10] as const
+export type StepSize = (typeof STEP_SIZES)[number]
+export const DEFAULT_STEP: StepSize = 5
+
+const METRES_PER_INCH = 0.0254
+
+/** A click moves by this many inches (or, for turning, degrees). */
+export const inchesToMetres = (inches: number) => inches * METRES_PER_INCH
+
+/**
+ * A move as the viewer sees it, in world metres: `right` and `forward` are fractions of the step
+ * (-1, 0 or 1), turned by how far the view has been rotated so "right" is always screen-right.
+ */
+export function screenMove(azimuth: number, right: number, forward: number, metres: number) {
+  const dx = (Math.cos(azimuth) * right - Math.sin(azimuth) * forward) * metres
+  const dz = (-Math.sin(azimuth) * right - Math.cos(azimuth) * forward) * metres
+  return { dx: Math.abs(dx) < 1e-12 ? 0 : dx, dz: Math.abs(dz) < 1e-12 ? 0 : dz }
+}
+
 export type FloorItemPose = { x: number; z: number; spin: number }
 export type Footprint = { width: number; depth: number }
 export type RoomBox = { width: number; length: number }
