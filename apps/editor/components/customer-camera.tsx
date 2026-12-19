@@ -4,7 +4,7 @@ import { useEditor } from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
 import { CameraControls, CameraControlsImpl } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
 import { NAV_EVENT, type NavCommand, navViewStore } from '@/lib/customer-nav'
 import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
@@ -73,7 +73,13 @@ export function WallTabs() {
 }
 
 export function CustomerCamera({ room }: { room: RoomInfo }) {
-  const control = useRef<CameraControlsImpl>(null)
+  const control = useRef<CameraControlsImpl | null>(null)
+  // The drawing layer can swap the camera controls for a new one; the panel must follow whichever is live.
+  const [live, setLive] = useState<CameraControlsImpl | null>(null)
+  const attach = useCallback((c: CameraControlsImpl | null) => {
+    control.current = c
+    if (c) setLive(c)
+  }, [])
   const camera = useThree((s) => s.camera)
   const getThree = useThree((s) => s.get)
   const view = orbitView(room)
@@ -136,7 +142,7 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
   // The navigation panel's sliders are the only way the view moves, so the camera reports where it
   // is and takes commands; it listens to no mouse, wheel or touch.
   useEffect(() => {
-    const c = control.current
+    const c = live
     if (!c) return
     const target = new Vector3()
     const publish = () => {
@@ -189,10 +195,10 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
       window.removeEventListener(NAV_EVENT, onCommand)
       navViewStore.clear()
     }
-  }, [])
+  }, [live, getThree])
   return (
     <CameraControls
-      ref={control}
+      ref={attach}
       makeDefault
       minDistance={0.05}
       maxDistance={500}

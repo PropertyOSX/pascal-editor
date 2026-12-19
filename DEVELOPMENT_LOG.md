@@ -530,3 +530,11 @@ Outstanding
 - Likely cause, found by reading the engine (not reproduced in a browser): the viewer draws frames on demand (`frame-scheduler.ts`; `frameloop: 'never'` with the island engine waking it). Mouse input and eased camera transitions wake it. The panel's commands moved the camera with no easing from outside any pointer event, and nothing woke the renderer, so no frame ran and the move was never drawn or published. This also explains the earlier "sliders don't do much", since those were eased moves that mostly did not wake it either.
 - Fix: after each view command `CustomerCamera` calls the live `invalidate` (through `useThree(s => s.get)`, since the island replaces `invalidate`), which requests a frame; the camera then updates and publishes its state as usual.
 - NOT verified in a browser. If the buttons still do nothing, next suspect is `watchEngineCameraControls` in `packages/viewer/src/engine`.
+
+## 2026-12-19 — Customer studio: view and item buttons still did nothing (customer: angle numbers did not change from the arrows or from mouse drags)
+
+- Deployed build (about 15:32) already contained c698cc5, so the renderer wake was not the cause (the engine's `watchEngineCameraControls` already wakes on instant moves, so that `invalidate()` call is redundant but harmless; left in place).
+- Evidence: the Rotate/Tilt readouts stayed fixed even when the mouse moved the picture, so the panel was reading and commanding a camera-controls object that is not the live one. Likely cause (not reproduced in a browser): drei's `CameraControls` builds its instance from the camera, so a camera swap makes a new instance, while the panel effect had attached once, with empty dependencies, to the first.
+- Fix: `CustomerCamera` keeps the live instance in state through a callback ref, and the publish/command effect re-attaches whenever it changes.
+- NOT verified in a browser. If the numbers still do not follow the mouse, the next suspect is that `publish` never runs (check the `update` event and `navViewStore`) or that the panel overlay is not receiving pointer events.
+
