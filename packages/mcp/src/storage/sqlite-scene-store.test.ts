@@ -113,6 +113,19 @@ describe('SqliteSceneStore', () => {
     expect(loaded!.name).toBe('Kitchen')
   })
 
+  test('keeps a name per project and forgets it when asked', async () => {
+    expect(await store.listProjectNames()).toEqual({})
+    await store.setProjectName('property-a', 'Flat')
+    await store.setProjectName('property-b', 'House')
+    await store.setProjectName('property-a', 'Our flat')
+    expect(await store.listProjectNames()).toEqual({
+      'property-a': 'Our flat',
+      'property-b': 'House',
+    })
+    await store.deleteProjectName('property-a')
+    expect(await store.listProjectNames()).toEqual({ 'property-b': 'House' })
+  })
+
   test('lists saved versions newest first without graphs, and loads one back', async () => {
     const first = makeGraph()
     const second = makeGraph({ rootNodeIds: ['building_def'] as SceneGraph['rootNodeIds'] })

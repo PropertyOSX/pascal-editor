@@ -1,10 +1,67 @@
 'use client'
 import { useState } from 'react'
+import type { PropertySummary } from '@/lib/property-admin'
 import { propertyInput } from '@/lib/property-rooms'
 import './rooms.css'
 
 type Room = { id: string; name: string; version: number; createdAt: string }
-export default function Dashboard({ property, rooms }: { property?: string; rooms: Room[] }) {
+type Pending =
+  | { kind: 'room'; id: string; name: string }
+  | { kind: 'reset'; id: string; name: string }
+  | { kind: 'property' }
+
+function DeleteBox({
+  warning,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  warning: string
+  busy: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  const [typed, setTyped] = useState('')
+  return (
+    <div className="confirmBox" role="alertdialog">
+      <p>{warning}</p>
+      <label>
+        Type DELETE to confirm
+        <input
+          autoComplete="off"
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder="DELETE"
+          value={typed}
+        />
+      </label>
+      <div className="confirmButtons">
+        <button disabled={busy} onClick={onCancel} type="button">
+          Cancel
+        </button>
+        <button
+          className="danger"
+          disabled={busy || typed.trim().toUpperCase() !== 'DELETE'}
+          onClick={onConfirm}
+          type="button"
+        >
+          {busy ? 'Deleting…' : 'Delete for good'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export default function Dashboard({
+  property,
+  properties,
+  rooms,
+}: {
+  property?: PropertySummary
+  properties: PropertySummary[]
+  rooms: Room[]
+}) {
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [title, setTitle] = useState(property?.name ?? '')
   const [count, setCount] = useState('1')
   const [height, setHeight] = useState('2.5')
   const [busy, setBusy] = useState(false)
@@ -27,21 +84,93 @@ export default function Dashboard({ property, rooms }: { property?: string; room
             ? 'Room changed. Refresh and try again.'
             : 'Could not save. Check the measurements and try again.',
         )
-      location.assign(`/customer?property=${encodeURIComponent(property ?? result.projectId)}`)
+      location.assign(`/customer?property=${encodeURIComponent(property?.id ?? result.projectId)}`)
     } catch (e) {
       setBusy(false)
       setError(e instanceof Error ? e.message : 'Unable to save.')
     }
   }
+  async function act(url: string, method: string, data: unknown, then: string) {
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      })
+      if (!response.ok)
+        throw Error(
+          response.status === 409
+            ? 'Room changed. Refresh and try again.'
+            : 'That did not work. Nothing was lost; try again.',
+        )
+      location.assign(then)
+    } catch (e) {
+      setBusy(false)
+      setError(e instanceof Error ? e.message : 'That did not work.')
+    }
+  }
+  const here = property ? `/customer?property=${encodeURIComponent(property.id)}` : '/customer'
   return (
     <main className="propertyRooms">
       <section>
-        <small>PROPERTYOS / MY PROPERTY</small>
-        <form action="/api/auth/logout" method="post"><button type="submit">Return to sign-in</button></form>
-        <h1>{property ? 'Your rooms' : 'Set up your property'}</h1>
+        <small>PROPERTYOS{property ? ` / ${property.name.toUpperCase()}` : ''}</small>
+        <form action="/api/auth/logout" method="post">
+          <button type="submit">Return to sign-in</button>
+        </form>
+        {property ? (
+          <form
+            className="propertyTitle"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const name = title.trim()
+              if (!name) return setError('Enter a property name.')
+              void act(`/api/customer/properties/${property.id}`, 'PATCH', { name }, here)
+            }}
+          >
+            <input
+              aria-label="Property name"
+              maxLength={80}
+              onChange={(e) => setTitle(e.target.value)}
+              value={title}
+            />
+            {title.trim() !== property.name && (
+              <button disabled={busy} type="submit">
+                Save name
+              </button>
+            )}
+          </form>
+        ) : (
+          <h1>Set up your property</h1>
+        )}
+        {properties.length > 0 && (
+          <label className="propertyPicker">
+            Property
+            <select
+              onChange={(e) =>
+                location.assign(
+                  e.target.value === 'new'
+                    ? '/customer?new=1'
+                    : `/customer?property=${encodeURIComponent(e.target.value)}`,
+                )
+              }
+              value={property?.id ?? 'new'}
+            >
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.rooms} {p.rooms === 1 ? 'room' : 'rooms'})
+                </option>
+              ))}
+              <option value="new">+ New property</option>
+            </select>
+          </label>
+        )}
         {property ? (
           <>
-            <p>Open a room to configure its design. Bookmark this page to return to your property.</p>
+            <p>
+              Open a room to configure its design. Bookmark this page to return to your property.
+            </p>
             <div className="roomCards">
               {rooms.map((room, index) => (
                 <article key={room.id}>
@@ -73,11 +202,95 @@ export default function Dashboard({ property, rooms }: { property?: string; room
                       </button>
                     </form>
                   </details>
+                  {pending && 'id' in pending && pending.id === room.id ? (
+                    pending.kind === 'room' ? (
+                      <DeleteBox
+                        busy={busy}
+                        onCancel={() => setPending(null)}
+                        onConfirm={() =>
+                          void act(
+                            `/api/customer/rooms/${room.id}`,
+                            'DELETE',
+                            { confirm: 'DELETE' },
+                            rooms.length > 1 ? here : '/customer',
+                          )
+                        }
+                        warning={`Deleting ${room.name} removes it and all its saved versions for good.`}
+                      />
+                    ) : (
+                      <div className="confirmBox" role="alertdialog">
+                        <p>
+                          Reset {room.name}? Everything placed in it and all paint and finishes are
+                          removed. Walls, doors and windows stay. The earlier version stays in its
+                          version history.
+                        </p>
+                        <div className="confirmButtons">
+                          <button disabled={busy} onClick={() => setPending(null)} type="button">
+                            Cancel
+                          </button>
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void act(`/api/scenes/${room.id}/reset`, 'POST', {}, here)
+                            }
+                            type="button"
+                          >
+                            {busy ? 'Resetting…' : 'Reset room'}
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  ) : (
+                    <div className="roomActions">
+                      <button
+                        className="plain"
+                        disabled={busy}
+                        onClick={() => setPending({ kind: 'reset', id: room.id, name: room.name })}
+                        type="button"
+                      >
+                        Reset room
+                      </button>
+                      <button
+                        className="plain"
+                        disabled={busy}
+                        onClick={() => setPending({ kind: 'room', id: room.id, name: room.name })}
+                        type="button"
+                      >
+                        Delete room
+                      </button>
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
             {!rooms.length && <p>No rooms found for this property.</p>}
-            <a href="/customer">Set up another property</a>
+            <p>
+              <a href="/customer?new=1">Set up another property</a>
+            </p>
+            {pending?.kind === 'property' ? (
+              <DeleteBox
+                busy={busy}
+                onCancel={() => setPending(null)}
+                onConfirm={() =>
+                  void act(
+                    `/api/customer/properties/${property.id}`,
+                    'DELETE',
+                    { confirm: 'DELETE' },
+                    '/customer',
+                  )
+                }
+                warning={`Deleting ${property.name} removes all ${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} in it and every saved version for good.`}
+              />
+            ) : (
+              <button
+                className="plain"
+                disabled={busy}
+                onClick={() => setPending({ kind: 'property' })}
+                type="button"
+              >
+                Delete this property
+              </button>
+            )}
           </>
         ) : (
           <form

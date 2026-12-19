@@ -13,3 +13,18 @@
 .propertyRooms a{text-decoration:underline;text-underline-offset:4px}
 .propertyRooms summary{margin-top:18px;cursor:pointer}
 .propertyRooms [role=alert]{color:#a32c15;margin:15px 0}
+
+.propertyRooms .propertyTitle{display:flex;gap:12px;align-items:center;margin:12px 0 20px}
+.propertyRooms .propertyTitle input{font:clamp(28px,4.5vw,48px)/1.15 Georgia,serif;background:transparent;border:1px solid transparent;margin:0;padding:6px 8px}
+.propertyRooms .propertyTitle input:hover,.propertyRooms .propertyTitle input:focus{border-color:#afc3bd;background:white}
+.propertyRooms .propertyTitle button{white-space:nowrap}
+.propertyRooms .propertyPicker{display:block;max-width:360px;margin:0 0 12px;font-size:13px}
+.propertyRooms select{display:block;width:100%;padding:10px;margin-top:6px;background:white;border:1px solid #afc3bd;border-radius:6px;color:#142e29}
+.propertyRooms .roomActions{display:flex;gap:16px;margin-top:18px}
+.propertyRooms button.plain{background:none;color:#18493e;padding:4px 0;border-radius:0;text-decoration:underline;text-underline-offset:4px}
+.propertyRooms .confirmBox{margin-top:16px;padding:14px;border:1px solid #a32c15;border-radius:8px;background:#fdf3f0}
+.propertyRooms .confirmBox label{display:block;font-size:13px}
+.propertyRooms .confirmButtons{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+.propertyRooms .confirmButtons button{padding:9px 14px}
+.propertyRooms button.danger{background:#a32c15}
+.propertyRooms button:disabled{opacity:.45;cursor:not-allowed}

@@ -609,6 +609,28 @@ export class SqliteSceneStore implements SceneStore {
     return rows.map((row) => rowToSceneEvent(row as SceneEventRow))
   }
 
+  async listProjectNames(): Promise<Record<string, string>> {
+    const db = await this.database()
+    const rows = db.query('SELECT project_id, name FROM project_names').all() as {
+      project_id: string
+      name: string
+    }[]
+    return Object.fromEntries(rows.map((row) => [row.project_id, row.name]))
+  }
+
+  async setProjectName(projectId: string, name: string): Promise<void> {
+    const db = await this.database()
+    db.query(
+      `INSERT INTO project_names (project_id, name) VALUES (?, ?)
+       ON CONFLICT (project_id) DO UPDATE SET name = excluded.name`,
+    ).run(projectId, name)
+  }
+
+  async deleteProjectName(projectId: string): Promise<void> {
+    const db = await this.database()
+    db.query('DELETE FROM project_names WHERE project_id = ?').run(projectId)
+  }
+
   async listRevisions(
     sceneId: string,
     opts: SceneRevisionListOptions = {},
@@ -713,6 +735,11 @@ export class SqliteSceneStore implements SceneStore {
 
       CREATE INDEX IF NOT EXISTS scene_events_scene_event_idx
         ON scene_events(scene_id, event_id);
+
+      CREATE TABLE IF NOT EXISTS project_names (
+        project_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL CHECK (length(name) >= 1 AND length(name) <= 80)
+      );
     `)
   }
 

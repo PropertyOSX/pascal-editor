@@ -120,6 +120,12 @@ CREATE TABLE IF NOT EXISTS scene_events (
   FOREIGN KEY (workspace_id, scene_id) REFERENCES scenes(workspace_id, id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS scene_events_scene_event_idx ON scene_events(workspace_id, scene_id, event_id);
+CREATE TABLE IF NOT EXISTS project_names (
+  workspace_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  name TEXT NOT NULL CHECK (length(name) >= 1 AND length(name) <= 80),
+  PRIMARY KEY (workspace_id, project_id)
+);
 `
 
 function editorUrlForScene(id: string): string {
@@ -525,6 +531,29 @@ export class PostgresSceneStore implements SceneStore {
       authorKind: String(row.author_kind),
       sizeBytes: Number(row.size_bytes),
     }))
+  }
+
+  async listProjectNames(): Promise<Record<string, string>> {
+    const { rows } = await this.pool.query(
+      'SELECT project_id, name FROM project_names WHERE workspace_id = $1',
+      [this.workspace],
+    )
+    return Object.fromEntries(rows.map((row) => [String(row.project_id), String(row.name)]))
+  }
+
+  async setProjectName(projectId: string, name: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO project_names (workspace_id, project_id, name) VALUES ($1, $2, $3)
+       ON CONFLICT (workspace_id, project_id) DO UPDATE SET name = EXCLUDED.name`,
+      [this.workspace, projectId, name],
+    )
+  }
+
+  async deleteProjectName(projectId: string): Promise<void> {
+    await this.pool.query('DELETE FROM project_names WHERE workspace_id = $1 AND project_id = $2', [
+      this.workspace,
+      projectId,
+    ])
   }
 
   async loadRevision(sceneId: string, version: number): Promise<SceneGraph | null> {

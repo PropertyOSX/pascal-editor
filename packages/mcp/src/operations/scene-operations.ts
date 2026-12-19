@@ -129,6 +129,10 @@ export interface SceneOperations {
   readonly canListRevisions: boolean
   listRevisions(id: string, options?: SceneRevisionListOptions): Promise<SceneRevisionMeta[]>
   loadRevision(id: string, version: number): Promise<SceneGraph | null>
+  readonly canNameProjects: boolean
+  listProjectNames(): Promise<Record<string, string>>
+  setProjectName(projectId: string, name: string): Promise<void>
+  deleteProjectName(projectId: string): Promise<void>
 }
 
 export function createSceneOperations(options: CreateSceneOperationsOptions): SceneOperations {
@@ -192,6 +196,14 @@ class SceneOperationsFacade implements SceneOperations {
     return (
       typeof this.#store?.listRevisions === 'function' &&
       typeof this.#store?.loadRevision === 'function'
+    )
+  }
+
+  get canNameProjects(): boolean {
+    return (
+      typeof this.#store?.listProjectNames === 'function' &&
+      typeof this.#store?.setProjectName === 'function' &&
+      typeof this.#store?.deleteProjectName === 'function'
     )
   }
 
@@ -437,6 +449,24 @@ class SceneOperationsFacade implements SceneOperations {
     const store = this.requireStore()
     if (!store.loadRevision) throw new Error('This scene store does not keep saved versions')
     return store.loadRevision(id, version)
+  }
+
+  async listProjectNames(): Promise<Record<string, string>> {
+    const store = this.requireStore()
+    if (!store.listProjectNames) throw new Error('This scene store does not keep project names')
+    return store.listProjectNames()
+  }
+
+  async setProjectName(projectId: string, name: string): Promise<void> {
+    const store = this.requireStore()
+    if (!store.setProjectName) throw new Error('This scene store does not keep project names')
+    await store.setProjectName(projectId, name)
+  }
+
+  async deleteProjectName(projectId: string): Promise<void> {
+    const store = this.requireStore()
+    if (!store.deleteProjectName) throw new Error('This scene store does not keep project names')
+    await store.deleteProjectName(projectId)
   }
 
   async listSceneEvents(id: string, options?: SceneEventListOptions): Promise<SceneEvent[]> {

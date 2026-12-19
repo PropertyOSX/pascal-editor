@@ -172,6 +172,10 @@ export interface SceneStore {
   listRevisions?(id: SceneId, opts?: SceneRevisionListOptions): Promise<SceneRevisionMeta[]>
   /** The graph saved as `version`, or null when that version does not exist. */
   loadRevision?(id: SceneId, version: number): Promise<SceneGraph | null>
+  /** Names customers gave their properties, by project id. A property with no entry has no name yet. */
+  listProjectNames?(): Promise<Record<string, string>>
+  setProjectName?(projectId: string, name: string): Promise<void>
+  deleteProjectName?(projectId: string): Promise<void>
 }
 
 export const DEFAULT_REVISION_LIMIT = 50
