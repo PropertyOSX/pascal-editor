@@ -3,7 +3,12 @@
 // Node registry bootstrap is loaded once at the root via
 // `<ClientBootstrap>` in `app/layout.tsx` — no per-page side-effect
 // import here.
-import { type MessageDescriptor, registerLibraryMaterials, usePascalI18n } from '@pascal-app/core'
+import {
+  type MessageDescriptor,
+  registerLibraryMaterials,
+  setNodeWriteLock,
+  usePascalI18n,
+} from '@pascal-app/core'
 import {
   applySceneGraphToEditor,
   CATALOG_ITEMS,
@@ -22,6 +27,7 @@ import { PoolSectionBanner } from '@/components/pool-section-banner'
 import { countGraphNodes, isEmptyGraphOverwrite } from '@/lib/empty-graph-guard'
 import { useLocalArtifactStore } from '@/lib/local-artifact-store'
 import type { RoomInfo } from '@/lib/property-rooms'
+import { CUSTOMER_ROOM_LOCK } from '@/lib/room-lock'
 import {
   isPendingSceneGraphEcho,
   type PersistedSceneGraph,
@@ -37,6 +43,7 @@ import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { KitchenCommands } from './kitchen-browser'
 import { PaintPanel } from './paint-panel'
+import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
 import { useWebXRFeature, useWebXRInstalled, WebXRFeatureRuntime } from './webxr-feature-gate'
 
@@ -191,16 +198,32 @@ export function SceneLoader(props: SceneLoaderProps) {
   )
 }
 
-function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps) {
+function CustomerBuildTab() {
+  return <BuildTab hideRoomDrawing />
+}
+
+function SceneEditor({ initialScene, room: servedRoom, meta: initialMeta }: SceneLoaderProps) {
   const i18n = usePascalI18n()
+  const room = useLiveRoom(servedRoom)
+  const isCustomerRoom = Boolean(servedRoom)
+  // The walls stay as the customer's form set them; only "Edit room dimensions" lifts this.
+  useEffect(() => {
+    if (!isCustomerRoom) return
+    setNodeWriteLock(CUSTOMER_ROOM_LOCK)
+    return () => setNodeWriteLock(null)
+  }, [isCustomerRoom])
   const catalogVersion = i18n.getVersion()
   // biome-ignore lint/correctness/useExhaustiveDependencies: labels re-translate on a locale switch or a late registerMessages
   const sidebarTabs = useMemo(
     () =>
-      SIDEBAR_TABS.filter((tab) => !room || ['build', 'paint', 'items'].includes(tab.id)).map(
-        (tab) => ({ ...tab, label: i18n._(tab.label) }),
-      ),
-    [i18n, catalogVersion, room],
+      SIDEBAR_TABS.filter(
+        (tab) => !isCustomerRoom || ['build', 'paint', 'items'].includes(tab.id),
+      ).map((tab) => ({
+        ...tab,
+        component: isCustomerRoom && tab.id === 'build' ? CustomerBuildTab : tab.component,
+        label: i18n._(tab.label),
+      })),
+    [i18n, catalogVersion, isCustomerRoom],
   )
   // A rename must reach the autosave body, which sends `meta.name`.
   const [renamedTo, setRenamedTo] = useState<string | null>(null)
@@ -453,7 +476,16 @@ function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps
         projectName={meta.name}
         sidebarTabs={sidebarTabs}
         viewerBanner={<PoolSectionBanner />}
-        viewerToolbarLeft={room ? <WallTabs /> : <EditorViewerToolbarLeft />}
+        viewerToolbarLeft={
+          room ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <WallTabs />
+              <RoomDimensionsButton room={room} />
+            </div>
+          ) : (
+            <EditorViewerToolbarLeft />
+          )
+        }
         viewerToolbarRight={
           room ? (
             <Curtain projectId={meta.projectId ?? 'default'} roomName={meta.name} />

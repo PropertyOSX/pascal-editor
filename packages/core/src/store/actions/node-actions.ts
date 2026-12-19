@@ -67,6 +67,7 @@ import {
   noteDerivedNodeWrites,
   runWithSceneCommitNodeIds,
 } from '../history-control'
+import { filterLockedNodeWrites } from '../node-write-lock'
 import { currentSceneEnvironment } from '../scene-environment'
 import type { SceneState } from '../use-scene'
 
@@ -1215,6 +1216,7 @@ const createNodesActionImpl = (
   options?: DerivedWriteOptions,
 ) => {
   if (get().readOnly) return
+  ops = filterLockedNodeWrites(get().nodes, { create: ops }, options).create
   ops = filterDerivedNodeWrites(get().nodes, { create: ops }, options).create
   if (!ops.length) return
   if (options?.derivedWriter === DERIVED_WRITER_TOKEN)
@@ -1363,6 +1365,7 @@ const applyNodeChangesActionImpl = (
   options?: DerivedWriteOptions,
 ) => {
   if (get().readOnly) return
+  changes = filterLockedNodeWrites(get().nodes, changes, options)
   changes = convertDerivedPlateHoleWrites(get().nodes, changes, options)
   changes = filterDerivedNodeWrites(get().nodes, changes, options)
   if (!changes.create?.length && !changes.update?.length && !changes.delete?.length) return
@@ -1565,6 +1568,7 @@ const updateNodesActionImpl = (
   deferDirty = true,
 ) => {
   if (get().readOnly) return
+  updates = filterLockedNodeWrites(get().nodes, { update: updates }, options).update
   const converted = convertDerivedPlateHoleWrites(get().nodes, { update: updates }, options)
   if (converted.create?.length || converted.delete?.length) {
     applyNodeChangesActionImpl(set, get, converted, options)
@@ -2084,6 +2088,8 @@ const deleteNodesActionImpl = (
   wallDeletionPlan?: StructurePlan,
 ) => {
   if (get().readOnly) return
+  ids = filterLockedNodeWrites(get().nodes, { delete: ids }, options).delete
+  if (!ids.length) return
   if (options?.derivedWriter === DERIVED_WRITER_TOKEN)
     noteDerivedNodeWrites(ids.filter((id) => get().nodes[id]).map((id) => ({ id })))
   let deletedIds = new Set<AnyNodeId>()

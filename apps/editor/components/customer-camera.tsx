@@ -33,7 +33,7 @@ export function CustomerMode() {
 }
 
 type Vector3Like = { x: number; y: number; z: number }
-const VIEW_EVENT = 'customer-view'
+export const VIEW_EVENT = 'customer-view'
 const WALL_NAMES = ['Wall 1', 'Wall 2', 'Wall 3', 'Wall 4']
 
 type CustomerView = 'room' | 'floor' | 'ceiling' | 0 | 1 | 2 | 3

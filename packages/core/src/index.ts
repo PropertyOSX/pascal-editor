@@ -1146,6 +1146,11 @@ export {
   itemPrompt,
   operateItem,
 } from './store/item-interaction'
+export {
+  type NodeWriteLock,
+  runWithoutNodeWriteLock,
+  setNodeWriteLock,
+} from './store/node-write-lock'
 export { materializeRegisteredNodeDefaults } from './store/registered-node-defaults'
 export {
   readSceneNodeField,

@@ -62,7 +62,7 @@ const subscribeToClientMount = () => () => {}
  * the community Build sidebar. Clicking a type activates its raw tool, drawn
  * with the kind's own `def.defaults()`. Painting has its own rail panel.
  */
-export function BuildTab() {
+export function BuildTab({ hideRoomDrawing = false }: { hideRoomDrawing?: boolean }) {
   const i18n = usePascalI18n()
   const [mepOpen, setMepOpen] = useState(false)
   const [kitchenOpen, setKitchenOpen] = useState(false)
@@ -252,17 +252,19 @@ export function BuildTab() {
           ) : (
             <div className="flex flex-col gap-3 [&>section+section]:border-border/60 [&>section+section]:border-t [&>section+section]:pt-3">
               <BuildPanelPlacementSection />
-              <BuildPanelRoomsSection
-                activeVariant={mode === 'build' && activeTool === 'wall' ? wallVariant : null}
-                onHover={() => triggerSFX('sfx:menu-hover')}
-                onSelect={(variant) => {
-                  triggerSFX('sfx:menu-click')
-                  selectWallDrawVariant(variant)
-                  const editor = useEditor.getState()
-                  if (!(editor.mode === 'build' && editor.tool === 'wall'))
-                    activateBuildTool('wall')
-                }}
-              />
+              {!hideRoomDrawing && (
+                <BuildPanelRoomsSection
+                  activeVariant={mode === 'build' && activeTool === 'wall' ? wallVariant : null}
+                  onHover={() => triggerSFX('sfx:menu-hover')}
+                  onSelect={(variant) => {
+                    triggerSFX('sfx:menu-click')
+                    selectWallDrawVariant(variant)
+                    const editor = useEditor.getState()
+                    if (!(editor.mode === 'build' && editor.tool === 'wall'))
+                      activateBuildTool('wall')
+                  }}
+                />
+              )}
               <BuildPanelSection
                 id="add"
                 title={i18n._({ id: 'app.buildTab.addToRooms', message: 'Add to rooms' })}
