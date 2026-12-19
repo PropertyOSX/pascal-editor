@@ -103,6 +103,46 @@
   --sidebar-ring: #8b5cf6;
 }
 
+/*
+ * The customer studio's frame: the strip along the top and the border around the scene, in the
+ * Decoratus ivory with charcoal text and a bronze accent. The scene and the floating menus keep
+ * the dark theme (the editor sets `dark` on them again inside this block).
+ */
+[data-floating-frame] {
+  --background: #f5f1e8;
+  --foreground: #20211f;
+  --card: #fffdf7;
+  --card-foreground: #20211f;
+  --popover: #fffdf7;
+  --popover-foreground: #20211f;
+  --primary: #20211f;
+  --primary-foreground: #f5f1e8;
+  --secondary: #e9e3d8;
+  --secondary-foreground: #20211f;
+  --muted: #e9e3d8;
+  --muted-foreground: #6b6457;
+  --accent: #e2dac9;
+  --accent-foreground: #20211f;
+  --border: rgba(32, 33, 31, 0.12);
+  --input: rgba(32, 33, 31, 0.18);
+  --ring: #b69a65;
+  --canvas: #f5f1e8;
+  --raised: #e9e3d8;
+  --control: #fffdf7;
+  --selected: #fffdf7;
+  --dim-foreground: #8a8272;
+  --accent-violet: #b69a65;
+  --accent-violet-soft: rgba(182, 154, 101, 0.16);
+  --accent-violet-ink: #7a6638;
+  --control-shadow: inset 0 0 0 1px rgba(32, 33, 31, 0.14), 0 1px 2px rgba(32, 33, 31, 0.05);
+  --selected-shadow: 0 1px 3px rgba(32, 33, 31, 0.14), 0 0 0 1px rgba(32, 33, 31, 0.06);
+  --sidebar: #f5f1e8;
+  --sidebar-foreground: #20211f;
+  --sidebar-accent: #e2dac9;
+  --sidebar-accent-foreground: #20211f;
+  --sidebar-border: rgba(32, 33, 31, 0.12);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

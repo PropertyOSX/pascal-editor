@@ -433,6 +433,7 @@ function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps
       <Editor
         cameraControlsSlot={room ? <CustomerCamera room={room} /> : undefined}
         disablePostFx={lightPreview}
+        floatingPanels={Boolean(room)}
         immersive={vr?.session ? vr.immersive : undefined}
         layoutVersion="v2"
         navbarSlot={
@@ -452,13 +453,7 @@ function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps
         projectName={meta.name}
         sidebarTabs={sidebarTabs}
         viewerBanner={<PoolSectionBanner />}
-        viewerToolbarLeft={
-          room ? (
-            <WallTabs />
-          ) : (
-            <EditorViewerToolbarLeft />
-          )
-        }
+        viewerToolbarLeft={room ? <WallTabs /> : <EditorViewerToolbarLeft />}
         viewerToolbarRight={
           room ? (
             <Curtain projectId={meta.projectId ?? 'default'} roomName={meta.name} />

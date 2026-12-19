@@ -4,8 +4,16 @@ import { usePascalI18n } from '@pascal-app/core'
 import { isTypingTarget, useViewer } from '@pascal-app/viewer'
 import { useIsMobile } from '@pascal-app/viewer/ui'
 import { X } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 import { cancelActiveTool } from '../../hooks/use-keyboard'
+import { createDockAutoCollapse, type DockAutoCollapse } from '../../lib/dock-auto-collapse'
 import { usePaintIsolation } from '../../lib/paint-isolation'
 import { fieldKind, sidePanelEscape } from '../../lib/side-panel-escape'
 import {
@@ -33,6 +41,8 @@ const CHAT_MAX_WIDTH = 600
 const TOOL_MAX_WIDTH = 520
 // Beside the side menu, neither column may take the stage from a narrow desktop window.
 const COLUMN_MAX_VIEWPORT_SHARE = 0.4
+// A floating dock folds away this long after the pointer leaves it.
+const DOCK_COLLAPSE_DELAY_MS = 3000
 
 function columnMaxWidth(max: number): number {
   return Math.min(max, window.innerWidth * COLUMN_MAX_VIEWPORT_SHARE)
@@ -413,6 +423,7 @@ function RightColumn({
   children,
   overlays,
   stageOverlay,
+  floating,
 }: {
   toolbarLeft?: ReactNode
   toolbarRight?: ReactNode
@@ -420,18 +431,25 @@ function RightColumn({
   children: ReactNode
   overlays?: ReactNode
   stageOverlay?: ReactNode
+  /** The stage fills the window inside a frame, its controls on the dark theme over the scene. */
+  floating?: boolean
 }) {
   return (
-    <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div
+      className={cn(
+        'relative flex min-w-0 flex-1 flex-col overflow-hidden',
+        floating && 'px-2 pb-2',
+      )}
+    >
       {/* The view bar row sits above the stage, one bar per pane; the host's
           left toolbar rides after the first pane's views. */}
       {viewBar && <ViewBarRow leading={toolbarLeft} />}
       <div
-        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', floating && 'dark')}
         data-pascal-editor-stage
         style={{
           borderTopLeftRadius: 16,
-          clipPath: 'inset(0 0 0 0 round 16px 0 0 0)',
+          clipPath: floating ? 'inset(0 round 16px)' : 'inset(0 0 0 0 round 16px 0 0 0)',
           boxShadow: '-4px -2px 16px rgba(0, 0, 0, 0.08), -1px 0 4px rgba(0, 0, 0, 0.04)',
         }}
       >
@@ -470,6 +488,81 @@ function RightColumn({
   )
 }
 
+// ── Floating dock: the menu and tool panel over the stage ───────────────────
+
+/**
+ * The side menu and the open tool panel as one dark, translucent block floating over the stage.
+ * It starts folded to the menu button, opens on a click, and folds again a few seconds after the
+ * pointer leaves it.
+ */
+function FloatingDock({
+  open,
+  collapse,
+  menu,
+  tool,
+}: {
+  open: boolean
+  collapse: () => void
+  menu: ReactNode
+  tool: ReactNode
+}) {
+  const dockRef = useRef<HTMLDivElement>(null)
+  const autoRef = useRef<DockAutoCollapse | null>(null)
+  const collapseRef = useRef(collapse)
+  collapseRef.current = collapse
+
+  useEffect(() => {
+    const auto = createDockAutoCollapse({
+      delayMs: DOCK_COLLAPSE_DELAY_MS,
+      // Menus and dialogs portal out of the dock; a field of the dock being typed in counts too.
+      isBusy: () => {
+        const active = document.activeElement
+        const typing =
+          active instanceof HTMLElement &&
+          dockRef.current?.contains(active) === true &&
+          isTypingTarget(active)
+        return (
+          typing ||
+          document.querySelector(
+            '[role="dialog"],[role="menu"],[data-radix-popper-content-wrapper]',
+          ) !== null
+        )
+      },
+      collapse: () => collapseRef.current(),
+    })
+    autoRef.current = auto
+    return () => {
+      auto.dispose()
+      autoRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    autoRef.current?.setOpen(open)
+  }, [open])
+
+  return (
+    <div
+      className="dark pointer-events-none absolute top-[3.75rem] bottom-3 left-3 z-40 flex items-start"
+      data-surface="floating-dock"
+    >
+      <div
+        className={cn(
+          'pointer-events-auto flex max-h-full overflow-hidden rounded-xl bg-sidebar text-sidebar-foreground shadow-xl backdrop-blur-md',
+          open && 'h-full',
+        )}
+        onPointerEnter={() => autoRef.current?.setHovered(true)}
+        onPointerLeave={() => autoRef.current?.setHovered(false)}
+        ref={dockRef}
+        style={{ '--sidebar': 'rgb(9 9 11 / 0.6)' } as CSSProperties}
+      >
+        {menu}
+        {tool}
+      </div>
+    </div>
+  )
+}
+
 // ── Main v2 layout ───────────────────────────────────────────────────────────
 
 export interface EditorLayoutV2Props {
@@ -491,6 +584,12 @@ export interface EditorLayoutV2Props {
   stageOverlay?: ReactNode
   /** Show each pane's view bar. Off for hosts that present one fixed view. */
   viewBar?: boolean
+  /**
+   * The menu and tool panel float over the stage and fold away when not in use, instead of
+   * docking beside it. The page around the stage is a frame (`[data-floating-frame]`) the host
+   * themes; the stage and the dock keep the dark theme. Does not carry a column tab (chat).
+   */
+  floatingPanels?: boolean
 }
 
 export function EditorLayoutV2({
@@ -506,6 +605,7 @@ export function EditorLayoutV2({
   overlays,
   stageOverlay,
   viewBar = true,
+  floatingPanels = false,
 }: EditorLayoutV2Props) {
   const isCaptureMode = useEditor((s) => s.isCaptureMode)
   const isMobile = useIsMobile()
@@ -531,6 +631,19 @@ export function EditorLayoutV2({
     enabled: showSideColumns,
     toolOpen: openTool !== undefined,
   })
+  const isMenuHidden = useSidebarStore((s) => s.isMenuHidden)
+  const setIsMenuHidden = useSidebarStore((s) => s.setIsMenuHidden)
+  const setIsCollapsed = useSidebarStore((s) => s.setIsCollapsed)
+  // A floating dock starts folded; the sidebar state is remembered per browser.
+  useEffect(() => {
+    if (!floatingPanels) return
+    setIsMenuHidden(true)
+    setIsCollapsed(true)
+  }, [floatingPanels, setIsMenuHidden, setIsCollapsed])
+  const foldDock = useCallback(() => {
+    setIsMenuHidden(true)
+    setIsCollapsed(true)
+  }, [setIsMenuHidden, setIsCollapsed])
 
   if (isMobile) {
     return (
@@ -545,6 +658,47 @@ export function EditorLayoutV2({
         viewerToolbarLeft={viewerToolbarLeft}
         viewerToolbarRight={viewerToolbarRight}
       />
+    )
+  }
+
+  if (floatingPanels) {
+    return (
+      <div
+        className="flex h-full w-full flex-col bg-background text-foreground"
+        data-floating-frame
+      >
+        {navbarSlot}
+        <div className="relative flex min-h-0 flex-1">
+          <RightColumn
+            floating
+            overlays={overlays}
+            stageOverlay={stageOverlay}
+            toolbarLeft={isCaptureMode ? undefined : viewerToolbarLeft}
+            toolbarRight={isCaptureMode ? undefined : viewerToolbarRight}
+            viewBar={viewBar && !isCaptureMode && !stageOverlay}
+          >
+            {viewerContent}
+          </RightColumn>
+          {showSideColumns && (
+            <FloatingDock
+              collapse={foldDock}
+              menu={
+                <MenuColumn footer={sideMenuFooter} tabs={sidebarTabs} toolClosed={toolClosed} />
+              }
+              open={!isMenuHidden || openTool !== undefined}
+              tool={
+                openTool ? (
+                  <ToolColumn
+                    overlay={sidebarOverlay}
+                    renderTabContent={renderTabContent}
+                    tab={openTool}
+                  />
+                ) : null
+              }
+            />
+          )}
+        </div>
+      </div>
     )
   }
 

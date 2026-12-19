@@ -282,6 +282,11 @@ export interface EditorProps {
   /** Show each pane's view bar (v2, default true). Off for a host that presents one fixed view. */
   viewBar?: boolean
   /**
+   * Float the side menu and tool panel over the stage, folded away until clicked (v2, desktop).
+   * The page around the stage becomes a frame the host themes through `[data-floating-frame]`.
+   */
+  floatingPanels?: boolean
+  /**
    * Docked below the node inspector (v2). Hosts mount the "save as preset"
    * affordance here so it reads as part of the inspector surface and shows
    * only while a node is selected.
@@ -1663,6 +1668,7 @@ function EditorContent({
   stageOverlay,
   sceneOverlay,
   viewBar = true,
+  floatingPanels,
   inspectorFooter,
   multiSelectionFooter,
   viewerSceneSlot,
@@ -2250,6 +2256,7 @@ function EditorContent({
               sideMenuFooter={sideMenuFooter}
               sidebarTabs={tabBarTabs}
               stageOverlay={stageOverlay}
+              floatingPanels={floatingPanels}
               viewBar={viewBar}
               viewerContent={viewerCanvas}
               viewerToolbarLeft={viewerToolbarLeft}
