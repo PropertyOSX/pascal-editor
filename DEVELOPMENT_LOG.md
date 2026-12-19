@@ -439,4 +439,4 @@ Outstanding
 - Change: `INTERIOR_EV` 2.4 to 4 (maximum indoor boost, in stops) and `INTERIOR_BIAS_EV` 0.35 to 0.8. Outdoor metering and the other constants are unchanged. Window panes and lamp shades are compensated by the existing `glowComp`, which tracks the exposure.
 - Existing viewer tests do not pin these values (`elevation-target.test.tsx` checks only that exposure differs between inside and outside, by more than one stop).
 - NOT verified: how much brighter the interior looks in a real browser, whether windows now clip too hard, or whether the camera counts as inside in every wall view. Tune the two constants from a screenshot. Levers that need no code: weather Overcast, lighter floor and wall finishes, desk lamp on, more windows or a skylight.
-- Checks: recorded below once GitHub is green.
+- Checks: commit 5ad47a3 on `propertyos/customer-mode`; GitHub `check` success, `build` success.
