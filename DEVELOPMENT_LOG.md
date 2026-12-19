@@ -655,3 +655,13 @@ Checks: bun tests for customer-nav, property-input, property-admin, room-lock pa
 Also this session: studio side of the Cocoon catalogue link, commit 69d1a61, CI green (see entry above).
 
 At the property limit the notes now read "Delete a property to add a new one." (page, create form and the server's refusal).
+
+## 2026-12-19 - Basket and price labels
+
+Branch `propertyos/customer-mode`.
+- `components/basket.tsx`: a pill in the bottom-left corner (item count and total). Clicking it opens a basket overlay listing every item in the room with its price ("Price on request" when it has none) and a total of the priced ones. The bin button on a line deletes that item from the room (`useScene.deleteNode`, selection cleared); the delete is a normal scene change, so it is saved and reachable through version history. Hidden while the curtain is open.
+- `ItemPriceLabels`: a price tag floating by each priced item in the 3D view (drei `Html`, mounted in the camera slot inside the canvas); also hidden while the curtain is open.
+- `lib/basket.ts` (lines, total, pounds formatting, label positions) with `lib/basket.test.ts` (7 pass); `lib/studio-prices.ts` holds placeholder test prices for the two built-in studio pieces only (lounge chair £899.00, tea table £325.00).
+Checks: bun tests pass; scoped Biome clean; type check and build in CI. Not seen in a browser.
+Outstanding: real prices. Cocoon's public manifest deliberately omits prices, so Cocoon needs to publish the customer sale price and the studio needs to read it in place of `studio-prices.ts`. Label positions for wall and ceiling items are estimates from the stored position (ceiling labels sit near the top of the room). Pascal's built-in furniture has no price, so it shows "Price on request" in the basket and no tag.
+

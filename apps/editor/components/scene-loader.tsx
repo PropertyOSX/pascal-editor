@@ -38,6 +38,7 @@ import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { STUDIO_PAINTS } from '@/lib/studio-paints'
 import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
+import { Basket, ItemPriceLabels } from './basket'
 import { BuildTab } from './build-tab'
 import { CatalogPlacer } from './catalog-placer'
 import { Curtain, CurtainFreeze } from './curtain'
@@ -468,7 +469,14 @@ function SceneEditor({
       {room && <CustomerMode />}
       {room && <CatalogPlacer room={room} />}
       <Editor
-        cameraControlsSlot={room ? <CustomerCamera room={room} /> : undefined}
+        cameraControlsSlot={
+          room ? (
+            <>
+              <CustomerCamera room={room} />
+              <ItemPriceLabels room={room} />
+            </>
+          ) : undefined
+        }
         disablePostFx={lightPreview}
         floatingPanels={Boolean(room)}
         levelSelector={!room}
@@ -497,6 +505,7 @@ function SceneEditor({
               <CurtainFreeze>
                 <NavPanel room={room} />
               </CurtainFreeze>
+              <Basket />
             </>
           ) : (
             <PoolSectionBanner />
