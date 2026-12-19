@@ -272,7 +272,7 @@ export default function Dashboard({
               {properties.length < MAX_PROPERTIES ? (
                 <a href="/customer?new=1">Set up another property</a>
               ) : (
-                `You have ${MAX_PROPERTIES} properties, the most one login can keep. Delete a property to add a new one.`
+                'Property limit reached. Delete existing property to add new.'
               )}
             </p>
             {pending?.kind === 'property' ? (
@@ -385,10 +385,7 @@ export default function Dashboard({
               </tbody>
             </table>
             {properties.length >= MAX_PROPERTIES && (
-              <p role="alert">
-                You have {MAX_PROPERTIES} properties, the most one login can keep. Delete a property
-                to add a new one.
-              </p>
+              <p role="alert">Property limit reached. Delete existing property to add new.</p>
             )}
             <div className="confirmButtons">
               <button

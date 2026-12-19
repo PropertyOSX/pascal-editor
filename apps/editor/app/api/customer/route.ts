@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       return sceneApiJson(
         request,
         {
-          error: `You can keep up to ${MAX_PROPERTIES} properties. Delete a property to add a new one.`,
+          error: 'Property limit reached. Delete existing property to add new.',
         },
         { status: 409 },
       )
