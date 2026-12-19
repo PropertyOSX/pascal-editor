@@ -1,6 +1,10 @@
 'use client'
 
-import { emitter, type SnapshotCapturedEvent, type SnapshotCaptureFailedEvent } from '@pascal-app/core'
+import {
+  emitter,
+  type SnapshotCapturedEvent,
+  type SnapshotCaptureFailedEvent,
+} from '@pascal-app/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 const CAPTURE_TIMEOUT_MS = 60_000
@@ -116,7 +120,7 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
     <>
       <div className="pointer-events-auto flex items-center gap-2">
         <button
-          className="rounded border px-3 py-1 text-xs"
+          className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
           disabled={busy}
           onClick={() => void take()}
           type="button"
@@ -190,7 +194,9 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
             }}
             tabIndex={0}
           >
-            <div style={{ width: 3, height: '100%', background: '#fff', boxShadow: '0 0 6px #0008' }} />
+            <div
+              style={{ width: 3, height: '100%', background: '#fff', boxShadow: '0 0 6px #0008' }}
+            />
             <div
               style={{
                 position: 'absolute',
@@ -220,10 +226,18 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               pointerEvents: 'auto',
             }}
           >
-            <a className="rounded border bg-background px-3 py-1 text-xs" download={fileName} href={shot.url}>
+            <a
+              className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
+              download={fileName}
+              href={shot.url}
+            >
               Download
             </a>
-            <button className="rounded border bg-background px-3 py-1 text-xs" onClick={close} type="button">
+            <button
+              className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
+              onClick={close}
+              type="button"
+            >
               Close
             </button>
           </div>

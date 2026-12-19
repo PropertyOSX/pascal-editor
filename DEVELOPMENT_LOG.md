@@ -629,3 +629,7 @@ Checks: `bun test lib/customer-nav.test.ts lib/room-lock.test.ts` pass; scoped B
 
 Outstanding: how placing a NEW wall/ceiling item from the catalogue behaves with the lock has not been seen in a browser; no spin buttons for hung items; wall items on curved or sloped walls untested.
 
+## 2026-12-19 - Curtain buttons readable
+
+Branch `propertyos/customer-mode`. The Curtain, Download and Close buttons took their colours from theme variables that came out dark-on-dark over the picture (Download/Close were nearly invisible). They now use fixed brand colours (cream fill, dark text, hover and disabled states) in `components/curtain.tsx`. Checks: scoped Biome clean; type check and build run in CI. Not seen in a browser.
+
