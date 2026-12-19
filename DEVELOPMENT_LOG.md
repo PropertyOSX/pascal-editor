@@ -538,3 +538,4 @@ Outstanding
 - Fix: `CustomerCamera` keeps the live instance in state through a callback ref, and the publish/command effect re-attaches whenever it changes.
 - NOT verified in a browser. If the numbers still do not follow the mouse, the next suspect is that `publish` never runs (check the `update` event and `navViewStore`) or that the panel overlay is not receiving pointer events.
 
+- Checks: commit 4de64f6 on `propertyos/customer-mode`; GitHub `PropertyOS checks` success. (c698cc5 also success.)
