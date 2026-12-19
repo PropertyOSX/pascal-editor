@@ -440,3 +440,14 @@ Outstanding
 - Existing viewer tests do not pin these values (`elevation-target.test.tsx` checks only that exposure differs between inside and outside, by more than one stop).
 - NOT verified: how much brighter the interior looks in a real browser, whether windows now clip too hard, or whether the camera counts as inside in every wall view. Tune the two constants from a screenshot. Levers that need no code: weather Overcast, lighter floor and wall finishes, desk lamp on, more windows or a skylight.
 - Checks: commit 5ad47a3 on `propertyos/customer-mode`; GitHub `check` success, `build` success.
+
+## 2026-12-19 — Photorealism parked
+
+- Customer decision: photorealism and the Curtain's resolution are parked; to be revisited later. Nothing in progress, no AWS resources or spend, no accounts created.
+- Direction agreed in discussion, for when it resumes (none of it built or tested):
+  - No cloud render service for now. The Curtain stays a high-resolution snapshot of the live view; it does not need to be Cycles-level, and AI redraw is ruled out because it can change the product.
+  - Bake the light once per room shape (Cycles, low samples, denoised): walls, floor and ceiling only, no furniture, no colour bounce and no reflections. Bake as neutral grey light-and-shade and multiply by the chosen paint in the viewer, so repainting needs no rebake. Furniture keeps Pascal's live shadows. Rebake only when walls, windows or doors move. Unverified: whether Pascal's viewer can take a second lighting map on walls and floors (may need a custom material), and how good its live shadows are.
+  - Inputs matter most: real textured models, 2K or higher finish sets, calibrated sheens (roughness in `lib/studio-paints.ts`), a lighter default palette.
+  - Cheapest honest cloud route if a "Make photo" button is ever wanted: Cycles on a pay-per-second or spot GPU (about $0.15-0.58 per hour, roughly 0.1-0.4p per 30 s render), scale to zero, sample cap, per-customer daily limit and monthly spend cap; cost to be approved first. Render farms (for example GarageFarm) are queues priced per OB-hour or GHz-hour, so they suit pre-rendered showroom pictures, not an on-demand button.
+- Seen working in the customer's screenshot: the Mid Century Lounge Chair and Chinese Tea Table now load (the red-box fix in d03e4b3 worked).
+- Interior brightness: indoor exposure raised in 5ad47a3; amount unverified.
