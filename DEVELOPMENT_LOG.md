@@ -431,3 +431,12 @@ Outstanding
 - NOT verified: how the paints look in the live view (relief strength, sheen), and whether Silk and Matt are distinguishable in the paint panel swatches (they share a preview colour).
 - NOT done: (a) 2K finish images: the sandbox cannot download them; bundled finishes are 512 px KTX2 (about 1024 px WebP for some woods); real sources are ambientCG and Poly Haven (both CC0) or supplier files. (b) Live-view quality settings were not changed blind. To check: viewer toolbar Quality menu (Auto/Low/Medium/High) and time of day/weather; High enables full ambient occlusion and bloom.
 - Next: customer screenshot of a painted wall and the Quality menu; then the real Decoratus palette and finish sets via the upload page or supplier files.
+
+## 2026-12-19 — Brighter interiors (indoor exposure)
+
+- Branch `claude/realistic-editor`, from `propertyos/customer-mode` (e421d80, live).
+- Customer screenshots (Wall 1 view, weather Clear, 11:55): interior near black, windows blown out. Cause in `daylight-atmosphere.tsx`: with the camera inside an enclosed room the metered exposure is clamped to `INTERIOR_EV`; a dark room (dark floor and walls, light only through windows) hits that clamp, so it cannot open up further.
+- Change: `INTERIOR_EV` 2.4 to 4 (maximum indoor boost, in stops) and `INTERIOR_BIAS_EV` 0.35 to 0.8. Outdoor metering and the other constants are unchanged. Window panes and lamp shades are compensated by the existing `glowComp`, which tracks the exposure.
+- Existing viewer tests do not pin these values (`elevation-target.test.tsx` checks only that exposure differs between inside and outside, by more than one stop).
+- NOT verified: how much brighter the interior looks in a real browser, whether windows now clip too hard, or whether the camera counts as inside in every wall view. Tune the two constants from a screenshot. Levers that need no code: weather Overcast, lighter floor and wall finishes, desk lamp on, more windows or a skylight.
+- Checks: recorded below once GitHub is green.

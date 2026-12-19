@@ -46,12 +46,12 @@ const WHITE_BALANCE = 0.75
  */
 const LAMP_VIEW_COMP = 0.8
 /** Maximum metered exposure boost with the camera inside a room. */
-const INTERIOR_EV = 2.4
+const INTERIOR_EV = 4
 /**
  * Indoors the eye opens up a little past the meter's partial adaptation (EV): rooms read airy
  * rather than dim, by day and by lamplight alike.
  */
-const INTERIOR_BIAS_EV = 0.35
+const INTERIOR_BIAS_EV = 0.8
 /** Sun shadow map per quality tier. */
 const SHADOW_MAP: Record<RenderQuality, number> = { high: 4096, medium: 2048, low: 1024 }
 /** EON rough diffuse per quality tier. */
