@@ -3,7 +3,7 @@
 // Node registry bootstrap is loaded once at the root via
 // `<ClientBootstrap>` in `app/layout.tsx` — no per-page side-effect
 // import here.
-import { type MessageDescriptor, usePascalI18n } from '@pascal-app/core'
+import { type MessageDescriptor, registerLibraryMaterials, usePascalI18n } from '@pascal-app/core'
 import {
   applySceneGraphToEditor,
   CATALOG_ITEMS,
@@ -29,6 +29,7 @@ import {
 } from '@/lib/scene-signature'
 import { downloadSnapshot } from '@/lib/snapshot-download'
 import { STUDIO_ITEMS } from '@/lib/studio-items'
+import { STUDIO_PAINTS } from '@/lib/studio-paints'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
 import { Curtain } from './curtain'
@@ -56,6 +57,8 @@ export interface SceneMeta {
 // items), so the item source chips and tag filters add nothing — drop them and
 // keep the panel to plain categories.
 const PANEL_ITEMS = [...CATALOG_ITEMS, ...STUDIO_ITEMS]
+
+registerLibraryMaterials(STUDIO_PAINTS)
 
 function EditorItemsPanel() {
   return <ItemsPanel items={PANEL_ITEMS} showSourceFilter={false} showTagFilters={false} />

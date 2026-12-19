@@ -421,3 +421,13 @@ Outstanding
 - Decision: customer asked for nothing to be built yet. Recommended direction, pending approval: a server-side "Make photo" using Cycles on a pay-per-second GPU, scale to zero, with sample cap, per-customer daily limit and a monthly spend cap. Needs customer approval of cost and account steps first; secrets go in Amplify, never in chat or source.
 - Open: exact AWS or alternative-provider cost, whether Pascal's GLB export keeps finishes for the render service, which provider (AWS Batch/ECS GPU vs a pay-per-second GPU service), supplier permissions (Armourcoat, Omexco, Noël & Marquet) before real finishes go live.
 - Checks: not applicable (documentation only).
+
+## 2026-12-19 — Paint finishes with sheen and plaster relief
+
+- Branch `claude/realistic-editor`, from `propertyos/customer-mode` (a8ad82b, live).
+- Finding: Pascal already has 46 flat paint colours (matt, roughness 0.9, white clamped to about 0.83 albedo for realistic bounce) and a paint mode; painting a wall works today. It also has an automatic quality tier (`renderQuality`, auto-detected per device: low, medium, high) and a daylight look (sun, sky, bloom, grade). These live in the viewer store and are persisted per browser, so the customer's actual tier is unknown from the sandbox.
+- Added `lib/studio-paints.ts`: 12 paints (Chalk, Warm Stone, Soft Grey, Sage, Deep Navy, Charcoal; each in Matt and Silk). Colour tint over the bundled `plaster_painted` normal and AO maps (faint relief), roughness 0.93 matt and 0.42 silk. Registered with `registerLibraryMaterials` in `scene-loader.tsx`, so they appear in the paint panel's Colors group; no change to the Pascal packages. The colours are a generic starter set, not the Decoratus palette.
+- Checks: `bun test lib/studio-paints.test.ts lib/studio-items.test.ts` 6 pass, 0 fail (in `apps/editor`); type check and build via CI.
+- NOT verified: how the paints look in the live view (relief strength, sheen), and whether Silk and Matt are distinguishable in the paint panel swatches (they share a preview colour).
+- NOT done: (a) 2K finish images: the sandbox cannot download them; bundled finishes are 512 px KTX2 (about 1024 px WebP for some woods); real sources are ambientCG and Poly Haven (both CC0) or supplier files. (b) Live-view quality settings were not changed blind. To check: viewer toolbar Quality menu (Auto/Low/Medium/High) and time of day/weather; High enables full ambient occlusion and bloom.
+- Next: customer screenshot of a painted wall and the Quality menu; then the real Decoratus palette and finish sets via the upload page or supplier files.
