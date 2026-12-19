@@ -607,3 +607,11 @@ Outstanding
 - Tests: `bun test lib/room-reset.test.ts lib/property-admin.test.ts lib/version-history.test.ts` in apps/editor all pass (13 + gate tests); `bun test src/storage/sqlite-scene-store.test.ts` in packages/mcp 22 pass (new project-name test). Type check and build run only in CI.
 - Not verified in a browser. Not done: a room's paint reset is judged from the schema field names, not from looking at a real saved room; a customer cannot choose a name when first creating a property (it starts as "Property N").
 - CI on 3007273 failed type check (`reset/route.ts`: reset graph typed as a plain object, not a scene graph); fixed by making `resetRoomGraph` return the same type it is given.
+
+## 2026-12-19 — Set up your property form: height per room, property name, add another property
+
+- The form no longer has one ceiling height for the whole property. Each room row has its own "Ceiling height (m)", pre-filled with 2.5. `propertyInput` is now `{ name?, rooms: [{ width, length, height }] }` (top-level `height` removed, no fallback; the form and the API are deployed together). `saveProperty` builds each room with its own height. Rooms saved earlier are unchanged.
+- "Property name" box on the form. `name` (1–80 characters, trimmed) is saved after the rooms are created via `setProjectName`; if that write fails the rooms still exist and the property shows as "Property N" (logged).
+- "Add another property" button beside "Create property": saves the property, then returns to a blank form (`/customer?new=1&saved=1`) with a "Property saved" line; the property list above the form then shows it.
+- Tests: new `lib/property-input.test.ts` (2 pass: per-room height, bad measurements refused, name optional/trimmed/not blank/max 80). `lib/property-scenes.test.ts` updated to the new shape but cannot run locally (workspace packages do not resolve in this sandbox; runs in CI). Not verified in a browser.
+- Decided with the customer: floor plan, LiDAR, photo and live-scan uploads are NOT for the Decoratus studio; they belong in the back-of-house tool. Nothing built for them.

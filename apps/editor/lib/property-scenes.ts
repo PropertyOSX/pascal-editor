@@ -78,7 +78,7 @@ export async function saveProperty(
   const saved: { id: string; version: number }[] = []
   try {
     for (const [i, room] of input.rooms.entries()) {
-      const graph = blankRoom({ ...room, number: i + 1, height: input.height })
+      const graph = blankRoom({ ...room, number: i + 1 })
       const meta = await ops.saveScene({ name: `Room ${i + 1}`, projectId, ownerId, graph })
       saved.push({ id: meta.id, version: meta.version })
     }

@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { propertyName } from './property-admin'
 
 const dimension = z.number().finite().positive()
 export const propertyInput = z.object({
-  height: dimension,
+  name: propertyName.optional(),
   rooms: z
-    .array(z.object({ width: dimension, length: dimension }))
+    .array(z.object({ width: dimension, length: dimension, height: dimension }))
     .min(1)
     .max(100),
 })

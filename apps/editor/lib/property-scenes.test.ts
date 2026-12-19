@@ -12,12 +12,10 @@ import { blankRoom, saveProperty } from './property-scenes'
 const room = { number: 1, width: 4, length: 5, height: 2.6 }
 test('positive finite measurements and bounded count', () => {
   for (const n of [0, -2, NaN, Infinity]) {
-    expect(propertyInput.safeParse({ height: n, rooms: [room] }).success).toBe(false)
-    expect(propertyInput.safeParse({ height: 2, rooms: [{ ...room, width: n }] }).success).toBe(
-      false,
-    )
+    expect(propertyInput.safeParse({ rooms: [{ ...room, height: n }] }).success).toBe(false)
+    expect(propertyInput.safeParse({ rooms: [{ ...room, width: n }] }).success).toBe(false)
   }
-  expect(propertyInput.safeParse({ height: 2, rooms: [] }).success).toBe(false)
+  expect(propertyInput.safeParse({ rooms: [] }).success).toBe(false)
 })
 test('native envelope has measured clear height and internal spans', () => {
   const graph = blankRoom(room)
@@ -40,7 +38,7 @@ test('independent SQLite scenes survive reopening and rename', async () => {
     const ops = open()
     const projectId = await saveProperty(
       ops,
-      { height: room.height, rooms: [room, { width: 6, length: 3 }] },
+      { rooms: [room, { width: 6, length: 3, height: 3 }] },
       null,
     )
     const rooms = await ops.listScenes({ projectId })
@@ -106,7 +104,7 @@ test('failed property creation rolls back only new scenes and reports cleanup fa
     const ops = createSceneOperations({
       store: new SqliteSceneStore({ databasePath: join(dir, 'test.db') }),
     })
-    const existing = await saveProperty(ops, { height: room.height, rooms: [room] }, null)
+    const existing = await saveProperty(ops, { rooms: [room] }, null)
     for (const failCleanup of [false, true]) {
       const saved: string[] = []
       const attempt = saveProperty(
@@ -124,7 +122,7 @@ test('failed property creation rolls back only new scenes and reports cleanup fa
             return ops.deleteStoredScene(id, options)
           },
         },
-        { height: room.height, rooms: [room, room, room] },
+        { rooms: [room, room, room] },
         null,
       )
       await expect(attempt).rejects.toThrow(failCleanup ? 'Incomplete rollback' : 'storage full')

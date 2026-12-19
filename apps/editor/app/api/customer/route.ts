@@ -16,11 +16,17 @@ export async function POST(request: Request) {
       { status: 400 },
     )
   try {
+    const operations = await getSceneOperations(request)
     const projectId = await saveProperty(
-      await getSceneOperations(request),
+      operations,
       parsed.data,
       customerPrincipal(request) ?? sessionPrincipal(request),
     )
+    if (parsed.data.name && operations.canNameProjects)
+      // The rooms are saved; a name that failed to store only leaves the default "Property N".
+      await operations.setProjectName(projectId, parsed.data.name).catch((error) => {
+        console.error('Naming the new property failed', error)
+      })
     return sceneApiJson(request, { projectId }, { status: 201 })
   } catch (error) {
     console.error('Room creation failed', error)

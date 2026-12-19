@@ -55,20 +55,21 @@ export default function Dashboard({
   property,
   properties,
   rooms,
+  saved,
 }: {
   property?: PropertySummary
   properties: PropertySummary[]
   rooms: Room[]
+  saved?: boolean
 }) {
   const [pending, setPending] = useState<Pending | null>(null)
   const [title, setTitle] = useState(property?.name ?? '')
   const [count, setCount] = useState('1')
-  const [height, setHeight] = useState('2.5')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const n = Number(count)
   const rows = Number.isInteger(n) && n > 0 && n <= 100 ? n : 0
-  async function send(url: string, method: string, data: unknown) {
+  async function send(url: string, method: string, data: unknown, next?: string) {
     setBusy(true)
     setError('')
     try {
@@ -84,7 +85,9 @@ export default function Dashboard({
             ? 'Room changed. Refresh and try again.'
             : 'Could not save. Check the measurements and try again.',
         )
-      location.assign(`/customer?property=${encodeURIComponent(property?.id ?? result.projectId)}`)
+      location.assign(
+        next ?? `/customer?property=${encodeURIComponent(property?.id ?? result.projectId)}`,
+      )
     } catch (e) {
       setBusy(false)
       setError(e instanceof Error ? e.message : 'Unable to save.')
@@ -297,18 +300,41 @@ export default function Dashboard({
             onSubmit={(e) => {
               e.preventDefault()
               const data = new FormData(e.currentTarget)
+              const another =
+                (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'another'
+              const name = String(data.get('propertyName') ?? '').trim()
               const parsed = propertyInput.safeParse({
-                height: Number(height),
+                ...(name ? { name } : {}),
                 rooms: Array.from({ length: rows }, (_, i) => ({
                   width: Number(data.get(`width${i}`)),
                   length: Number(data.get(`length${i}`)),
+                  height: Number(data.get(`height${i}`)),
                 })),
               })
               if (!parsed.success) return setError('Use positive measurements in metres.')
-              void send('/api/customer', 'POST', parsed.data)
+              void send(
+                '/api/customer',
+                'POST',
+                parsed.data,
+                another ? '/customer?new=1&saved=1' : undefined,
+              )
             }}
           >
+            {saved && (
+              <p role="status">
+                Property saved. Add the next one below, or switch property from the list above.
+              </p>
+            )}
             <div className="roomCards">
+              <label>
+                Property name
+                <input
+                  autoComplete="off"
+                  maxLength={80}
+                  name="propertyName"
+                  placeholder="e.g. Beach house"
+                />
+              </label>
               <label>
                 Number of rooms
                 <input
@@ -320,17 +346,6 @@ export default function Dashboard({
                   onChange={(e) => setCount(e.target.value)}
                 />
               </label>
-              <label>
-                Ceiling height (m)
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  required
-                  value={height}
-                  onChange={(e) => setHeight(e.target.value)}
-                />
-              </label>
             </div>
             <p>Measure between the inside faces of the walls. You can name rooms later.</p>
             <table>
@@ -339,21 +354,23 @@ export default function Dashboard({
                   <th>Room</th>
                   <th>Width (m)</th>
                   <th>Length (m)</th>
+                  <th>Ceiling height (m)</th>
                 </tr>
               </thead>
               <tbody>
                 {Array.from({ length: rows }, (_, i) => (
                   <tr key={`room${i}`}>
                     <th scope="row">Room {i + 1}</th>
-                    {['width', 'length'].map((k) => (
+                    {['width', 'length', 'height'].map((k) => (
                       <td key={k}>
                         <input
-                          aria-label={`Room ${i + 1} ${k}`}
+                          aria-label={`Room ${i + 1} ${k === 'height' ? 'ceiling height' : k}`}
                           name={k + i}
                           type="number"
                           min="0"
                           required
                           step="any"
+                          defaultValue={k === 'height' ? '2.5' : undefined}
                           placeholder="0.00"
                         />
                       </td>
@@ -362,9 +379,14 @@ export default function Dashboard({
                 ))}
               </tbody>
             </table>
-            <button type="submit" disabled={busy || !rows}>
-              {busy ? 'Creating rooms…' : 'Create property'}
-            </button>
+            <div className="confirmButtons">
+              <button type="submit" value="create" disabled={busy || !rows}>
+                {busy ? 'Creating rooms…' : 'Create property'}
+              </button>
+              <button className="plain" type="submit" value="another" disabled={busy || !rows}>
+                Add another property
+              </button>
+            </div>
           </form>
         )}
         <p role="alert">{error}</p>
