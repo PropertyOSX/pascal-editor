@@ -300,8 +300,8 @@ function ItemControls({
       setTimeout(() => {
         const later = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
         if (
-          (later && later.position.join() !== position.join()) ||
-          later.rotation.join() !== rotation.join()
+          later &&
+          (later.position.join() !== position.join() || later.rotation.join() !== rotation.join())
         )
           setProblem('The studio moved the item back.')
       }, 400)
