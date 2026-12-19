@@ -32,7 +32,7 @@ import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
 import { Curtain } from './curtain'
-import { CustomerCamera, CustomerMode, LiveViewBridge, WallTabs } from './customer-camera'
+import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { KitchenCommands } from './kitchen-browser'
 import { PaintPanel } from './paint-panel'
@@ -428,14 +428,7 @@ function SceneEditor({ initialScene, room, meta: initialMeta }: SceneLoaderProps
       <KitchenCommands />
       {room && <CustomerMode />}
       <Editor
-        cameraControlsSlot={
-          room ? (
-            <>
-              <CustomerCamera room={room} />
-              <LiveViewBridge />
-            </>
-          ) : undefined
-        }
+        cameraControlsSlot={room ? <CustomerCamera room={room} /> : undefined}
         disablePostFx={lightPreview}
         immersive={vr?.session ? vr.immersive : undefined}
         layoutVersion="v2"

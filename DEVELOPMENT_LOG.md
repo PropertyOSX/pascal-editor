@@ -394,3 +394,12 @@ Outstanding
 - Change: `apps/editor/lib/bootstrap.ts` now defaults `assetsBaseUrl` to the site's own origin in the browser (still overridden by `NEXT_PUBLIC_ASSETS_CDN_URL`). Relative asset paths (items, materials, HDRIs) then load from the studio's own `public/` folder. Side effect to watch: materials and HDRIs now also load from our host instead of Pascal's CDN; the files exist in `public/` and the sign-in gate already excludes those folders.
 - Risk: on the server render the base is still Pascal's CDN, so a server-rendered `<img>` for the new items' thumbnails could mismatch on first paint.
 - Checks: recorded below once GitHub is green.
+
+## 2026-12-19 — Path tracer removed from the Curtain (parked)
+
+- Branch `claude/remove-tracer`, from `propertyos/customer-mode` (d03e4b3, live).
+- Decision (customer): drop the in-browser path-traced Photo view for now. Reasons: it runs on the customer's own GPU and converged too slowly even with the denoiser ("still not good"); the realism gap came mainly from the assets (untextured furniture, 512 px finishes), which better models fix in both the editor and the Curtain.
+- Removed: `lib/photo-render.ts`, `lib/live-view.ts`, `LiveViewBridge`, the Photo view controls in `curtain.tsx`, the `three-gpu-pathtracer`, `three-mesh-bvh` and `oidn-webgpu` dependencies (lockfile restored to its state before they were added), `public/oidn/` (denoiser weights), the `oidn` entry in the sign-in gate matcher, and its row in `ASSETS.md`.
+- Kept: the Curtain itself (draggable reveal over a high-resolution capture, outlines off, 3x detail) and the live orbit camera with wall, floor and ceiling views.
+- To bring it back: the work is in git history (commits 265df59, df311bd, 5d6cda2, a8d8291, 5320a42 on `claude/photo-curtain`, `claude/photo-faster`, `claude/photo-denoise`). Pin `three-gpu-pathtracer` to 0.0.29 (0.0.30 and later need a newer three). Revisit only after real finish and model sets are in the catalogue, or replace with a server-rendered "Make photo" button (Blender on a capped cloud GPU, cost approved first).
+- Checks: recorded below once GitHub is green.
