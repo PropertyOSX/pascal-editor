@@ -27,6 +27,11 @@ describe('what a customer may reach', () => {
     expect(customerPathAllowed('/api/scenes/room-1/restore', 'DELETE')).toBe(false)
   })
 
+  test('reads the published catalogue with a GET, nothing else', () => {
+    expect(customerPathAllowed('/api/studio-catalogue', 'GET')).toBe(true)
+    expect(customerPathAllowed('/api/studio-catalogue', 'POST')).toBe(false)
+  })
+
   test('still holds deletes back', () => {
     expect(customerPathAllowed('/api/scenes/room-1', 'DELETE')).toBe(false)
   })

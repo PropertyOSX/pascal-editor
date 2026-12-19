@@ -36,6 +36,7 @@ import {
 import { downloadSnapshot } from '@/lib/snapshot-download'
 import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { STUDIO_PAINTS } from '@/lib/studio-paints'
+import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { BuildTab } from './build-tab'
 import { CatalogPlacer } from './catalog-placer'
@@ -71,7 +72,9 @@ const PANEL_ITEMS = [...CATALOG_ITEMS, ...STUDIO_ITEMS]
 registerLibraryMaterials(STUDIO_PAINTS)
 
 function EditorItemsPanel() {
-  return <ItemsPanel items={PANEL_ITEMS} showSourceFilter={false} showTagFilters={false} />
+  const published = usePublishedCatalogue()
+  const items = useMemo(() => [...PANEL_ITEMS, ...published], [published])
+  return <ItemsPanel items={items} showSourceFilter={false} showTagFilters={false} />
 }
 
 const SIDEBAR_TABS: (Omit<SidebarTab, 'label'> & {
