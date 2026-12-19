@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import type { PropertySummary } from '@/lib/property-admin'
+import { MAX_PROPERTIES, MAX_ROOMS_PER_PROPERTY } from '@/lib/property-admin'
 import { propertyInput } from '@/lib/property-rooms'
 import './rooms.css'
 
@@ -165,7 +166,7 @@ export default function Dashboard({
                   {p.name} ({p.rooms} {p.rooms === 1 ? 'room' : 'rooms'})
                 </option>
               ))}
-              <option value="new">+ New property</option>
+              {properties.length < MAX_PROPERTIES && <option value="new">+ New property</option>}
             </select>
           </label>
         )}
@@ -268,7 +269,11 @@ export default function Dashboard({
             </div>
             {!rooms.length && <p>No rooms found for this property.</p>}
             <p>
-              <a href="/customer?new=1">Set up another property</a>
+              {properties.length < MAX_PROPERTIES ? (
+                <a href="/customer?new=1">Set up another property</a>
+              ) : (
+                `You have ${MAX_PROPERTIES} properties, the most one login can keep.`
+              )}
             </p>
             {pending?.kind === 'property' ? (
               <DeleteBox
@@ -341,7 +346,7 @@ export default function Dashboard({
                   type="number"
                   required
                   min="1"
-                  max="100"
+                  max={MAX_ROOMS_PER_PROPERTY}
                   value={count}
                   onChange={(e) => setCount(e.target.value)}
                 />
@@ -379,11 +384,26 @@ export default function Dashboard({
                 ))}
               </tbody>
             </table>
+            {properties.length >= MAX_PROPERTIES && (
+              <p role="alert">
+                You have {MAX_PROPERTIES} properties, the most one login can keep. Delete one to add
+                another.
+              </p>
+            )}
             <div className="confirmButtons">
-              <button type="submit" value="create" disabled={busy || !rows}>
+              <button
+                type="submit"
+                value="create"
+                disabled={busy || !rows || properties.length >= MAX_PROPERTIES}
+              >
                 {busy ? 'Creating rooms…' : 'Create property'}
               </button>
-              <button className="plain" type="submit" value="another" disabled={busy || !rows}>
+              <button
+                className="plain"
+                type="submit"
+                value="another"
+                disabled={busy || !rows || properties.length + 1 >= MAX_PROPERTIES}
+              >
                 Add another property
               </button>
             </div>

@@ -646,3 +646,11 @@ Branch `propertyos/customer-mode`. The studio can now show items published in Co
 Checks: `bun test lib/studio-catalogue.test.ts lib/version-history.test.ts` 12 pass; scoped Biome clean; type check and build in CI. Not tried against a real Cocoon.
 Not done / needs a decision before it shows anything: Cocoon's publishing is still off (it needs `CATALOGUE_PUBLIC_ORIGIN`, the asset bucket CORS for the studio origin, and items marked published after distribution rights are confirmed); then set `STUDIO_CATALOGUE_ORIGIN` on the studio app. Archived items used in saved rooms (`&id=` lookup) are not resolved yet; saved items keep their own model address, but a saved paint from a retired material would not render. Models and textures are fetched by the browser from Cocoon, so check CORS and the signed redirect in a browser.
 
+## 2026-12-19 - Limits (10 rooms per property, 5 properties per login) and spin for wall and ceiling items
+
+Branch `propertyos/customer-mode`.
+- Limits: `MAX_ROOMS_PER_PROPERTY = 10` and `MAX_PROPERTIES = 5` in `lib/property-admin.ts`. `propertyInput` allows at most 10 rooms (form field too). `POST /api/customer` counts the login's existing properties and answers 409 with a plain message at 5. The page hides "+ New property" / "Set up another property" at 5, shows a note, and disables Create (and "Add another property" when the next would be the sixth). Rooms can only be added when a property is created, so the room limit holds there. Existing customers already over a limit keep what they have; nothing is deleted.
+- Spin: ceiling items turn on the ceiling (kept inside the room). Wall items turn in the plane of the wall (roll, `rotation[2]`) about their middle, and the turned item is kept inside the wall (`placeWallItem` replaces `nudgeWallItem`). Whether the viewer shows the roll correctly on every wall side has not been seen in a browser.
+Checks: bun tests for customer-nav, property-input, property-admin, room-lock pass; scoped Biome clean; type check and build in CI.
+Also this session: studio side of the Cocoon catalogue link, commit 69d1a61, CI green (see entry above).
+

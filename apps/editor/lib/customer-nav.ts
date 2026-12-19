@@ -160,16 +160,33 @@ export function alongWall(azimuth: number, wallDirection: { x: number; z: number
 
 /**
  * A wall item after a click: slid `along` the wall (+1 toward its end, -1 toward its start, in
- * metres) and raised by `up`, kept entirely inside the wall.
+ * metres), raised by `up` and turned `turn` radians in the plane of the wall. It turns about its
+ * middle, and the whole turned item stays inside the wall. `x`/`y` are where the item's base
+ * centre sits, as stored; `roll` counts anticlockwise as seen from the room.
  */
-export function nudgeWallItem(
+export function placeWallItem(
   wall: WallBox,
   size: WallItemSize,
-  pose: { x: number; y: number },
-  move: { along: number; up: number },
+  pose: { x: number; y: number; roll: number; side: 'front' | 'back' },
+  change: { along: number; up: number; turn: number },
 ) {
-  const half = size.width / 2
-  const x = clamp(pose.x + move.along, half, Math.max(half, wall.length - half))
-  const y = clamp(pose.y + move.up, 0, Math.max(0, wall.height - size.height))
-  return { x, y, t: wall.length > 0 ? x / wall.length : 0 }
+  // On the back face the item's own left-right runs the other way along the wall.
+  const k = pose.side === 'back' ? 1 : -1
+  const half = size.height / 2
+  const centreX = pose.x + k * Math.sin(pose.roll) * half
+  const centreY = pose.y + Math.cos(pose.roll) * half
+  const roll = pose.roll + change.turn
+  const c = Math.abs(Math.cos(roll))
+  const s = Math.abs(Math.sin(roll))
+  const reachX = (c * size.width + s * size.height) / 2
+  const reachY = (s * size.width + c * size.height) / 2
+  const nextX = clamp(centreX + change.along, reachX, Math.max(reachX, wall.length - reachX))
+  const nextY = clamp(centreY + change.up, reachY, Math.max(reachY, wall.height - reachY))
+  const x = nextX - k * Math.sin(roll) * half
+  return {
+    x,
+    y: nextY - Math.cos(roll) * half,
+    roll,
+    t: wall.length > 0 ? x / wall.length : 0,
+  }
 }

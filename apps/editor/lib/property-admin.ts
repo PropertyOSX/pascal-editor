@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
 export const PROPERTY_ID = /^property-[a-f0-9-]{36}$/
+/** What one login may keep: this many rooms in a property, this many properties. */
+export const MAX_ROOMS_PER_PROPERTY = 10
+export const MAX_PROPERTIES = 5
+
 export const propertyName = z.string().trim().min(1).max(80)
 
 /** Deleting asks for the word typed out; this is the same check the page uses. */

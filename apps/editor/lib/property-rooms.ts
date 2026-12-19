@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { propertyName } from './property-admin'
+import { MAX_ROOMS_PER_PROPERTY, propertyName } from './property-admin'
 
 const dimension = z.number().finite().positive()
 export const propertyInput = z.object({
@@ -7,7 +7,7 @@ export const propertyInput = z.object({
   rooms: z
     .array(z.object({ width: dimension, length: dimension, height: dimension }))
     .min(1)
-    .max(100),
+    .max(MAX_ROOMS_PER_PROPERTY),
 })
 export const roomInfo = z.object({
   width: dimension,

@@ -21,3 +21,13 @@ test('the property name is optional, trimmed, and cannot be blank', () => {
   expect(propertyInput.safeParse({ name: '   ', rooms: [room] }).success).toBe(false)
   expect(propertyInput.safeParse({ name: 'x'.repeat(81), rooms: [room] }).success).toBe(false)
 })
+
+test('a property holds at most ten rooms', () => {
+  const room = { width: 3, length: 4, height: 2.5 }
+  expect(propertyInput.safeParse({ rooms: Array.from({ length: 10 }, () => room) }).success).toBe(
+    true,
+  )
+  expect(propertyInput.safeParse({ rooms: Array.from({ length: 11 }, () => room) }).success).toBe(
+    false,
+  )
+})

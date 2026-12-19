@@ -1,4 +1,5 @@
 import { customerPrincipal } from '@/lib/decoratus-customer-auth'
+import { MAX_PROPERTIES, propertySummaries } from '@/lib/property-admin'
 import { propertyInput } from '@/lib/property-rooms'
 import { saveProperty } from '@/lib/property-scenes'
 import { guardSceneApiRequest, sceneApiJson } from '@/lib/scene-api-security'
@@ -12,11 +13,19 @@ export async function POST(request: Request) {
   if (!parsed.success)
     return sceneApiJson(
       request,
-      { error: 'Check the room count and measurements.' },
+      { error: 'Check the room count (up to 10 per property) and measurements.' },
       { status: 400 },
     )
   try {
     const operations = await getSceneOperations(request)
+    if (
+      propertySummaries(await operations.listScenes({ limit: 1000 }), {}).length >= MAX_PROPERTIES
+    )
+      return sceneApiJson(
+        request,
+        { error: `You can keep up to ${MAX_PROPERTIES} properties. Delete one to add another.` },
+        { status: 409 },
+      )
     const projectId = await saveProperty(
       operations,
       parsed.data,

@@ -7,7 +7,7 @@ import {
   inchesToMetres,
   movingLabel,
   navViewStore,
-  nudgeWallItem,
+  placeWallItem,
   STEP_SIZES,
   screenMove,
   spinDegrees,
@@ -150,16 +150,49 @@ describe('wall items', () => {
 
   test('a click slides and lifts it but never past the wall edges', () => {
     const size = { width: 1, height: 0.5 }
-    const moved = nudgeWallItem(wall, size, { x: 2, y: 1 }, { along: 0.1, up: 0.2 })
+    const flat = { roll: 0, side: 'front' as const }
+    const still = { along: 0, up: 0, turn: 0 }
+    const moved = placeWallItem(
+      wall,
+      size,
+      { x: 2, y: 1, ...flat },
+      { ...still, along: 0.1, up: 0.2 },
+    )
     expect(moved.x).toBeCloseTo(2.1)
     expect(moved.y).toBeCloseTo(1.2)
     expect(moved.t).toBeCloseTo(2.1 / 4)
-    expect(nudgeWallItem(wall, size, { x: 3.4, y: 2 }, { along: 1, up: 1 })).toEqual({
-      x: 3.5,
-      y: 2.1,
-      t: 3.5 / 4,
-    })
-    expect(nudgeWallItem(wall, size, { x: 0.6, y: 0.1 }, { along: -1, up: -1 }).x).toBe(0.5)
-    expect(nudgeWallItem(wall, size, { x: 0.6, y: 0.1 }, { along: -1, up: -1 }).y).toBe(0)
+    const high = placeWallItem(wall, size, { x: 3.4, y: 2, ...flat }, { ...still, along: 1, up: 1 })
+    expect(high.x).toBeCloseTo(3.5)
+    expect(high.y).toBeCloseTo(2.1)
+    const low = placeWallItem(
+      wall,
+      size,
+      { x: 0.6, y: 0.1, ...flat },
+      { ...still, along: -1, up: -1 },
+    )
+    expect(low.x).toBeCloseTo(0.5)
+    expect(low.y).toBeCloseTo(0)
+  })
+
+  test('turning in the plane of the wall keeps the middle of the item where it was', () => {
+    const size = { width: 1, height: 0.5 }
+    for (const side of ['front', 'back'] as const) {
+      const start = { x: 2, y: 1, roll: 0, side }
+      const turned = placeWallItem(wall, size, start, { along: 0, up: 0, turn: Math.PI / 2 })
+      // A quarter turn about the middle: the middle is 0.25 above the base before and after.
+      const k = side === 'back' ? 1 : -1
+      expect(turned.x + k * Math.sin(turned.roll) * 0.25).toBeCloseTo(2)
+      expect(turned.y + Math.cos(turned.roll) * 0.25).toBeCloseTo(1.25)
+      expect(turned.roll).toBeCloseTo(Math.PI / 2)
+    }
+  })
+
+  test('a turned item still fits inside the wall', () => {
+    const size = { width: 1, height: 0.5 }
+    const nearTop = { x: 2, y: 2.35, roll: 0, side: 'front' as const }
+    // Turned upright it is 1 m tall, so it is pushed down until it fits under the top.
+    const turned = placeWallItem(wall, size, nearTop, { along: 0, up: 0, turn: Math.PI / 2 })
+    const middle = turned.y + Math.cos(turned.roll) * 0.25
+    expect(middle + 0.5).toBeLessThanOrEqual(2.6 + 1e-9)
   })
 })

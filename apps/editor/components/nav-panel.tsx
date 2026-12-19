@@ -31,7 +31,7 @@ import {
   movingLabel,
   type NavViewAxis,
   navViewStore,
-  nudgeWallItem,
+  placeWallItem,
   STEP_SIZES,
   type StepSize,
   screenMove,
@@ -261,6 +261,7 @@ type ItemLike = AnyNode & {
   // Items placed on the floor slab carry their real position here; the document rewrites
   // `position` and `rotation` from it, so a move has to change it too.
   surfaceBinding?: { u: number; v: number }
+  side?: 'front' | 'back'
   asset: { dimensions: [number, number, number]; attachTo?: string }
 }
 
@@ -292,43 +293,78 @@ function HungItemControls({
     )
     setProblem(null)
   }
-  const nudge = (right: number, other: number) => () => {
+  const nudge =
+    (right: number, other: number, turn = 0) =>
+    () => {
+      try {
+        const live = useScene.getState().nodes[item.id as AnyNodeId] as unknown as
+          | ItemLike
+          | undefined
+        if (!live) return setProblem('This item is no longer in the room.')
+        const azimuth = navViewStore.get()?.azimuth ?? 0
+        if (onCeiling) {
+          const { dx, dz } = screenMove(azimuth, right, other, metres)
+          const fitted = fitFloorItem(
+            room,
+            { width: size.width, depth: item.asset.dimensions[2] },
+            { x: live.position[0] + dx, z: live.position[2] + dz, spin: live.rotation[1] },
+          )
+          return apply({ position: [fitted.x, live.position[1], fitted.z] })
+        }
+        const wall = useScene.getState().nodes[live.parentId as AnyNodeId] as unknown as
+          | WallLike
+          | undefined
+        if (!wall || wall.type !== 'wall') return setProblem('This item is not on a wall.')
+        const run = { x: wall.end[0] - wall.start[0], z: wall.end[1] - wall.start[1] }
+        const length = Math.hypot(run.x, run.z)
+        const moved = placeWallItem(
+          { length, height: wall.height ?? room.height },
+          size,
+          {
+            x: live.position[0],
+            y: live.position[1],
+            roll: live.rotation[2],
+            side: live.side === 'back' ? 'back' : 'front',
+          },
+          {
+            along: right
+              ? alongWall(azimuth, { x: run.x / length, z: run.z / length }, right > 0 ? 1 : -1) *
+                metres
+              : 0,
+            up: other * metres,
+            turn,
+          },
+        )
+        apply({
+          position: [moved.x, moved.y, live.position[2]],
+          rotation: [live.rotation[0], live.rotation[1], moved.roll],
+          wallT: moved.t,
+        })
+      } catch (error) {
+        setProblem(`The move failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  const spin = (turn: number) => () => {
     try {
       const live = useScene.getState().nodes[item.id as AnyNodeId] as unknown as
         | ItemLike
         | undefined
       if (!live) return setProblem('This item is no longer in the room.')
-      const azimuth = navViewStore.get()?.azimuth ?? 0
-      if (onCeiling) {
-        const { dx, dz } = screenMove(azimuth, right, other, metres)
-        const fitted = fitFloorItem(
-          room,
-          { width: size.width, depth: item.asset.dimensions[2] },
-          { x: live.position[0] + dx, z: live.position[2] + dz, spin: live.rotation[1] },
-        )
-        return apply({ position: [fitted.x, live.position[1], fitted.z] })
-      }
-      const wall = useScene.getState().nodes[live.parentId as AnyNodeId] as unknown as
-        | WallLike
-        | undefined
-      if (!wall || wall.type !== 'wall') return setProblem('This item is not on a wall.')
-      const run = { x: wall.end[0] - wall.start[0], z: wall.end[1] - wall.start[1] }
-      const length = Math.hypot(run.x, run.z)
-      const moved = nudgeWallItem(
-        { length, height: wall.height ?? room.height },
-        size,
-        { x: live.position[0], y: live.position[1] },
+      const fitted = fitFloorItem(
+        room,
+        { width: size.width, depth: item.asset.dimensions[2] },
         {
-          along: right
-            ? alongWall(azimuth, { x: run.x / length, z: run.z / length }, right > 0 ? 1 : -1) *
-              metres
-            : 0,
-          up: other * metres,
+          x: live.position[0],
+          z: live.position[2],
+          spin: live.rotation[1] + turn * degreesToRadians(step),
         },
       )
-      apply({ position: [moved.x, moved.y, live.position[2]], wallT: moved.t })
+      apply({
+        position: [fitted.x, live.position[1], fitted.z],
+        rotation: [live.rotation[0], fitted.spin, live.rotation[2]],
+      })
     } catch (error) {
-      setProblem(`The move failed: ${error instanceof Error ? error.message : String(error)}`)
+      setProblem(`The turn failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
   return (
@@ -359,6 +395,22 @@ function HungItemControls({
           onStep: nudge(0, -1),
         }}
       />
+      {onCeiling && (
+        <Row
+          label="Spin"
+          first={{
+            label: 'Spin item left',
+            icon: <RotateCcw className={ICON} />,
+            onStep: spin(-1),
+          }}
+          second={{
+            label: 'Spin item right',
+            icon: <RotateCw className={ICON} />,
+            onStep: spin(1),
+          }}
+          readout={`${spinDegrees(item.rotation[1])}°`}
+        />
+      )}
       {problem && <p className="max-w-sm text-[10px] text-red-300">{problem}</p>}
     </>
   )
