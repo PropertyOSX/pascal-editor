@@ -403,3 +403,21 @@ Outstanding
 - Kept: the Curtain itself (draggable reveal over a high-resolution capture, outlines off, 3x detail) and the live orbit camera with wall, floor and ceiling views.
 - To bring it back: the work is in git history (commits 265df59, df311bd, 5d6cda2, a8d8291, 5320a42 on `claude/photo-curtain`, `claude/photo-faster`, `claude/photo-denoise`). Pin `three-gpu-pathtracer` to 0.0.29 (0.0.30 and later need a newer three). Revisit only after real finish and model sets are in the catalogue, or replace with a server-rendered "Make photo" button (Blender on a capped cloud GPU, cost approved first).
 - Checks: recorded below once GitHub is green.
+
+## 2026-12-19 — Research: fast, low-cost photoreal rendering (nothing built)
+
+- Branch `claude/log-render-research`, from `propertyos/customer-mode` (7810527, live). Documentation only; no code, no AWS resources, no spend, no accounts.
+- Question (customer): get Cycles-level realism in the Curtain as fast as cloud Cycles on a GPU, with less consumption.
+- Findings, from published guides and provider pages (not measured by us on a GPU; prices are US-region provider quotes, not AWS London):
+  - No technology is both faster than Cycles-on-GPU and production-ready for editable designs. Cost is dominated by keeping a GPU running, not by the render itself.
+  - Cycles on a pay-per-second GPU (L4 or RTX 4090 class, about $0.69-0.80 per hour): a 10 s picture is about $0.002 and a 60 s picture about $0.013, plus CPU/memory charges. Scale-to-zero means no cost while idle; container cold start about 1-5 s plus scene load. Render farms quote about $0.04-0.28 per 1080p frame, including their margin.
+  - Ways to cut consumption: 64-128 samples with OIDN/OptiX denoising (farm guidance: about 4x cheaper than 200 samples), 1080p not 4K (4K is about 4x), cache by design hash, per-customer daily cap, EEVEE for quick previews and Cycles only for the final picture.
+  - EEVEE: 5-60 s per 1080p frame on a workstation, but weaker than Cycles for interiors (bounce light, glass, off-screen reflections).
+  - Neural single-step renderers (for example RenderFlow, 0.19 s at 512x512 on an RTX 4090): research stage, weights/licence unconfirmed, quality below path tracing. Few-step diffusion redraws (SDXL Turbo, FLUX): fast but can change the product, so unsuitable for catalogue items. Gaussian splatting: suits captured real rooms, not editable designs. Real-time path tracing (NVIDIA RTXPT, ThreeRT): needs ray-tracing hardware or Apple silicon on the customer's side; ThreeRT's fast path is Mac/iOS apps only.
+  - Baked-lighting and two-stills sliders suit a fixed showcase room, not customer edits. Possible use: a pre-rendered showroom slider on decoratus.co.uk.
+  - Light Tracer Web SDK ($49.99 and $199.99 per month plans, client-side, free watermarked trial) and CL3VER (quote only) are unevaluated.
+- Own test (scratch only, not in the repo): Blender Cycles on the sandbox CPU, 2 cores, 720p, 24 samples with OIDN: about 1 minute; 64 samples about 2.5 minutes. Lighting quality clearly beats the browser tracer; furniture textures mattered more than the renderer.
+- Funding: AWS Activate credits ($25,000 and up) may offset GPU cost; NVIDIA Inception needs AI central to the product and probably does not fit. Both need an account in the customer's name.
+- Decision: customer asked for nothing to be built yet. Recommended direction, pending approval: a server-side "Make photo" using Cycles on a pay-per-second GPU, scale to zero, with sample cap, per-customer daily limit and a monthly spend cap. Needs customer approval of cost and account steps first; secrets go in Amplify, never in chat or source.
+- Open: exact AWS or alternative-provider cost, whether Pascal's GLB export keeps finishes for the render service, which provider (AWS Batch/ECS GPU vs a pay-per-second GPU service), supplier permissions (Armourcoat, Omexco, Noël & Marquet) before real finishes go live.
+- Checks: not applicable (documentation only).
