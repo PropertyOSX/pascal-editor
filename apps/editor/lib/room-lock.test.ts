@@ -28,9 +28,11 @@ describe('the customer room lock', () => {
       expect(CUSTOMER_ROOM_LOCK.lockedFields?.(node(type))).toEqual([])
   })
 
-  test('walls cannot be added or deleted; everything else can', () => {
-    expect(CUSTOMER_ROOM_LOCK.canCreate?.(node('wall'))).toBe(false)
-    expect(CUSTOMER_ROOM_LOCK.canDelete?.(node('wall'))).toBe(false)
+  test('walls and levels cannot be added or deleted; everything else can', () => {
+    for (const type of ['wall', 'level']) {
+      expect(CUSTOMER_ROOM_LOCK.canCreate?.(node(type))).toBe(false)
+      expect(CUSTOMER_ROOM_LOCK.canDelete?.(node(type))).toBe(false)
+    }
     for (const type of ['item', 'door', 'window']) {
       expect(CUSTOMER_ROOM_LOCK.canCreate?.(node(type))).toBe(true)
       expect(CUSTOMER_ROOM_LOCK.canDelete?.(node(type))).toBe(true)

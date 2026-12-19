@@ -460,6 +460,7 @@ function SceneEditor({ initialScene, room: servedRoom, meta: initialMeta }: Scen
         cameraControlsSlot={room ? <CustomerCamera room={room} /> : undefined}
         disablePostFx={lightPreview}
         floatingPanels={Boolean(room)}
+        levelSelector={!room}
         immersive={vr?.session ? vr.immersive : undefined}
         layoutVersion="v2"
         navbarSlot={

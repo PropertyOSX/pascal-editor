@@ -1,4 +1,5 @@
 'use client'
+import { useScene } from '@pascal-app/core'
 import { useEditor } from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
 import { CameraControls, CameraControlsImpl } from '@react-three/drei'
@@ -7,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Box3, Vector3 } from 'three'
 import { NAV_EVENT, type NavCommand, navViewStore } from '@/lib/customer-nav'
 import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
+import { roomLevelId } from '@/lib/room-level'
 
 export function CustomerMode() {
   useLayoutEffect(() => {
@@ -19,6 +21,10 @@ export function CustomerMode() {
       const viewer = useViewer.getState()
       if (viewer.cameraMode !== 'perspective') viewer.setCameraMode('perspective')
       if (viewer.wallMode !== 'cutaway') viewer.setWallMode('cutaway')
+      // The room is one level; the level list is hidden, so always stand on it.
+      const levelId = roomLevelId(useScene.getState().nodes as never)
+      if (levelId && viewer.selection.levelId !== levelId)
+        viewer.setSelection({ levelId: levelId as never })
     }
     sync()
     useEditor.getState().setPhase('building')

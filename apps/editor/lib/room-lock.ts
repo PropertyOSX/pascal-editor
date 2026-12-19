@@ -9,6 +9,9 @@ const LOCKED_FIELDS: Record<string, readonly string[]> = {
   level: ['height'],
 }
 
+// A customer's room is one level with its four walls: none of these is added or removed by hand.
+const FIXED_KINDS = new Set(['wall', 'level'])
+
 const FLOOR_ITEM_FIELDS = ['position', 'rotation'] as const
 
 function isFloorItem(node: { type: string }) {
@@ -18,6 +21,6 @@ function isFloorItem(node: { type: string }) {
 export const CUSTOMER_ROOM_LOCK: NodeWriteLock = {
   lockedFields: (node) =>
     isFloorItem(node) ? FLOOR_ITEM_FIELDS : (LOCKED_FIELDS[node.type] ?? []),
-  canCreate: (node) => node.type !== 'wall',
-  canDelete: (node) => node.type !== 'wall',
+  canCreate: (node) => !FIXED_KINDS.has(node.type),
+  canDelete: (node) => !FIXED_KINDS.has(node.type),
 }

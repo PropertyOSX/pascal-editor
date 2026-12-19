@@ -286,6 +286,8 @@ export interface EditorProps {
    * The page around the stage becomes a frame the host themes through `[data-floating-frame]`.
    */
   floatingPanels?: boolean
+  /** Show the floating level list with its add-level buttons (v2, default true). Off for a host with one fixed level. */
+  levelSelector?: boolean
   /**
    * Docked below the node inspector (v2). Hosts mount the "save as preset"
    * affordance here so it reads as part of the inspector surface and shows
@@ -1669,6 +1671,7 @@ function EditorContent({
   sceneOverlay,
   viewBar = true,
   floatingPanels,
+  levelSelector = true,
   inspectorFooter,
   multiSelectionFooter,
   viewerSceneSlot,
@@ -2206,7 +2209,7 @@ function EditorContent({
               overlays={
                 <>
                   <SceneRegion>
-                    {!(isCaptureMode || stageOverlay) && <FloatingLevelSelector />}
+                    {levelSelector && !(isCaptureMode || stageOverlay) && <FloatingLevelSelector />}
                     {!(isVersionPreviewMode || isCaptureMode || isStudioMode) &&
                       (dockMenuOnTop ? (
                         // Own row under the toolbar, below the level selector's opening list (z-20).

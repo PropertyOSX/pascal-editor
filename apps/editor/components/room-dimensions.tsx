@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { VIEW_EVENT } from '@/components/customer-camera'
 import type { RoomInfo } from '@/lib/property-rooms'
+import { roomLevelId } from '@/lib/room-level'
 import { parseRoomDims, planRoomResize, ROOM_LIMITS, type RoomDims } from '@/lib/room-resize'
 
 /** The room's size as the scene holds it now, so an undo or a remote change is followed too. */
@@ -32,7 +33,7 @@ export function useLiveRoom(initial: RoomInfo | undefined): RoomInfo | undefined
 function applyResize(current: RoomDims, next: RoomDims) {
   const { nodes, rootNodeIds } = useScene.getState()
   const siteId = rootNodeIds[0]
-  const levelId = Object.values(nodes).find((node) => node.type === 'level')?.id
+  const levelId = roomLevelId(nodes as never)
   if (!siteId || !levelId) throw new Error('The room is not loaded yet.')
   const writes = planRoomResize({
     nodes: nodes as never,
