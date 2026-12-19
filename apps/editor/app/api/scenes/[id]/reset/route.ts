@@ -30,7 +30,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       name: existing.name,
       projectId: existing.projectId,
       ownerId: existing.ownerId,
-      graph: resetRoomGraph(existing.graph as Parameters<typeof resetRoomGraph>[0]),
+      graph: resetRoomGraph(existing.graph),
       thumbnailUrl: existing.thumbnailUrl,
       expectedVersion: existing.version,
     })

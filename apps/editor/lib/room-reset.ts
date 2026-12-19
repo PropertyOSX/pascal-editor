@@ -32,7 +32,8 @@ function clearZone(zone: Json): Json {
  * paint or finish on its walls, floor and ceiling is cleared. Walls, doors, windows, the
  * dimensions and the room's structure are kept as they are.
  */
-export function resetRoomGraph<G extends Graph>(graph: G): G {
+export function resetRoomGraph<G extends { nodes: object }>(scene: G): G {
+  const graph = scene as unknown as Graph
   const removed = new Set<string>()
   const remove = (id: string) => {
     if (removed.has(id)) return
@@ -54,5 +55,5 @@ export function resetRoomGraph<G extends Graph>(graph: G): G {
       next = { ...next, children: next.children.filter((child) => !removed.has(String(child))) }
     nodes[id] = next
   }
-  return { ...graph, nodes }
+  return { ...graph, nodes } as unknown as G
 }

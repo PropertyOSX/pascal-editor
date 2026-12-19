@@ -606,3 +606,4 @@ Outstanding
 - Customer gate (`customerPathAllowed`) now also allows: PATCH/DELETE `/api/customer/properties/property-<uuid>`, DELETE `/api/customer/rooms/<id>`, POST `/api/scenes/<id>/reset`. Nothing else was opened.
 - Tests: `bun test lib/room-reset.test.ts lib/property-admin.test.ts lib/version-history.test.ts` in apps/editor all pass (13 + gate tests); `bun test src/storage/sqlite-scene-store.test.ts` in packages/mcp 22 pass (new project-name test). Type check and build run only in CI.
 - Not verified in a browser. Not done: a room's paint reset is judged from the schema field names, not from looking at a real saved room; a customer cannot choose a name when first creating a property (it starts as "Property N").
+- CI on 3007273 failed type check (`reset/route.ts`: reset graph typed as a plain object, not a scene graph); fixed by making `resetRoomGraph` return the same type it is given.
