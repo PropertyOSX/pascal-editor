@@ -3,8 +3,10 @@ import type { SceneGraph } from '@pascal-app/core/clone-scene-graph'
 import { z } from 'zod'
 import { generateSlug, isValidSlug, sanitizeSlug } from './slug'
 import {
+  KEEP_REVISIONS,
   type ProjectCreateOptions,
   type ProjectStatus,
+  revisionLimit,
   type SceneDeleteResult,
   type SceneEvent,
   type SceneEventAppendOptions,
@@ -22,7 +24,6 @@ import {
   SceneVersionConflictError,
   type SceneVersionStamp,
   type SceneWithGraph,
-  revisionLimit,
 } from './types'
 
 const DEFAULT_MAX_SCENE_BYTES = 10 * 1024 * 1024
@@ -295,6 +296,13 @@ export class PostgresSceneStore implements SceneStore {
     return placeholder ? placeholderToProjectStatus(placeholder) : null
   }
 
+  private async pruneRevisions(db: PgQueryable, sceneId: string, newest: number) {
+    await db.query(
+      'DELETE FROM scene_revisions WHERE workspace_id = $1 AND scene_id = $2 AND version <= $3',
+      [this.workspace, sceneId, newest - KEEP_REVISIONS],
+    )
+  }
+
   async save(opts: SceneSaveOptions): Promise<SceneMeta> {
     assertValidName(opts.name)
     if (!opts.graph || typeof opts.graph !== 'object') {
@@ -366,6 +374,7 @@ export class PostgresSceneStore implements SceneStore {
          VALUES ($1,$2,$3,$4,'mcp',$5,$6)`,
         [this.workspace, id, version, graphJson, ownerId, now],
       )
+      await this.pruneRevisions(db, id, version)
       const editorUrl = editorUrlForScene(id)
       const meta: SceneMeta = {
         id,
@@ -466,6 +475,7 @@ export class PostgresSceneStore implements SceneStore {
          VALUES ($1,$2,$3,$4,'mcp',$5,$6)`,
         [this.workspace, safeId, nextVersion, existing.graph_json, existing.owner_id, now],
       )
+      await this.pruneRevisions(db, safeId, nextVersion)
       return { ...rowToMeta(existing), name: newName, version: nextVersion, updatedAt: now }
     })
   }

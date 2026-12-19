@@ -179,6 +179,9 @@ export interface SceneStore {
 }
 
 export const DEFAULT_REVISION_LIMIT = 50
+/** Saved versions kept per room; older ones are dropped as new ones are saved. */
+export const KEEP_REVISIONS = 20
+
 export const MAX_REVISION_LIMIT = 200
 
 export function revisionLimit(requested: number | undefined): number {

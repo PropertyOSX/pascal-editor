@@ -7,8 +7,10 @@ import { z } from 'zod'
 import { generateSlug, isValidSlug, sanitizeSlug } from './slug'
 import { openSqliteDatabase, type SqliteDatabase } from './sqlite-driver'
 import {
+  KEEP_REVISIONS,
   type ProjectCreateOptions,
   type ProjectStatus,
+  revisionLimit,
   type SceneDeleteResult,
   type SceneEvent,
   type SceneEventAppendOptions,
@@ -26,7 +28,6 @@ import {
   SceneVersionConflictError,
   type SceneVersionStamp,
   type SceneWithGraph,
-  revisionLimit,
 } from './types'
 
 const DEFAULT_MAX_SCENE_BYTES = 10 * 1024 * 1024
@@ -435,6 +436,7 @@ export class SqliteSceneStore implements SceneStore {
            scene_id, version, graph_json, author_kind, author_id, created_at
          ) VALUES (?, ?, ?, ?, ?, ?)`,
       ).run(id, version, graphJson, 'mcp', ownerId, now)
+      this.pruneRevisions(db, id, version)
 
       this.projectPlaceholders.delete(id)
 
@@ -551,6 +553,7 @@ export class SqliteSceneStore implements SceneStore {
              scene_id, version, graph_json, author_kind, author_id, created_at
            ) VALUES (?, ?, ?, ?, ?, ?)`,
       ).run(safeId, nextVersion, existing.graph_json, 'mcp', existing.owner_id, now)
+      this.pruneRevisions(db, safeId, nextVersion)
 
       return {
         ...rowToMeta(existing),
@@ -758,6 +761,13 @@ export class SqliteSceneStore implements SceneStore {
       }
       throw err
     }
+  }
+
+  private pruneRevisions(db: SqliteDatabase, sceneId: string, newest: number) {
+    db.query('DELETE FROM scene_revisions WHERE scene_id = ? AND version <= ?').run(
+      sceneId,
+      newest - KEEP_REVISIONS,
+    )
   }
 
   private getRow(db: SqliteDatabase, id: string): SceneRow | null {

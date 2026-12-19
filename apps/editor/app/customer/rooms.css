@@ -28,3 +28,19 @@
 .propertyRooms .confirmButtons button{padding:9px 14px}
 .propertyRooms button.danger{background:#a32c15}
 .propertyRooms button:disabled{opacity:.45;cursor:not-allowed}
+
+.propertyRooms .cartSummary{display:block;margin:0 0 20px;padding:10px 16px;font-size:14px}
+.propertyRooms .cartBackdrop{position:fixed;inset:0;z-index:50;background:rgba(20,46,41,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.propertyRooms .cartDialog{background:white;color:#193c38;border-radius:14px;width:min(760px,100%);max-height:90dvh;display:flex;flex-direction:column;padding:22px}
+.propertyRooms .cartHead{display:flex;justify-content:space-between;align-items:center}
+.propertyRooms .cartHead h3{font:24px Georgia,serif;margin:0}
+.propertyRooms .cartBody{overflow:auto;margin:14px 0}
+.propertyRooms .cartBody section{max-width:none;margin:0 0 22px}
+.propertyRooms .cartRow{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid #e2e8e5}
+.propertyRooms .cartRow small{display:block;color:#5d7a73;letter-spacing:0;font-size:12px}
+.propertyRooms .cartRoomTitle{border-bottom:2px solid #18493e}
+.propertyRooms .cartRoomTitle h4{margin:0;font:19px Georgia,serif}
+.propertyRooms .cartTier{color:#18493e;border-bottom:none;padding-top:12px}
+.propertyRooms .cartNone{color:#5d7a73;font-size:13px;margin:4px 0}
+.propertyRooms .cartFoot small{letter-spacing:0;color:#5d7a73}
+.propertyRooms .cartGrand{font-weight:700;font-size:18px;border-bottom:none}

@@ -1,7 +1,9 @@
 'use client'
 import { useState } from 'react'
+import { PropertyCartButton } from '@/components/property-cart'
 import type { PropertySummary } from '@/lib/property-admin'
 import { MAX_PROPERTIES, MAX_ROOMS_PER_PROPERTY } from '@/lib/property-admin'
+import type { PropertyCart } from '@/lib/property-cart'
 import { propertyInput } from '@/lib/property-rooms'
 import './rooms.css'
 
@@ -57,7 +59,9 @@ export default function Dashboard({
   properties,
   rooms,
   saved,
+  cart,
 }: {
+  cart?: PropertyCart
   property?: PropertySummary
   properties: PropertySummary[]
   rooms: Room[]
@@ -123,6 +127,7 @@ export default function Dashboard({
         <form action="/api/auth/logout" method="post">
           <button type="submit">Return to sign-in</button>
         </form>
+        {property && cart && <PropertyCartButton cart={cart} />}
         {property ? (
           <form
             className="propertyTitle"

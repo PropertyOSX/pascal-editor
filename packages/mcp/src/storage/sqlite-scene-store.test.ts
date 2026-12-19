@@ -147,6 +147,24 @@ describe('SqliteSceneStore', () => {
     expect(await store.listRevisions('nothing-here')).toEqual([])
   })
 
+  test('keeps only the newest 20 versions of a room, and the room itself is unaffected', async () => {
+    await store.save({ id: 'kitchen', name: 'Kitchen', graph: makeGraph() })
+    for (let version = 1; version < 25; version++)
+      await store.save({
+        id: 'kitchen',
+        name: 'Kitchen',
+        graph: makeGraph(),
+        expectedVersion: version,
+      })
+
+    const versions = (await store.listRevisions('kitchen', { limit: 200 })).map((v) => v.version)
+    expect(versions).toHaveLength(20)
+    expect(versions[0]).toBe(25)
+    expect(versions.at(-1)).toBe(6)
+    expect(await store.loadRevision('kitchen', 5)).toBeNull()
+    expect((await store.load('kitchen'))!.version).toBe(25)
+  })
+
   // `GraphSchema` strips any key it doesn't name, so a field missing from it
   // is dropped on load without an error — the save looks like it worked.
   test('round-trips collections, materials and installed plugins', async () => {

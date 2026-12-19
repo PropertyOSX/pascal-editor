@@ -2,6 +2,8 @@ import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { STUDIO_ORIGIN } from '@/lib/decoratus-handoff'
 import { PROPERTY_ID, propertySummaries } from '@/lib/property-admin'
+import { propertyCart, type RoomCart, roomCart } from '@/lib/property-cart'
+import { roomInfo } from '@/lib/property-rooms'
 import { getSceneOperations } from '@/lib/scene-store-server'
 import Dashboard from './dashboard'
 
@@ -23,8 +25,32 @@ export default async function Customer({
   if (!requested && !creating && properties[0]) redirect(`/customer?property=${properties[0].id}`)
   const current = properties.find((p) => p.id === requested)
   if (requested && !current) redirect('/customer')
+  const propertyRooms = scenes
+    .filter((scene) => scene.projectId === requested)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  // A basket that cannot be read must not stop the page opening.
+  const cart = current
+    ? await Promise.all(
+        propertyRooms.map(async (meta): Promise<RoomCart | null> => {
+          try {
+            const scene = await operations.loadStoredScene(meta.id)
+            if (!scene) return null
+            const site = scene.graph.nodes[scene.graph.rootNodeIds[0]!] as
+              | { metadata?: { propertyRoom?: unknown } }
+              | undefined
+            const size = roomInfo.safeParse(site?.metadata?.propertyRoom)
+            if (!size.success) return null
+            return roomCart({ id: meta.id, name: meta.name }, scene.graph.nodes as never, size.data)
+          } catch (error) {
+            console.error('Reading a room for the property basket failed', error)
+            return null
+          }
+        }),
+      ).then((rooms) => propertyCart(rooms.filter((room): room is RoomCart => room !== null)))
+    : undefined
   return (
     <Dashboard
+      cart={cart}
       key={requested ?? 'new'}
       property={current}
       properties={properties}
