@@ -20,10 +20,15 @@ import { treesHostPanel, treesPlugin } from '@pascal-app/plugin-trees'
 import { configureViewer, registerViewerPresentation } from '@pascal-app/viewer'
 import { webXRHostPanel, webXRPlugin } from '@webxr/plugin'
 
+// The app serves its own public/ folder (items, materials, HDRIs), so relative asset paths resolve
+// against this site unless a CDN is configured. Without this they fall back to Pascal's CDN, which
+// does not have the studio's own pieces and shows them as red placeholder boxes.
 configureViewer({
   sfxBaseUrl: '/audios/sfx',
   iconsBaseUrl: '/icons',
-  assetsBaseUrl: process.env.NEXT_PUBLIC_ASSETS_CDN_URL,
+  assetsBaseUrl:
+    process.env.NEXT_PUBLIC_ASSETS_CDN_URL ||
+    (typeof window === 'undefined' ? undefined : window.location.origin),
   storageUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
 })
 

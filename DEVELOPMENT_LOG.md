@@ -385,3 +385,12 @@ Outstanding
   - Pascal's other bundled items have no recorded licence; replace over time.
   - Hardening: tighten the RDS firewall (currently open), verified TLS, DB URL as an Amplify secret, rotate the temporary studio admin password.
 - Checks: documentation-only change; CI to run on push.
+
+## 2026-12-19 — Correction: the new pieces loaded as red boxes
+
+- Branch `claude/own-assets`, from `propertyos/customer-mode` (46b32d2, live).
+- Correction to the sign-off entry above: when the customer deployed ede2b45 both new pieces appeared as red wireframe boxes (Pascal's "model failed to load" placeholder), so the vision was NOT yet achieved. What the customer meant was that the 3D studio itself is configured and working.
+- Probable cause (not yet confirmed in a browser): `resolveCdnUrl` turns `/items/<slug>/model.glb` into `https://editor.pascal.app/items/<slug>/model.glb` when `NEXT_PUBLIC_ASSETS_CDN_URL` is unset, and Pascal's CDN does not have the studio's own files. Built-in catalogue items use absolute Supabase URLs and the demos' items exist on Pascal's CDN, which is why only the new pieces failed.
+- Change: `apps/editor/lib/bootstrap.ts` now defaults `assetsBaseUrl` to the site's own origin in the browser (still overridden by `NEXT_PUBLIC_ASSETS_CDN_URL`). Relative asset paths (items, materials, HDRIs) then load from the studio's own `public/` folder. Side effect to watch: materials and HDRIs now also load from our host instead of Pascal's CDN; the files exist in `public/` and the sign-in gate already excludes those folders.
+- Risk: on the server render the base is still Pascal's CDN, so a server-rendered `<img>` for the new items' thumbnails could mismatch on first paint.
+- Checks: recorded below once GitHub is green.
