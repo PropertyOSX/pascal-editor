@@ -18,7 +18,12 @@ describe('the customer room lock', () => {
     const floor = { type: 'item', asset: {} } as never
     const wall = { type: 'item', asset: { attachTo: 'wall' } } as never
     const ceiling = { type: 'item', asset: { attachTo: 'ceiling' } } as never
-    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(floor)).toEqual(['position', 'rotation'])
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(floor)).toEqual([
+      'position',
+      'rotation',
+      'surfaceBinding',
+      'surfaceRotation',
+    ])
     expect(CUSTOMER_ROOM_LOCK.lockedFields?.(wall)).toEqual([])
     expect(CUSTOMER_ROOM_LOCK.lockedFields?.(ceiling)).toEqual([])
   })

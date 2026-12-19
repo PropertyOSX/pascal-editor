@@ -573,3 +573,10 @@ Outstanding
 - Change: when an item is rewritten after a click, the panel now shows the first rewrite's context: whether it came from a remote scene apply (autosave echo), the interaction scope kind, and the top five stack frames. Diagnostic text for the next deploy, to be removed once the cause is fixed.
 - NOT verified in a browser.
 
+## 2026-12-19 — Customer studio: item buttons undone by the floor binding (cause found)
+
+- Customer's pasted item data showed a `surfaceBinding` (target slab, feature `top`, `u`/`v` equal to the item's x/z). The document resolves a bound item's `position` from that binding (`intent/settlement.ts`, "pose caches are resolved by the document"), so a button that wrote only `position`/`rotation` was undone straight away, which is what the panel reported as "The studio moved the item back". The live deployment at that point was 77c3432 (carry-move fix), which did not address this.
+- Reproduced in `packages/core` (new `src/store/bound-floor-item.test.ts`, 3 tests): a position-only write to a bound item reverts to the binding; writing `surfaceBinding` `u`/`v` with `position` keeps it; a spin sticks when written as `rotation` plus `surfaceRotation`.
+- Fix: the item buttons now also write `surfaceBinding` `{u: x, v: z}` and `surfaceRotation: spin` when the item is bound. `CUSTOMER_ROOM_LOCK` now holds `surfaceBinding` and `surfaceRotation` of floor items as well, so the mouse cannot move a bound item through the binding. Items placed from the catalogue tile (no binding) are unchanged.
+- Tests: `bun test src/store/bound-floor-item.test.ts src/store/node-write-lock.test.ts` in packages/core, 8 pass; `bun test lib/room-lock.test.ts lib/customer-nav.test.ts` in apps/editor, 14 pass. NOT verified in a browser. The panel's moved-back diagnostic text (453e3fc) is kept for this deploy and should be removed once the buttons are confirmed working.
+

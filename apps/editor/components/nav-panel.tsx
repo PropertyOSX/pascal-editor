@@ -256,6 +256,9 @@ function ViewControls({ step }: { step: StepSize }) {
 type ItemLike = AnyNode & {
   position: [number, number, number]
   rotation: [number, number, number]
+  // Items placed on the floor slab carry their real position here; the document rewrites
+  // `position` and `rotation` from it, so a move has to change it too.
+  surfaceBinding?: { u: number; v: number }
   asset: { dimensions: [number, number, number]; attachTo?: string }
 }
 
@@ -313,9 +316,14 @@ function ItemControls({
         culprit = `[remote=${isApplyingRemoteSceneChange()} scope=${scope?.kind ?? 'none'}] ${frames}`
       })
       runWithoutNodeWriteLock(() =>
-        useScene
-          .getState()
-          .updateNode(itemId, { position, rotation } as unknown as Partial<AnyNode>),
+        useScene.getState().updateNode(itemId, {
+          position,
+          rotation,
+          ...(live.surfaceBinding && {
+            surfaceBinding: { ...live.surfaceBinding, u: fitted.x, v: fitted.z },
+            surfaceRotation: fitted.spin,
+          }),
+        } as unknown as Partial<AnyNode>),
       )
       const now = useScene.getState().nodes[itemId] as unknown as ItemLike | undefined
       if (!now || now === live) {

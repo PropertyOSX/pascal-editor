@@ -12,7 +12,7 @@ const LOCKED_FIELDS: Record<string, readonly string[]> = {
 // A customer's room is one level with its four walls: none of these is added or removed by hand.
 const FIXED_KINDS = new Set(['wall', 'level'])
 
-const FLOOR_ITEM_FIELDS = ['position', 'rotation'] as const
+const FLOOR_ITEM_FIELDS = ['position', 'rotation', 'surfaceBinding', 'surfaceRotation'] as const
 
 function isFloorItem(node: { type: string }) {
   return node.type === 'item' && !(node as { asset?: { attachTo?: string } }).asset?.attachTo
