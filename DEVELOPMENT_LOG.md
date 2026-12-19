@@ -460,4 +460,4 @@ Outstanding
 - Known limits: the floating layout does not carry a column tab (chat); the sidebar state is stored per browser, so a stale "open" state may show the dock for the first 3 s before it folds. The Pascal viewer's own overlays (sky chip, toolbar) are unchanged.
 - NOT verified: how any of it looks or behaves in a real browser (the sandbox cannot run the app); in particular dock height, translucency over the scene, the light top strip's contrast, and whether any Pascal panel assumes the dark theme everywhere.
 - Also seen in a customer screenshot: a red "Live scene connection closed" message from the live-update stream (`EventSource` on `/api/scenes/[id]/events` in `scene-loader.tsx`); cause not investigated.
-- Checks: recorded below once GitHub is green.
+- Checks: commit a709836 on `propertyos/customer-mode`; GitHub `check` success (type check, proxy tests, storage tests), `build` success.
