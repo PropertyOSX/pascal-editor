@@ -76,6 +76,7 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
   const urlRef = useRef<string | null>(null)
   const [mounted, setMounted] = useState(false)
   const [bar, setBar] = useState<{ top: number } | null>(null)
+  const [notice, setNotice] = useState(0)
   const open = shot !== null
 
   useEffect(() => setMounted(true), [])
@@ -138,12 +139,32 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
       if (event.key === 'Escape') close()
     }
     window.addEventListener('keydown', onKey, true)
+    // Any click outside the curtain's own controls does nothing except say why.
+    const onPointer = (event: Event) => {
+      if ((event.target as HTMLElement | null)?.closest('[data-curtain-ui]')) return
+      event.stopImmediatePropagation()
+      event.preventDefault()
+      if (event.type === 'pointerdown') setNotice(Date.now())
+    }
+    const kinds = ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu'] as const
+    for (const kind of kinds) window.addEventListener(kind, onPointer, true)
     return () => {
+      for (const kind of kinds) window.removeEventListener(kind, onPointer, true)
       window.removeEventListener('keydown', onKey, true)
       useScene.getState().setReadOnly(wasReadOnly)
       curtainState.set(false)
     }
   }, [open, close])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(0), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  useEffect(() => {
+    if (!open) setNotice(0)
+  }, [open])
 
   const move = useCallback(
     (clientX: number) => {
@@ -192,6 +213,33 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               type="button"
             >
               {busy ? 'Rendering…' : shot ? 'Retake curtain' : 'Curtain'}
+            </button>
+          </div>,
+          document.body,
+        )}
+      {mounted &&
+        open &&
+        notice > 0 &&
+        createPortal(
+          <div
+            className="pointer-events-auto flex items-center gap-3 rounded border border-[#20211f]/30 bg-[#f5f1e8] px-4 py-2 text-sm text-[#20211f] shadow-lg"
+            data-curtain-ui
+            role="status"
+            style={{
+              position: 'fixed',
+              left: '50%',
+              top: 64,
+              transform: 'translateX(-50%)',
+              zIndex: 70,
+            }}
+          >
+            <span>Close the Curtain to continue.</span>
+            <button
+              className="rounded border border-[#20211f]/30 bg-white px-3 py-1 text-xs font-medium hover:bg-[#f5f1e8]"
+              onClick={close}
+              type="button"
+            >
+              Close Curtain
             </button>
           </div>,
           document.body,
