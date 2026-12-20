@@ -23,6 +23,23 @@ class Camera(unittest.TestCase):
         forward = m.to_3x3() @ render.Vector((0, 0, -1))
         self.assertEqual([round(v, 6) for v in forward], [-1, 0, 0])
 
+    def test_every_look_on_the_menu_is_one_the_renderer_knows(self):
+        import os
+        os.environ.update(BUCKET='b', TABLE='t', CLUSTER='c', TASK_DEFINITION='td', SUBNETS='s', SECURITY_GROUP='sg',
+                          KEY_PARAMETER='/k', AWS_REGION='eu-west-2', AWS_DEFAULT_REGION='eu-west-2')
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'aws'))
+        import controller
+        self.assertEqual(set(controller.LOOK_OPTIONS['time']), set(render.TIMES))
+        self.assertEqual(set(controller.LOOK_OPTIONS['lamps']), set(render.LAMPS))
+
+    def test_looking_at_a_point_aims_the_camera_at_it(self):
+        m = render.look_at(render.Vector((0, 0, 0)), render.Vector((0, 5, 0)))
+        forward = m.to_3x3() @ render.Vector((0, 0, -1))
+        self.assertEqual([round(v, 6) for v in forward], [0, 1, 0])
+        up = m.to_3x3() @ render.Vector((0, 1, 0))
+        self.assertGreater(up.z, 0.99)
+
     def test_field_of_view_sets_the_lens(self):
         self.assertAlmostEqual(render.lens_for_vertical_fov(90), 12.0, places=6)
 

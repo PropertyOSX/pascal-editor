@@ -25,6 +25,43 @@ export class PhotoCancelled extends Error {
   }
 }
 
+export const PHOTO_TIMES = [
+  { id: 'morning', label: 'Morning' },
+  { id: 'midday', label: 'Midday' },
+  { id: 'evening', label: 'Evening' },
+  { id: 'overcast', label: 'Overcast' },
+  { id: 'night', label: 'Night' },
+] as const
+export const PHOTO_LAMPS = [
+  { id: 'off', label: 'Off' },
+  { id: 'led', label: 'White LED' },
+  { id: 'warm', label: 'Warm white' },
+  { id: 'incandescent', label: 'Incandescent' },
+  { id: 'spots', label: 'Spotlights' },
+] as const
+export const PHOTO_VIEWS = [
+  { id: 'catalogue', label: 'Catalogue view' },
+  { id: 'studio', label: 'My view' },
+] as const
+
+export type PhotoLook = {
+  time: (typeof PHOTO_TIMES)[number]['id']
+  lamps: (typeof PHOTO_LAMPS)[number]['id']
+  camera: (typeof PHOTO_VIEWS)[number]['id']
+}
+
+export const DEFAULT_PHOTO_LOOK: PhotoLook = { time: 'midday', lamps: 'led', camera: 'catalogue' }
+
+/** The look from a request body, or null when any choice is not on the menu. */
+export function validPhotoLook(value: unknown): PhotoLook | null {
+  if (!value || typeof value !== 'object') return null
+  const look = value as Record<string, unknown>
+  const time = PHOTO_TIMES.find((o) => o.id === look.time)
+  const lamps = PHOTO_LAMPS.find((o) => o.id === look.lamps)
+  const camera = PHOTO_VIEWS.find((o) => o.id === look.camera)
+  return time && lamps && camera ? { time: time.id, lamps: lamps.id, camera: camera.id } : null
+}
+
 export const PHOTO_MAX_WIDTH = 1920
 export const PHOTO_MAX_HEIGHT = 1080
 
@@ -49,6 +86,7 @@ export type PhotoJobInput = {
   width: number
   height: number
   sceneId: string
+  look: PhotoLook
 }
 
 const JOB_ID = /^[A-Za-z0-9_-]{8,64}$/
@@ -74,6 +112,7 @@ export async function runPhotoJob(
       width: input.width,
       height: input.height,
       bytes: input.glb.byteLength,
+      look: input.look,
     }),
     signal,
   })

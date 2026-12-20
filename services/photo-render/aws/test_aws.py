@@ -162,6 +162,19 @@ class Controller(unittest.TestCase):
         ):
             self.assertEqual(http('POST', '/jobs', job_body(**over))['statusCode'], 400, over)
 
+    def test_the_chosen_look_is_kept_and_an_unknown_one_is_refused(self):
+        aws = fresh()
+        look = {'time': 'evening', 'lamps': 'warm', 'camera': 'studio'}
+        job_id = json.loads(http('POST', '/jobs', job_body(look=look))['body'])['jobId']
+        self.assertEqual(json.loads(aws.s3.objects[f'jobs/{job_id}/request.json'])['look'], look)
+        plain = json.loads(http('POST', '/jobs', job_body())['body'])['jobId']
+        self.assertEqual(
+            json.loads(aws.s3.objects[f'jobs/{plain}/request.json'])['look'],
+            {'time': 'midday', 'lamps': 'led', 'camera': 'catalogue'},
+        )
+        for bad in ({'time': 'dawn'}, {'lamps': 5}, {'camera': 'drone'}, {'extra': 1}):
+            self.assertEqual(http('POST', '/jobs', job_body(look=bad))['statusCode'], 400, bad)
+
     def test_five_a_day_per_customer_then_other_customers_and_next_day_still_work(self):
         fresh()
         for _ in range(5):
@@ -242,6 +255,7 @@ class Worker(unittest.TestCase):
 
         def run(command, **_):
             self.assertEqual(command[command.index('--samples') + 1], '96')
+            self.assertEqual(command[command.index('--time') + 1 :], ['midday', '--lamps', 'led', '--camera', 'catalogue'])
             Path(command[command.index('--out') + 1]).write_bytes(b'PNG')
 
             class Done:
@@ -253,6 +267,25 @@ class Worker(unittest.TestCase):
         self.assertEqual(s3.objects['jobs/j1/picture.png'], b'PNG')
         self.assertNotIn('jobs/j1/room.glb', s3.objects)
         self.assertEqual(json.loads(s3.objects['jobs/j1/status.json'])['state'], 'done')
+
+    def test_the_chosen_look_reaches_the_renderer(self):
+        s3 = self.setup()
+        s3.objects['jobs/j1/request.json'] = json.dumps(
+            {'pose': POSE, 'width': 640, 'height': 360, 'look': {'time': 'night', 'lamps': 'spots', 'camera': 'studio'}}
+        ).encode()
+        seen = []
+
+        def run(command, **_):
+            seen.append(command[command.index('--time') + 1 :])
+            Path(command[command.index('--out') + 1]).write_bytes(b'PNG')
+
+            class Done:
+                returncode, stderr = 0, ''
+
+            return Done()
+
+        worker.main({'BUCKET': 'b', 'JOB_ID': 'j1'}, s3, run)
+        self.assertEqual(seen, [['night', '--lamps', 'spots', '--camera', 'studio']])
 
     def test_failure_and_timeout_are_reported_and_the_room_is_still_deleted(self):
         for how in ('exit', 'timeout'):

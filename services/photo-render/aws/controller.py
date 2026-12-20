@@ -71,6 +71,21 @@ def reply(status, body=None, headers=None):
     }
 
 
+LOOK_OPTIONS = {
+    'time': ('morning', 'midday', 'evening', 'overcast', 'night'),
+    'lamps': ('off', 'led', 'warm', 'incandescent', 'spots'),
+    'camera': ('catalogue', 'studio'),
+}
+LOOK_DEFAULTS = {'time': 'midday', 'lamps': 'led', 'camera': 'catalogue'}
+
+
+def valid_look(value):
+    look = {**LOOK_DEFAULTS, **(value if isinstance(value, dict) else {})}
+    if set(look) != set(LOOK_OPTIONS) or any(look[k] not in LOOK_OPTIONS[k] for k in LOOK_OPTIONS):
+        return None
+    return look
+
+
 def valid_request(body):
     try:
         pose = body['pose']
@@ -90,9 +105,10 @@ def valid_request(body):
             and type(body['bytes']) is int
             and body['bytes'] > 0
         )
+        look = valid_look(body.get('look'))
     except (KeyError, TypeError):
         return None
-    if not ok:
+    if not (ok and look):
         return None
     return {
         'sceneId': str(body['sceneId']),
@@ -101,6 +117,7 @@ def valid_request(body):
         'width': body['width'],
         'height': body['height'],
         'bytes': body['bytes'],
+        'look': look,
     }
 
 

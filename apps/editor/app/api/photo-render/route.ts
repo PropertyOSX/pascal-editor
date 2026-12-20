@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { customerPrincipal } from '@/lib/decoratus-customer-auth'
-import { PHOTO_MAX_HEIGHT, PHOTO_MAX_WIDTH } from '@/lib/photo-render'
+import { PHOTO_MAX_HEIGHT, PHOTO_MAX_WIDTH, validPhotoLook } from '@/lib/photo-render'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,7 +51,9 @@ export async function POST(request: Request) {
   }
   const pose = body.pose as { position?: unknown; quaternion?: unknown; fov?: unknown } | undefined
   const { width, height, bytes, sceneId } = body
+  const look = validPhotoLook(body.look)
   const valid =
+    look !== null &&
     typeof sceneId === 'string' &&
     SCENE_ID.test(sceneId) &&
     pose &&
@@ -76,7 +78,7 @@ export async function POST(request: Request) {
     const reply = await call(target.base, target.key, '/jobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sceneId, customer, pose, width, height, bytes }),
+      body: JSON.stringify({ sceneId, customer, pose, width, height, bytes, look }),
     })
     if (reply.status === 429) {
       const refused = (await reply.json().catch(() => null)) as { error?: string } | null

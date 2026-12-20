@@ -5,6 +5,7 @@ import {
   PhotoNotConnected,
   photoSize,
   runPhotoJob,
+  validPhotoLook,
 } from './photo-render'
 
 const input: PhotoJobInput = {
@@ -13,6 +14,7 @@ const input: PhotoJobInput = {
   width: 1280,
   height: 720,
   sceneId: 'room-1',
+  look: { time: 'evening', lamps: 'warm', camera: 'catalogue' },
 }
 
 function fakeServer(states: string[], options: { start?: number; upload?: number } = {}) {
@@ -94,5 +96,30 @@ describe('photo job', () => {
         timeoutMs: 5000,
       }),
     ).rejects.toThrow('took too long')
+  })
+})
+
+describe('validPhotoLook', () => {
+  it('accepts a look from the menu and nothing else', () => {
+    const look = { time: 'night', lamps: 'spots', camera: 'studio' }
+    expect(validPhotoLook(look)).toEqual(look)
+    expect(validPhotoLook({ ...look, time: 'dawn' })).toBeNull()
+    expect(validPhotoLook({ ...look, camera: 'drone' })).toBeNull()
+    expect(validPhotoLook(null)).toBeNull()
+    expect(validPhotoLook('midday')).toBeNull()
+    expect(validPhotoLook({ time: 'night' })).toBeNull()
+  })
+
+  it('sends the chosen look with the job', async () => {
+    const { deps, calls } = fakeServer(['done'])
+    const sent: string[] = []
+    const inner = deps.fetch
+    deps.fetch = (async (url: string, init?: RequestInit) => {
+      if (url === '/api/photo-render' && init?.method === 'POST') sent.push(String(init.body))
+      return inner(url, init)
+    }) as unknown as typeof fetch
+    await runPhotoJob(input, deps, new AbortController().signal, { pollMs: 1 })
+    expect(JSON.parse(sent[0] ?? '{}').look).toEqual(input.look)
+    expect(calls.length).toBeGreaterThan(0)
   })
 })

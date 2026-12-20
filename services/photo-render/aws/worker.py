@@ -31,6 +31,7 @@ def main(env=os.environ, s3=None, run=subprocess.run):
     try:
         status('rendering')
         request = json.loads(s3.get_object(Bucket=bucket, Key=prefix + 'request.json')['Body'].read())
+        look = request.get('look', {'time': 'midday', 'lamps': 'led', 'camera': 'catalogue'})
         with tempfile.TemporaryDirectory() as folder:
             glb, picture = Path(folder, 'room.glb'), Path(folder, 'picture.png')
             s3.download_file(bucket, prefix + 'room.glb', str(glb))
@@ -41,6 +42,7 @@ def main(env=os.environ, s3=None, run=subprocess.run):
                     '--pose', json.dumps(request['pose']),
                     '--width', str(request['width']), '--height', str(request['height']),
                     '--samples', samples,
+                    '--time', look['time'], '--lamps', look['lamps'], '--camera', look['camera'],
                 ],
                 capture_output=True, text=True, timeout=seconds,
             )

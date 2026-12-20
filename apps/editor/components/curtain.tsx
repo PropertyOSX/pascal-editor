@@ -10,7 +10,17 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { curtainState, useCurtainOpen } from '@/lib/curtain-state'
 import { photoExporter } from '@/lib/photo-export'
-import { PhotoCancelled, PhotoNotConnected, photoSize, runPhotoJob } from '@/lib/photo-render'
+import {
+  DEFAULT_PHOTO_LOOK,
+  PHOTO_LAMPS,
+  PHOTO_TIMES,
+  PHOTO_VIEWS,
+  PhotoCancelled,
+  type PhotoLook,
+  PhotoNotConnected,
+  photoSize,
+  runPhotoJob,
+} from '@/lib/photo-render'
 
 const CAPTURE_TIMEOUT_MS = 60_000
 const SUPERSAMPLE = 3
@@ -84,6 +94,8 @@ export function Curtain({
     null,
   )
   const [working, setWorking] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [look, setLook] = useState<PhotoLook>(DEFAULT_PHOTO_LOOK)
   const job = useRef<AbortController | null>(null)
   const [split, setSplit] = useState(50)
   const dragging = useRef(false)
@@ -143,6 +155,7 @@ export function Curtain({
       return
     }
     setError(null)
+    setMenu(false)
     setWorking(true)
     const controller = new AbortController()
     job.current = controller
@@ -152,7 +165,7 @@ export function Curtain({
       const glb = await exporter.exportRoom()
       const size = photoSize(frame.width, frame.height)
       const blob = await runPhotoJob(
-        { glb, pose, ...size, sceneId },
+        { glb, pose, ...size, sceneId, look },
         {
           fetch: (input, init) => fetch(input, init),
           sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -178,7 +191,7 @@ export function Curtain({
       if (job.current === controller) job.current = null
       setWorking(false)
     }
-  }, [busy, working, release, sceneId])
+  }, [busy, working, release, sceneId, look])
 
   const close = useCallback(() => {
     job.current?.abort()
@@ -280,7 +293,7 @@ export function Curtain({
             <button
               className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
               disabled={busy || working}
-              onClick={() => void takePhoto()}
+              onClick={() => setMenu((open) => !open)}
               type="button"
             >
               {working
@@ -288,6 +301,44 @@ export function Curtain({
                 : shot?.kind === 'photo'
                   ? 'Retake photo'
                   : 'Photo Curtain'}
+            </button>
+          </div>,
+          document.body,
+        )}
+      {mounted &&
+        menu &&
+        bar &&
+        !working &&
+        createPortal(
+          <div
+            className="pointer-events-auto flex w-80 flex-col gap-3 rounded border border-[#20211f]/30 bg-[#f5f1e8] p-3 text-xs text-[#20211f] shadow-lg"
+            data-curtain-ui
+            style={{ position: 'fixed', right: 16, top: bar.top + 36, zIndex: 65 }}
+          >
+            <LookChoice
+              label="Time of day"
+              onPick={(time) => setLook((l) => ({ ...l, time }))}
+              options={PHOTO_TIMES}
+              value={look.time}
+            />
+            <LookChoice
+              label="Room lighting"
+              onPick={(lamps) => setLook((l) => ({ ...l, lamps }))}
+              options={PHOTO_LAMPS}
+              value={look.lamps}
+            />
+            <LookChoice
+              label="View"
+              onPick={(camera) => setLook((l) => ({ ...l, camera }))}
+              options={PHOTO_VIEWS}
+              value={look.camera}
+            />
+            <button
+              className="rounded border border-[#20211f] bg-[#20211f] px-3 py-1.5 text-xs font-medium text-[#f5f1e8] hover:bg-black"
+              onClick={() => void takePhoto()}
+              type="button"
+            >
+              Create photo
             </button>
           </div>,
           document.body,
@@ -462,6 +513,37 @@ export function CurtainFreeze({ children }: { children: ReactNode }) {
   return (
     <div inert={frozen} style={{ display: 'contents' }}>
       {children}
+    </div>
+  )
+}
+
+function LookChoice<T extends string>({
+  label,
+  options,
+  value,
+  onPick,
+}: {
+  label: string
+  options: readonly { id: T; label: string }[]
+  value: T
+  onPick: (id: T) => void
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-medium">{label}</span>
+      <div className="flex flex-wrap gap-1">
+        {options.map((option) => (
+          <button
+            aria-pressed={option.id === value}
+            className={`rounded border px-2 py-1 ${option.id === value ? 'border-[#20211f] bg-[#20211f] text-[#f5f1e8]' : 'border-[#20211f]/30 bg-white hover:bg-[#f5f1e8]'}`}
+            key={option.id}
+            onClick={() => onPick(option.id)}
+            type="button"
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
