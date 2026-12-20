@@ -3,7 +3,7 @@
 The studio's **Photo Curtain** button sends the room to a render service that draws it with Blender
 Cycles and sends back a picture, shown in the same slider as the Curtain. The studio side is built
 (`components/curtain.tsx`, `components/photo-bridge.tsx`, `lib/photo-render.ts`,
-`app/api/photo-render/route.ts`). **The service is not built or deployed**; until it is, the button
+`app/api/photo-render/route.ts`). **The service is written (`services/photo-render/`) but not deployed**; until it is, the button
 says "Photo Curtain is not connected yet."
 
 ## Switching it on
@@ -37,9 +37,7 @@ slash) and `PHOTO_RENDER_KEY` (a shared secret). Nothing else in the studio chan
 - Run on a GPU that exists only while a job runs (scale to zero). A 1280 x 720 test render with 48
   samples took about 2 minutes on two plain CPU cores; a GPU should take seconds.
 
-## Blender side (to be written)
+## Blender side
 
-Import the GLB, put a camera at `pose` (glTF is Y-up, Blender is Z-up; the importer handles it),
-light with the studio HDRI plus a sun, render with Cycles and the AgX view transform, return a PNG.
-A test scene built this way (`room.py` in the session notes) produced the sample picture; it still
-needs checking against a real Pascal export, whose materials and units are unverified.
+Written in `services/photo-render/render.py` (see its README for what was and was not checked). It still
+needs trying against a real Pascal export, whose materials and units are unverified.
