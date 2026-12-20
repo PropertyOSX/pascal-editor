@@ -78,6 +78,13 @@ const nextConfig: NextConfig = {
       '@iwer/devui': './../../node_modules/@iwer/devui',
     },
   },
+  // Images are served unoptimized on Amplify, so the native image library (about 18 MB)
+  // is not needed in the server bundle.
+  ...(amplifyBuild
+    ? {
+        outputFileTracingExcludes: { '*': ['**/node_modules/@img/**', '**/node_modules/sharp/**'] },
+      }
+    : {}),
   experimental: {
     ...(amplifyBuild ? { turbopackSourceMaps: false, serverSourceMaps: false } : {}),
     serverActions: {
