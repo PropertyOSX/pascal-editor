@@ -1,0 +1,54 @@
+'use client'
+
+import { useScene } from '@pascal-app/core'
+import { exportSceneToGlb } from '@pascal-app/editor'
+import { useViewer } from '@pascal-app/viewer'
+import { useThree } from '@react-three/fiber'
+import { useEffect } from 'react'
+import type { PerspectiveCamera } from 'three'
+import { photoExporter } from '@/lib/photo-export'
+
+const nextFrames = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  )
+
+/** Inside the 3D canvas: lets the Photo Curtain export the room as it looks now and read the camera. */
+export function PhotoBridge() {
+  const scene = useThree((state) => state.scene)
+  const camera = useThree((state) => state.camera)
+
+  useEffect(() => {
+    photoExporter.set({
+      exportRoom: async () => {
+        try {
+          // Instanced kinds swap their placeholder for real geometry while exporting.
+          useViewer.getState().setExporting(true)
+          await nextFrames()
+          const group = scene.getObjectByName('scene-renderer')
+          if (!group) throw new Error('The room is not ready to export yet.')
+          return await exportSceneToGlb(group, useScene.getState().nodes, {
+            textures: 'embed',
+            purpose: 'portable',
+            onlyVisible: true,
+            animations: 'none',
+            timeoutMs: 120_000,
+          })
+        } finally {
+          useViewer.getState().setExporting(false)
+        }
+      },
+      pose: () => {
+        const view = camera as PerspectiveCamera
+        return {
+          position: [view.position.x, view.position.y, view.position.z],
+          quaternion: [view.quaternion.x, view.quaternion.y, view.quaternion.z, view.quaternion.w],
+          fov: view.fov,
+        }
+      },
+    })
+    return () => photoExporter.set(null)
+  }, [scene, camera])
+
+  return null
+}

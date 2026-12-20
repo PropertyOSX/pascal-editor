@@ -9,6 +9,8 @@ import {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { curtainState, useCurtainOpen } from '@/lib/curtain-state'
+import { photoExporter } from '@/lib/photo-export'
+import { PhotoCancelled, PhotoNotConnected, photoSize, runPhotoJob } from '@/lib/photo-render'
 
 const CAPTURE_TIMEOUT_MS = 60_000
 const SUPERSAMPLE = 3
@@ -67,17 +69,29 @@ function captureView(projectId: string): Promise<Blob> {
  * A curtain over the room: the live view on the left of the handle, a high-resolution
  * picture of the same view on the right. Drag the handle across to compare.
  */
-export function Curtain({ projectId, roomName }: { projectId: string; roomName: string }) {
+export function Curtain({
+  projectId,
+  roomName,
+  sceneId,
+}: {
+  projectId: string
+  roomName: string
+  sceneId: string
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [shot, setShot] = useState<{ url: string; frame: Frame } | null>(null)
+  const [shot, setShot] = useState<{ url: string; frame: Frame; kind: 'sharp' | 'photo' } | null>(
+    null,
+  )
+  const [working, setWorking] = useState(false)
+  const job = useRef<AbortController | null>(null)
   const [split, setSplit] = useState(50)
   const dragging = useRef(false)
   const urlRef = useRef<string | null>(null)
   const [mounted, setMounted] = useState(false)
   const [bar, setBar] = useState<{ top: number } | null>(null)
   const [notice, setNotice] = useState(0)
-  const open = shot !== null
+  const open = shot !== null || working
 
   useEffect(() => setMounted(true), [])
 
@@ -111,7 +125,7 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
       const blob = await captureView(projectId)
       release()
       urlRef.current = URL.createObjectURL(blob)
-      setShot({ url: urlRef.current, frame })
+      setShot({ url: urlRef.current, frame, kind: 'sharp' })
       setSplit(50)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not capture the view.')
@@ -120,7 +134,56 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
     }
   }, [busy, projectId, release])
 
+  const takePhoto = useCallback(async () => {
+    if (busy || working) return
+    const frame = viewCanvasFrame()
+    const exporter = photoExporter.get()
+    if (!(frame && exporter)) {
+      setError('The 3D view is not ready yet.')
+      return
+    }
+    setError(null)
+    setWorking(true)
+    const controller = new AbortController()
+    job.current = controller
+    try {
+      // The room and the camera are read together, now, so the picture matches this view.
+      const pose = exporter.pose()
+      const glb = await exporter.exportRoom()
+      const size = photoSize(frame.width, frame.height)
+      const blob = await runPhotoJob(
+        { glb, pose, ...size, sceneId },
+        {
+          fetch: (input, init) => fetch(input, init),
+          sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+          now: Date.now,
+        },
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
+      release()
+      urlRef.current = URL.createObjectURL(blob)
+      setShot({ url: urlRef.current, frame, kind: 'photo' })
+      setSplit(50)
+    } catch (caught) {
+      if (caught instanceof PhotoCancelled || controller.signal.aborted) return
+      setError(
+        caught instanceof PhotoNotConnected
+          ? caught.message
+          : caught instanceof Error
+            ? caught.message
+            : 'The photo render failed.',
+      )
+    } finally {
+      if (job.current === controller) job.current = null
+      setWorking(false)
+    }
+  }, [busy, working, release, sceneId])
+
   const close = useCallback(() => {
+    job.current?.abort()
+    job.current = null
+    setWorking(false)
     release()
     setShot(null)
   }, [release])
@@ -175,7 +238,7 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
     [shot],
   )
 
-  const fileName = `${roomName.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'room'} high resolution.png`
+  const fileName = `${roomName.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'room'} ${shot?.kind === 'photo' ? 'photo render' : 'high resolution'}.png`
 
   return (
     <>
@@ -208,11 +271,23 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
             )}
             <button
               className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
-              disabled={busy}
+              disabled={busy || working}
               onClick={() => void take()}
               type="button"
             >
-              {busy ? 'Rendering…' : shot ? 'Retake curtain' : 'Curtain'}
+              {busy ? 'Rendering…' : shot?.kind === 'sharp' ? 'Retake curtain' : 'Curtain'}
+            </button>
+            <button
+              className="rounded border border-[#20211f]/30 bg-[#f5f1e8] px-3 py-1 text-xs font-medium text-[#20211f] hover:bg-white disabled:opacity-60"
+              disabled={busy || working}
+              onClick={() => void takePhoto()}
+              type="button"
+            >
+              {working
+                ? 'Rendering photo…'
+                : shot?.kind === 'photo'
+                  ? 'Retake photo'
+                  : 'Photo Curtain'}
             </button>
           </div>,
           document.body,
@@ -240,6 +315,32 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               type="button"
             >
               Close Curtain
+            </button>
+          </div>,
+          document.body,
+        )}
+      {mounted &&
+        working &&
+        createPortal(
+          <div
+            className="pointer-events-auto flex items-center gap-3 rounded border border-[#20211f]/30 bg-[#f5f1e8] px-4 py-3 text-sm text-[#20211f] shadow-lg"
+            data-curtain-ui
+            role="status"
+            style={{
+              position: 'fixed',
+              left: '50%',
+              top: '40%',
+              transform: 'translateX(-50%)',
+              zIndex: 70,
+            }}
+          >
+            <span>Rendering your photo. This can take a couple of minutes.</span>
+            <button
+              className="rounded border border-[#20211f]/30 bg-white px-3 py-1 text-xs font-medium hover:bg-[#f5f1e8]"
+              onClick={close}
+              type="button"
+            >
+              Cancel
             </button>
           </div>,
           document.body,
@@ -347,7 +448,7 @@ export function Curtain({ projectId, roomName }: { projectId: string; roomName: 
               textShadow: '0 1px 3px #000',
             }}
           >
-            Live view ← → High resolution
+            Live view ← → {shot.kind === 'photo' ? 'Photo render' : 'High resolution'}
           </div>
         </div>
       )}

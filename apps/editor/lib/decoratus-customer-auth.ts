@@ -46,5 +46,6 @@ export function customerPathAllowed(path: string, method: string) {
   if (/^\/api\/customer\/properties\/property-[a-f0-9-]{36}$/.test(path) && ['PATCH','DELETE'].includes(method)) return true
   if (/^\/api\/customer\/rooms\/[a-z0-9-]{1,64}$/.test(path) && method==='DELETE') return true
   if (path==='/api/studio-catalogue' && method==='GET') return true
+  if (path==='/api/photo-render' && ['GET','POST'].includes(method)) return true
   return false
 }

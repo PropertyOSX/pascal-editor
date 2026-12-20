@@ -47,6 +47,7 @@ import { FloorKeeper } from './floor-keeper'
 import { KitchenCommands } from './kitchen-browser'
 import { NavPanel } from './nav-panel'
 import { PaintPanel } from './paint-panel'
+import { PhotoBridge } from './photo-bridge'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
 import { VersionHistoryButton } from './version-history'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
@@ -475,6 +476,7 @@ function SceneEditor({
             <>
               <CustomerCamera room={room} />
               <ItemPriceLabels room={room} />
+              <PhotoBridge />
             </>
           ) : undefined
         }
@@ -527,7 +529,11 @@ function SceneEditor({
         }
         viewerToolbarRight={
           room ? (
-            <Curtain projectId={meta.projectId ?? 'default'} roomName={meta.name} />
+            <Curtain
+              projectId={meta.projectId ?? 'default'}
+              roomName={meta.name}
+              sceneId={meta.id}
+            />
           ) : (
             <EditorViewerToolbarRight
               vrButton={
