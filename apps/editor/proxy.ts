@@ -40,6 +40,8 @@ export function gateRequest(request: Request): NextResponse | null {
   const url = new URL(request.url)
   const { pathname } = url
   if (pathname === '/api/auth/logout' || pathname === '/api/auth/decoratus-customer') return null
+  // Empty shell and independently authenticated room handler. Neither uses customer cookies.
+  if (pathname === '/staff-room' || pathname === '/api/staff-room') return null
   if (customerPrincipal(request)) {
     if (customerPathAllowed(pathname, request.method)) return null
     if (pathname.startsWith('/api/'))

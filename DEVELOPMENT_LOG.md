@@ -789,3 +789,21 @@ Render time on 16 vCPU Fargate: about 128 s of drawing at 128 samples for 1280 x
 Left in the bucket on purpose: `keep/r5wb-IFLsxhdSQZx83ePwA/room.glb` (the customer's test room, no customer id inside) for further tuning; it is NOT covered by the one-day clean-up (only `jobs/` and `build/` are). Delete it when tuning ends. Test job files under `jobs/` expire after a day.
 Studio: the menu and the new route code are in commit `5d3b651` but NOT deployed; a new Amplify deployment of `propertyos/customer-mode` is needed before customers see the menu. Until then the deployed studio sends no `look`, so the service uses its defaults (midday, white LED, catalogue camera), which means customers already get the catalogue view and fixed furniture without the menu.
 Next: customer builds a studio deployment and presses Photo Curtain on a real room (browser upload, CORS and the menu are untested); tune the look on more rooms (windows, doors, wood floors); decide whether the slider against the live view makes sense when the camera differs.
+
+## 2026-12-20 · propertyos/customer-mode · based on 7da948f
+
+Added Cocoon staff room shell and scoped API paired with propertyos-core
+propertyos/staff-crm. See CRM.md there for server settings. Requests resolve
+an encrypted grant through Cocoon on every room read/write. No new customer
+session. Native room tools and version-checked saves preserve room ownership.
+Staff mode skips customer thumbnails, events, history and Photo Curtain.
+No deployment, live grants or customer database tests.
+
+Local esbuild syntax checks passed for all changed modules. Temporary route
+harness with fake storage, CRM resolution, graph validator and catalogue and
+real property summaries, room dimensions and empty graph guards passed listing,
+access denial, load, stale version, missing metadata, empty overwrite,
+wrong property, revoked access and save preserving identity checks.
+Full Studio build and Bun suite unavailable in this partial checkout. Next run
+Studio type checks and test a disposable client on paired previews, including
+a concurrent edit and employee reassignment. No changes to professional mode.

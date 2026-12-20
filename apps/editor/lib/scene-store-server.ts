@@ -26,20 +26,7 @@ const customerOperations = new Map<string, Promise<SceneOperations>>()
 
 export function getSceneOperations(request?: Request): Promise<SceneOperations> {
   const principal = request && customerPrincipal(request)
-  if (principal) {
-    let operations = customerOperations.get(principal)
-    if (!operations) {
-      operations = (async () => {
-        const storage = await import('@pascal-app/mcp/storage')
-        const { createSceneOperations } = await import('@pascal-app/mcp/operations')
-        const store = await storage.createSceneStore({ ...process.env, PASCAL_DB_PATH: undefined, PASCAL_DATA_DIR: customerDataDir(principal), PROPERTYOS_WORKSPACE: principal })
-        return createSceneOperations({ store })
-      })()
-      customerOperations.set(principal, operations)
-      void operations.catch(() => { if (customerOperations.get(principal) === operations) customerOperations.delete(principal) })
-    }
-    return operations
-  }
+  if (principal) return customerOperationsFor(principal)
   if (!cachedOperations) {
     cachedOperations = (async () => {
       const store = await getSceneStore()
@@ -70,4 +57,20 @@ export function __resetSceneStoreForTests(): void {
 export function __setSceneStoreForTests(store: SceneStore, operations: SceneOperations): void {
   cachedStore = Promise.resolve(store)
   cachedOperations = Promise.resolve(operations)
+}
+
+export function customerOperationsFor(principal: string): Promise<SceneOperations> {
+  if (!/^[a-f0-9]{64}$/.test(principal)) throw Error('Invalid workspace')
+  let operations = customerOperations.get(principal)
+  if (!operations) {
+    operations = (async () => {
+      const storage = await import('@pascal-app/mcp/storage')
+      const { createSceneOperations } = await import('@pascal-app/mcp/operations')
+      const store = await storage.createSceneStore({ ...process.env, PASCAL_DB_PATH: undefined, PASCAL_DATA_DIR: customerDataDir(principal), PROPERTYOS_WORKSPACE: principal })
+      return createSceneOperations({ store })
+    })()
+    customerOperations.set(principal, operations)
+    void operations.catch(() => { if (customerOperations.get(principal) === operations) customerOperations.delete(principal) })
+  }
+  return operations
 }

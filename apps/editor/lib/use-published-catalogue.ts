@@ -12,11 +12,12 @@ const listeners = new Set<() => void>()
 const snapshot = () => current
 const serverSnapshot = () => empty
 
-async function refresh() {
+export async function refresh(staffToken?: string) {
   if (pending || Date.now() - checkedAt < 30_000) return
   pending = true
   try {
-    const response = await fetch('/api/studio-catalogue', {
+    const response = await fetch(staffToken ? '/api/staff-room?catalogue=1' : '/api/studio-catalogue', {
+      ...(staffToken ? { headers: { Authorization: 'Room ' + staffToken }, credentials: 'omit' as const, redirect: 'error' as const } : {}),
       cache: 'no-store',
       signal: AbortSignal.timeout(15_000),
     })
@@ -43,11 +44,11 @@ function subscribe(notify: () => void) {
   }
 }
 
-export function useRoomCatalogue(enabled: boolean) {
+export function useRoomCatalogue(enabled: boolean, staffToken?: string) {
   useEffect(() => {
     if (!enabled) return
     const reload = () => {
-      if (!document.hidden) void refresh()
+      if (!document.hidden) void refresh(staffToken)
     }
     reload()
     const timer = window.setInterval(reload, 60_000)
@@ -56,7 +57,7 @@ export function useRoomCatalogue(enabled: boolean) {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', reload)
     }
-  }, [enabled])
+  }, [enabled, staffToken])
 }
 
 export function usePublishedCatalogue() {

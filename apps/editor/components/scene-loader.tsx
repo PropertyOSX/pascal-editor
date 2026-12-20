@@ -166,6 +166,8 @@ const SIDEBAR_TABS: (Omit<SidebarTab, 'label'> & {
 ]
 
 interface SceneLoaderProps {
+  staffToken?: string
+  reloadStaffRoom?: () => void
   room?: RoomInfo
   /** Whether the customer may open the room's saved versions (`PROPERTYOS_VERSION_HISTORY`). */
   history?: boolean
@@ -215,13 +217,15 @@ function CustomerBuildTab() {
 function SceneEditor({
   initialScene,
   room: servedRoom,
+  staffToken,
+  reloadStaffRoom,
   meta: initialMeta,
   history,
 }: SceneLoaderProps) {
   const i18n = usePascalI18n()
   const room = useLiveRoom(servedRoom)
   const isCustomerRoom = Boolean(servedRoom)
-  useRoomCatalogue(isCustomerRoom)
+  useRoomCatalogue(isCustomerRoom, staffToken)
   // The walls stay as the customer's form set them; only "Edit room dimensions" lifts this.
   useEffect(() => {
     if (!isCustomerRoom) return
@@ -249,7 +253,7 @@ function SceneEditor({
   )
   const vr = useWebXRFeature()
   useLocalArtifactStore()
-  useThumbnailAutosave({ sceneId: meta.id, enabled: true })
+  useThumbnailAutosave({ sceneId: meta.id, enabled: !staffToken })
   const router = useRouter()
   const searchParams = useSearchParams()
   const versionRef = useRef(meta.version)
@@ -326,11 +330,13 @@ function SceneEditor({
 
       pendingGraphSignaturesRef.current.add(graphJson)
       try {
-        const response = await fetch(`/api/scenes/${meta.id}`, {
+        const response = await fetch(staffToken ? '/api/staff-room' : `/api/scenes/${meta.id}`, {
           method: 'PUT',
+          ...(staffToken ? { credentials: 'omit' as const, redirect: 'error' as const } : {}),
           headers: {
             'Content-Type': 'application/json',
             'If-Match': String(versionRef.current),
+            ...(staffToken ? { Authorization: `Room ${staffToken}` } : {}),
           },
           body: new Blob(['{"name":', JSON.stringify(meta.name), ',"graph":', graphJson, '}'], {
             type: 'application/json',
@@ -359,7 +365,9 @@ function SceneEditor({
 
         if (!response.ok) {
           setSaveError(
-            response.status === 401
+            staffToken && (response.status === 401 || response.status === 403)
+              ? 'Room access ended. Changes were not saved. Reopen from Cocoon.'
+              : response.status === 401
               ? 'Your sign-in has expired, so this was not saved. Sign in again in a new tab, then make another change here to try saving again.'
               : `Save failed (${response.status})`,
           )
@@ -378,10 +386,11 @@ function SceneEditor({
         pendingGraphSignaturesRef.current.delete(graphJson)
       }
     },
-    [meta.id, meta.name],
+    [meta.id, meta.name, staffToken],
   )
 
   useEffect(() => {
+    if (staffToken) return
     const source = new EventSource(`/api/scenes/${meta.id}/events`)
 
     source.addEventListener('scene', (event) => {
@@ -414,7 +423,7 @@ function SceneEditor({
     })
 
     return () => source.close()
-  }, [meta.id])
+  }, [meta.id, staffToken])
 
   const handleThumb = useCallback(
     async (blob: Blob, cameraData: SnapshotCameraData) => {
@@ -451,7 +460,7 @@ function SceneEditor({
           <div className="mt-3 flex items-center gap-2">
             <button
               className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground text-xs hover:bg-primary/90"
-              onClick={() => router.refresh()}
+              onClick={() => reloadStaffRoom ? reloadStaffRoom() : router.refresh()}
               type="button"
             >
               {i18n._({ id: 'app.sceneLoader.reload', message: 'Reload' })}
@@ -492,7 +501,7 @@ function SceneEditor({
         navbarSlot={
           room ? (
             <div className="flex gap-3 p-2">
-              <a href={`/customer?property=${meta.projectId}`}>← All rooms</a>
+              {staffToken ? <span>Cocoon staff · Customer room</span> : <a href={`/customer?property=${meta.projectId}`}>← All rooms</a>}
               <strong>{meta.name}</strong>
             </div>
           ) : (
@@ -501,7 +510,7 @@ function SceneEditor({
         }
         onLoad={handleLoad}
         onSaveSerialized={handleSave}
-        onThumbnailCapture={handleThumb}
+        onThumbnailCapture={staffToken ? undefined : handleThumb}
         projectId={meta.projectId ?? 'default'}
         projectName={meta.name}
         sidebarTabs={sidebarTabs}
@@ -532,7 +541,7 @@ function SceneEditor({
           )
         }
         viewerToolbarRight={
-          room ? (
+          staffToken ? null : room ? (
             <Curtain
               projectId={meta.projectId ?? 'default'}
               roomName={meta.name}
