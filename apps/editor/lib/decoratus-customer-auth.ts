@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { validKey } from './decoratus-handoff'
 
 export const CUSTOMER_COOKIE = 'propertyos_customer_test'
-export const CUSTOMER_TTL = 3600
+export const CUSTOMER_TTL = 28800
 
 function mac(payload: string, key: string) {
   return createHmac('sha256',key).update('propertyos-customer-session-v1.'+payload).digest('base64url')
@@ -13,6 +13,19 @@ export function issueCustomerSession(subject: string, key: string, now=Math.floo
   // Immutable provider subject, never email, determines the distinct test workspace.
   const account = createHash('sha256').update('decoratus-auth:'+subject).digest('hex')
   const payload = account+'.'+(now+CUSTOMER_TTL)
+  return payload+'.'+mac(payload,key)
+}
+/**
+ * A fresh cookie value for a signed-in customer whose session is past half its life, so someone
+ * who keeps working is never signed out mid-edit. Null when not signed in or not yet due.
+ */
+export function renewedCustomerSession(request: Request, env=process.env, now=Math.floor(Date.now()/1000)): string | null {
+  const key=env.PROPERTYOS_TEST_SSO_KEY
+  const account=customerPrincipal(request,env,now)
+  if (!account || !validKey(key)) return null
+  const expiry=Number(new RegExp(CUSTOMER_COOKIE+'='+account+'\\.(\\d{1,12})\\.').exec(request.headers.get('cookie')||'')?.[1])
+  if (!Number.isFinite(expiry) || expiry-now>CUSTOMER_TTL/2) return null
+  const payload=account+'.'+(now+CUSTOMER_TTL)
   return payload+'.'+mac(payload,key)
 }
 export function customerPrincipal(request: Request, env=process.env, now=Math.floor(Date.now()/1000)): string | null {

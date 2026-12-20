@@ -1,5 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server'
-import { customerPrincipal, customerPathAllowed } from '@/lib/decoratus-customer-auth'
+import {
+  customerCookie,
+  customerPathAllowed,
+  customerPrincipal,
+  renewedCustomerSession,
+} from '@/lib/decoratus-customer-auth'
 import { resolveAuthMode, sessionPrincipal } from '@/lib/self-host-auth'
 import { PASCAL_LOCALE_HEADER, resolveUiLocale } from '@/lib/ui-locale'
 
@@ -25,7 +30,10 @@ export function proxy(request: NextRequest) {
 
   const headers = new Headers(request.headers)
   headers.set(PASCAL_LOCALE_HEADER, resolveUiLocale(request.nextUrl.searchParams.get('lang')))
-  return NextResponse.next({ request: { headers } })
+  const response = NextResponse.next({ request: { headers } })
+  const renewed = renewedCustomerSession(request)
+  if (renewed) response.headers.append('Set-Cookie', customerCookie(renewed))
+  return response
 }
 
 export function gateRequest(request: Request): NextResponse | null {
@@ -34,10 +42,12 @@ export function gateRequest(request: Request): NextResponse | null {
   if (pathname === '/api/auth/logout' || pathname === '/api/auth/decoratus-customer') return null
   if (customerPrincipal(request)) {
     if (customerPathAllowed(pathname, request.method)) return null
-    if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'customer_route_forbidden' }, { status: 403 })
+    if (pathname.startsWith('/api/'))
+      return NextResponse.json({ error: 'customer_route_forbidden' }, { status: 403 })
     return NextResponse.redirect(new URL('/customer', request.url))
   }
-  if (OPEN_PATHS.has(pathname) || OPEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null
+  if (OPEN_PATHS.has(pathname) || OPEN_PREFIXES.some((prefix) => pathname.startsWith(prefix)))
+    return null
   if (SELF_GUARDED_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null
 
   const mode = resolveAuthMode(request)
@@ -53,7 +63,10 @@ export function gateRequest(request: Request): NextResponse | null {
 
   if (sessionPrincipal(request)) return null
   if (isApi) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  if (process.env.PROPERTYOS_TEST_SSO_KEY && (pathname === '/' || pathname === '/customer' || pathname.startsWith('/customer/'))) {
+  if (
+    process.env.PROPERTYOS_TEST_SSO_KEY &&
+    (pathname === '/' || pathname === '/customer' || pathname.startsWith('/customer/'))
+  ) {
     return NextResponse.redirect('https://decoratus.co.uk/studio/')
   }
   const login = new URL(

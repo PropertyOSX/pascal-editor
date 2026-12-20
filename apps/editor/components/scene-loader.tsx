@@ -358,7 +358,11 @@ function SceneEditor({
         }
 
         if (!response.ok) {
-          setSaveError(`Save failed (${response.status})`)
+          setSaveError(
+            response.status === 401
+              ? 'Your sign-in has expired, so this was not saved. Sign in again in a new tab, then make another change here to try saving again.'
+              : `Save failed (${response.status})`,
+          )
           return
         }
 
