@@ -33,6 +33,11 @@ class Camera(unittest.TestCase):
         self.assertEqual(set(controller.LOOK_OPTIONS['time']), set(render.TIMES))
         self.assertEqual(set(controller.LOOK_OPTIONS['lamps']), set(render.LAMPS))
 
+    def test_every_time_of_day_sets_the_same_things(self):
+        keys = {frozenset(preset) for preset in render.TIMES.values()}
+        self.assertEqual(len(keys), 1)
+        self.assertIn('pane', next(iter(keys)))
+
     def test_looking_at_a_point_aims_the_camera_at_it(self):
         m = render.look_at(render.Vector((0, 0, 0)), render.Vector((0, 5, 0)))
         forward = m.to_3x3() @ render.Vector((0, 0, -1))
