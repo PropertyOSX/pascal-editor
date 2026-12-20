@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { customerPrincipal } from '@/lib/decoratus-customer-auth'
 import { PHOTO_MAX_HEIGHT, PHOTO_MAX_WIDTH } from '@/lib/photo-render'
 
 export const dynamic = 'force-dynamic'
@@ -17,11 +18,18 @@ function service() {
   return { base: url.replace(/\/+$/, ''), key }
 }
 
+const REFUSED: Record<string, string> = {
+  daily_limit_for_this_customer:
+    'You have used your 5 photo renders for today. Try again tomorrow.',
+  daily_limit_reached: 'Photo renders are very busy today. Please try again tomorrow.',
+  monthly_limit_reached: 'Photo renders are paused for now. Please try again later.',
+}
+
 const call = (base: string, key: string, path: string, init?: RequestInit) =>
   fetch(base + path, {
     ...init,
     cache: 'no-store',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(WAIT_MS),
     headers: { ...init?.headers, authorization: `Bearer ${key}` },
   })
@@ -62,12 +70,21 @@ export async function POST(request: Request) {
     bytes > 0 &&
     bytes <= MAX_GLB_BYTES
   if (!valid) return NextResponse.json({ error: 'Bad request.' }, { status: 400 })
+  const customer = customerPrincipal(request)
+  if (!customer) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
   try {
     const reply = await call(target.base, target.key, '/jobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sceneId, pose, width, height, bytes }),
+      body: JSON.stringify({ sceneId, customer, pose, width, height, bytes }),
     })
+    if (reply.status === 429) {
+      const refused = (await reply.json().catch(() => null)) as { error?: string } | null
+      return NextResponse.json(
+        { error: REFUSED[refused?.error ?? ''] ?? 'Photo renders are not available right now.' },
+        { status: 429 },
+      )
+    }
     if (!reply.ok) {
       return NextResponse.json({ error: 'The photo service refused the job.' }, { status: 502 })
     }
@@ -92,7 +109,18 @@ export async function GET(request: Request) {
   if (!JOB_ID.test(job)) return NextResponse.json({ error: 'Bad request.' }, { status: 400 })
   try {
     if (params.get('image') === '1') {
-      const reply = await call(target.base, target.key, `/jobs/${job}/image`)
+      const first = await call(target.base, target.key, `/jobs/${job}/image`)
+      // The service answers with a short-lived link to the picture in its own storage.
+      const where = first.status === 302 ? first.headers.get('location') : null
+      const link = where ? new URL(where) : null
+      if (!(link?.protocol === 'https:' && link.hostname.endsWith('.amazonaws.com'))) {
+        return NextResponse.json({ error: 'No picture yet.' }, { status: 404 })
+      }
+      const reply = await fetch(link, {
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(WAIT_MS),
+      })
       if (!(reply.ok && reply.body)) {
         return NextResponse.json({ error: 'No picture yet.' }, { status: 404 })
       }

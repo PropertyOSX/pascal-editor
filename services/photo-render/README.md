@@ -8,7 +8,8 @@ it is run somewhere.
 |---|---|
 | `render.py` | One render: imports the room GLB, places the camera from the studio's pose, sky and sun light, Cycles with OpenImageDenoise, AgX colours. Uses a GPU (OptiX, then CUDA) if one is present, otherwise the CPU. |
 | `server.py` | The service: job requests, signed browser upload, one render at a time with a time limit, limits, 24-hour deletion. Python standard library only. |
-| `Dockerfile`, `requirements.txt` | Container with Blender as the `bpy` package (pinned to 5.3.1, the version tested). |
+| `aws/` | The Fargate version: `controller.py` (Lambda: job requests, limits, starts one Fargate task per picture), `worker.py` (the render job), `Dockerfile`, tests. |
+| `Dockerfile`, `requirements.txt` | Container (single-server version) with Blender as the `bpy` package (pinned to 5.3.1, the version tested). |
 | `test_server.py`, `test_render.py` | `python -m unittest test_server test_render` (the camera tests skip without `bpy`). |
 
 ## Settings (environment variables)
