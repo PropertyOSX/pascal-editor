@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { resetRoomGraph } from './room-reset'
+import { resetRoomGraph, STARTER_FLOOR } from './room-reset'
 
 const room = () => ({
   rootNodeIds: ['site_1'],
@@ -64,7 +64,9 @@ describe('resetRoomGraph', () => {
     expect(result.nodes.wall_1).not.toHaveProperty('slots')
     expect(result.nodes.wall_1).not.toHaveProperty('faceRegions')
     expect(result.nodes.wall_1).not.toHaveProperty('material')
-    expect(result.nodes.slab_1).not.toHaveProperty('slots')
+    expect(result.nodes.slab_1).not.toHaveProperty('regions')
+    expect(result.nodes.slab_1).not.toHaveProperty('material')
+    expect(result.nodes.slab_1?.slots).toEqual({ surface: STARTER_FLOOR })
     expect(result.nodes.ceiling_1).not.toHaveProperty('regions')
     expect(result.nodes.zone_1?.ceiling).toEqual({})
   })

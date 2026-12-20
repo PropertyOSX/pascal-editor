@@ -13,8 +13,20 @@ const COLOURS: [slug: string, label: string, hex: string][] = [
 ]
 
 const SHEENS = [
-  { slug: 'matt', label: 'Matt', roughness: 0.93, normalScale: 0.5, detail: 'Matt emulsion on plaster' },
-  { slug: 'silk', label: 'Silk', roughness: 0.42, normalScale: 0.35, detail: 'Silk emulsion on plaster' },
+  {
+    slug: 'matt',
+    label: 'Matt',
+    roughness: 0.93,
+    normalScale: 1.1,
+    detail: 'Matt emulsion on plaster',
+  },
+  {
+    slug: 'silk',
+    label: 'Silk',
+    roughness: 0.42,
+    normalScale: 0.8,
+    detail: 'Silk emulsion on plaster',
+  },
 ] as const
 
 const PLASTER = '/material/concrete/plaster_painted/plaster_painted'

@@ -8,6 +8,7 @@ import { SqliteSceneStore } from '@pascal-app/mcp/storage'
 import { apiGraphSchema } from './graph-schema'
 import { orbitView, propertyInput, surfaceView, wallView } from './property-rooms'
 import { blankRoom, saveProperty } from './property-scenes'
+import { STARTER_FLOOR } from './room-reset'
 
 const room = { number: 1, width: 4, length: 5, height: 2.6 }
 test('positive finite measurements and bounded count', () => {
@@ -16,6 +17,10 @@ test('positive finite measurements and bounded count', () => {
     expect(propertyInput.safeParse({ rooms: [{ ...room, width: n }] }).success).toBe(false)
   }
   expect(propertyInput.safeParse({ rooms: [] }).success).toBe(false)
+})
+test('a new room starts with the wood starter floor', () => {
+  const slab = Object.values(blankRoom(room).nodes).find((n) => n.type === 'slab')!
+  expect(slab.slots).toEqual({ surface: STARTER_FLOOR })
 })
 test('native envelope has measured clear height and internal spans', () => {
   const graph = blankRoom(room)

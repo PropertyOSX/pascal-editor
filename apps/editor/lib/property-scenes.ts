@@ -13,6 +13,7 @@ import { reconcileLevelStructure } from '@pascal-app/core/structure-kernel'
 import type { SceneOperations } from '@pascal-app/mcp/operations'
 import { apiGraphSchema } from './graph-schema'
 import { propertyInput, type RoomInfo, roomInfo } from './property-rooms'
+import { STARTER_FLOOR } from './room-reset'
 
 export function blankRoom(input: RoomInfo) {
   const info = roomInfo.parse(input)
@@ -56,6 +57,7 @@ export function blankRoom(input: RoomInfo) {
       if (node.parentId === level.id && !level.children.includes(childId))
         level.children.push(childId)
       if (node.type === 'zone') node.name = `Room ${info.number}`
+      if (node.type === 'slab') node.slots = { ...node.slots, surface: STARTER_FLOOR }
     } else if (patch.op === 'update') {
       Object.assign(nodes[patch.id]!, patch.data)
     } else throw Error('Unexpected removal in a blank room')

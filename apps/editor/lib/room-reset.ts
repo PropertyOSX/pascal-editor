@@ -15,6 +15,9 @@ const WALL_FINISH_FIELDS = [
 ]
 const SURFACE_FINISH_FIELDS = ['material', 'materialPreset', 'slots', 'regions']
 
+// New rooms start with a real wood floor, not Pascal's flat default colour; a reset puts it back.
+export const STARTER_FLOOR = 'library:wood-hungarianparquet10'
+
 const without = (node: Json, fields: string[]): Json =>
   Object.fromEntries(Object.entries(node).filter(([key]) => !fields.includes(key)))
 
@@ -48,8 +51,9 @@ export function resetRoomGraph<G extends { nodes: object }>(scene: G): G {
     if (removed.has(id)) continue
     let next: Json = node
     if (node.type === 'wall') next = without(node, WALL_FINISH_FIELDS)
-    else if (node.type === 'slab' || node.type === 'ceiling')
-      next = without(node, SURFACE_FINISH_FIELDS)
+    else if (node.type === 'slab')
+      next = { ...without(node, SURFACE_FINISH_FIELDS), slots: { surface: STARTER_FLOOR } }
+    else if (node.type === 'ceiling') next = without(node, SURFACE_FINISH_FIELDS)
     else if (node.type === 'zone') next = clearZone(node)
     if (Array.isArray(next.children))
       next = { ...next, children: next.children.filter((child) => !removed.has(String(child))) }
