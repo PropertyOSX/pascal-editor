@@ -22,11 +22,11 @@ THREE_TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 
 
 # Sun elevation/rotation in degrees, sun colour and strength, sky strength, window light power (W), exposure.
 TIMES = {
-    'morning': dict(elevation=14, rotation=100, sun=(1.0, 0.82, 0.62), sun_power=2.0, sky=0.22, window=240, exposure=-0.4, pane=14.0),
-    'midday': dict(elevation=55, rotation=210, sun=(1.0, 0.97, 0.92), sun_power=3.0, sky=0.4, window=420, exposure=-0.9, pane=22.0),
-    'evening': dict(elevation=6, rotation=255, sun=(1.0, 0.55, 0.28), sun_power=2.0, sky=0.07, window=140, exposure=-0.3, pane=9.0),
-    'overcast': dict(elevation=70, rotation=210, sun=None, sun_power=0.0, sky=0.55, window=300, exposure=-0.6, pane=12.0),
-    'night': dict(elevation=-20, rotation=210, sun=None, sun_power=0.0, sky=0.01, window=0, exposure=0.4, pane=0.08),
+    'morning': dict(elevation=14, rotation=100, sun=(1.0, 0.82, 0.62), sun_power=2.0, sky=0.22, window=240, exposure=-0.4),
+    'midday': dict(elevation=55, rotation=210, sun=(1.0, 0.97, 0.92), sun_power=3.0, sky=0.4, window=420, exposure=-0.9),
+    'evening': dict(elevation=6, rotation=255, sun=(1.0, 0.55, 0.28), sun_power=2.0, sky=0.07, window=140, exposure=-0.3),
+    'overcast': dict(elevation=70, rotation=210, sun=None, sun_power=0.0, sky=0.55, window=300, exposure=-0.6),
+    'night': dict(elevation=-20, rotation=210, sun=None, sun_power=0.0, sky=0.01, window=0, exposure=0.4),
 }
 # Light colour, watts per fitting, fittings per 6 square metres of floor.
 LAMPS = {
@@ -177,7 +177,8 @@ def add_light(kind, location, rotation, color, power, size=(1.0, 1.0), spot=None
     return obj
 
 
-def add_daylight(time, low, high, camera_position, window_light=True):
+def add_daylight(time, low, high, camera_position, items):
+    """Sun and sky, plus big soft lights set up like a photographer would: a key from the camera's left where a window would be, a weak fill from the right."""
     preset = TIMES[time]
     if preset['sun']:
         sun = bpy.data.lights.new('sun', 'SUN')
@@ -187,20 +188,28 @@ def add_daylight(time, low, high, camera_position, window_light=True):
         obj = bpy.data.objects.new('sun', sun)
         obj.rotation_euler = (math.radians(90 - preset['elevation']), 0, math.radians(preset['rotation']))
         bpy.context.scene.collection.objects.link(obj)
-    if preset['window'] <= 0 or not window_light:
+    if preset['window'] <= 0:
         return
-    # A tall soft panel on the wall to the camera's left, like light coming through a window.
-    centre = (low + high) / 2
-    to_camera = camera_position - centre
-    left = Vector((-to_camera.y, to_camera.x, 0)).normalized()
-    half = Vector(((high.x - low.x) / 2, (high.y - low.y) / 2, 0))
-    reach = min(abs(left.x) * half.x + abs(left.y) * half.y, max(half.x, half.y))
-    spot = centre + left * (reach - 0.15)
-    spot.z = min(1.5, high.z * 0.6)
-    direction = -left
-    rotation = direction.to_track_quat('-Z', 'Y').to_euler()
+    points = [c for o in items for c in corners(o)] or [(low + high) / 2]
+    target = sum(points, Vector()) / len(points)
+    target.z = 0.7
+    to_camera = Vector((camera_position.x - target.x, camera_position.y - target.y, 0))
+    if to_camera.length < 0.01:
+        return
+    to_camera.normalize()
+    left = Vector((-to_camera.y, to_camera.x, 0))
+    reach = max(high.x - low.x, high.y - low.y) / 2
     color = preset['sun'] or (0.85, 0.92, 1.0)
-    add_light('AREA', spot, rotation, color, preset['window'], size=(2.4, 1.5))
+    for side, power, size in ((1, preset['window'], (3.2, 2.2)), (-1, preset['window'] * 0.22, (4.0, 3.0))):
+        place = target + left * side * min(reach * 0.8, 3.5) + to_camera * 1.0
+        place.x = min(max(place.x, low.x + 0.25), high.x - 0.25)
+        place.y = min(max(place.y, low.y + 0.25), high.y - 0.25)
+        place.z = min(2.0, high.z * 0.75)
+        light = add_light(
+            'AREA', place, (target - place).to_track_quat('-Z', 'Y').to_euler(),
+            color if side > 0 else (0.9, 0.93, 1.0), power, size=size,
+        )
+        light.visible_camera = False
 
 
 def add_lamps(lamps, low, high, items):
@@ -222,6 +231,77 @@ def add_lamps(lamps, low, high, items):
         y = low.y + depth * (j + 0.5) / rows
         add_light('AREA', Vector((x, y, ceiling)), (0, 0, 0), spec['color'], spec['watts'], size=(0.8, 0.8))
 
+
+
+def add_realism(low, high):
+    """Imperfections that make surfaces read as real: rounded edges catching light, uneven shine, and the soft sheen of fabric and leather."""
+    done = set()
+    for obj in bpy.data.objects:
+        if obj.type != 'MESH':
+            continue
+        furniture = kind_of(obj) == 'item'
+        for slot in obj.material_slots:
+            material = slot.material
+            if material is None or not material.use_nodes or material.name in done:
+                continue
+            done.add(material.name)
+            nodes, links = material.node_tree.nodes, material.node_tree.links
+            for shader in [n for n in nodes if n.type == 'BSDF_PRINCIPLED']:
+                bevel = nodes.new('ShaderNodeBevel')
+                bevel.inputs['Radius'].default_value = 0.004 if furniture else 0.002
+                bevel.samples = 4
+                normal = shader.inputs['Normal']
+                if normal.is_linked:
+                    links.new(normal.links[0].from_socket, bevel.inputs['Normal'])
+                links.new(bevel.outputs['Normal'], normal)
+                if not furniture:
+                    continue
+                rough = shader.inputs['Roughness']
+                if not rough.is_linked:
+                    coords = nodes.new('ShaderNodeTexCoord')
+                    noise = nodes.new('ShaderNodeTexNoise')
+                    noise.inputs['Scale'].default_value = 35.0
+                    noise.inputs['Detail'].default_value = 6.0
+                    spread = nodes.new('ShaderNodeMapRange')
+                    base = rough.default_value
+                    spread.inputs['To Min'].default_value = max(0.0, base - 0.12)
+                    spread.inputs['To Max'].default_value = min(1.0, base + 0.12)
+                    links.new(coords.outputs['Object'], noise.inputs['Vector'])
+                    links.new(noise.outputs['Fac'], spread.inputs['Value'])
+                    links.new(spread.outputs['Result'], rough)
+                if shader.inputs['Metallic'].default_value < 0.1 and shader.inputs['Roughness'].default_value > 0.0:
+                    shader.inputs['Sheen Weight'].default_value = 0.4
+                    shader.inputs['Sheen Roughness'].default_value = 0.4
+
+
+def add_lens_effects(path):
+    """Faint bloom around bright areas, slightly darker corners and a touch of film grain, applied to the finished picture."""
+    import numpy as np
+
+    image = bpy.data.images.load(path)
+    width, height = image.size
+    pixels = np.array(image.pixels[:], dtype=np.float32).reshape(height, width, 4)
+    rgb = pixels[..., :3]
+
+    glow = bpy.data.images.new('glow', width, height)
+    bright = np.clip(rgb - 0.78, 0, None)
+    glow.pixels = np.dstack([bright, pixels[..., 3:]]).ravel()
+    glow.scale(max(8, width // 24), max(8, height // 24))
+    glow.scale(width, height)
+    soft = np.array(glow.pixels[:], dtype=np.float32).reshape(height, width, 4)[..., :3]
+    rgb = rgb + soft * 0.9
+
+    y, x = np.mgrid[0:height, 0:width]
+    edge = np.hypot((x / width - 0.5) * 1.1, (y / height - 0.5) * 1.3)
+    rgb = rgb * (1.0 - 0.28 * np.clip(edge - 0.25, 0, None) ** 1.6 / 0.55)[..., None]
+
+    noise = np.random.default_rng(7).normal(0.0, 0.008, (height, width, 1)).astype(np.float32)
+    rgb = np.clip(rgb + noise, 0, 1)
+
+    image.pixels = np.dstack([rgb, pixels[..., 3:]]).ravel()
+    image.filepath_raw = path
+    image.file_format = 'PNG'
+    image.save()
 
 
 def paint(name, color, roughness=0.5, **inputs):
@@ -291,145 +371,6 @@ def rug(items, low, high):
     tree.links.new(noise.outputs['Fac'], bump.inputs['Height'])
     tree.links.new(bump.outputs['Normal'], tree.nodes['Principled BSDF'].inputs['Normal'])
     solid_box('rug', lo, hi, material)
-
-
-def window(camera_position, low, high):
-    """A bright window with a frame and sheer curtains on the wall in front of the camera. Returns whether one was added."""
-    centre = (low + high) / 2
-    forward = Vector((centre.x - camera_position.x, centre.y - camera_position.y, 0))
-    if forward.length < 0.01:
-        return False
-    forward.normalize()
-    # The wall the camera faces: pick the axis the view looks along most.
-    along_x = abs(forward.x) >= abs(forward.y)
-    sign = 1 if (forward.x if along_x else forward.y) > 0 else -1
-    wall_length = (high.y - low.y) if along_x else (high.x - low.x)
-    if wall_length < 2.4:
-        return False
-    sill, width, height = 0.9, min(1.8, wall_length * 0.45), 1.4
-    top = min(sill + height, high.z - 0.35)
-    along_centre = (centre.y if along_x else centre.x)
-    depth = (high.x if sign > 0 else low.x) if along_x else (high.y if sign > 0 else low.y)
-    inward = -sign * 0.004
-
-    def at(a, b, z):
-        return Vector((depth + inward, a, z)) if along_x else Vector((a, depth + inward, z))
-
-    a0, a1 = along_centre - width / 2, along_centre + width / 2
-    # Luminous sky pane: it is the window and, at the same time, the light that comes through it.
-    mesh = bpy.data.meshes.new('window-sky')
-    pane = bmesh.new()
-    verts = [pane.verts.new(at(a, 0, z)) for a, z in ((a0, sill), (a1, sill), (a1, top), (a0, top))]
-    for v, (u, w) in zip(verts, ((0, 0), (1, 0), (1, 1), (0, 1))):
-        v.co = at(a0 + (a1 - a0) * u, 0, sill + (top - sill) * w)
-    pane.faces.new(verts)
-    uv = pane.loops.layers.uv.new('uv')
-    for face in pane.faces:
-        for loop, (u, w) in zip(face.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
-            loop[uv].uv = (u, w)
-    pane.faces.ensure_lookup_table()
-    pane.to_mesh(mesh)
-    pane.free()
-    sky = bpy.data.objects.new('window-sky', mesh)
-    bpy.context.scene.collection.objects.link(sky)
-    mat = bpy.data.materials.new('window-sky')
-    mat.use_nodes = True
-    tree = mat.node_tree
-    tree.nodes.clear()
-    coords = tree.nodes.new('ShaderNodeTexCoord')
-    split = tree.nodes.new('ShaderNodeSeparateXYZ')
-    ramp = tree.nodes.new('ShaderNodeValToRGB')
-    noise = tree.nodes.new('ShaderNodeTexNoise')
-    noise.inputs['Scale'].default_value = 7
-    noise.inputs['Detail'].default_value = 6
-    mix = tree.nodes.new('ShaderNodeMix')
-    mix.data_type = 'RGBA'
-    foliage = tree.nodes.new('ShaderNodeValToRGB')
-    emit = tree.nodes.new('ShaderNodeEmission')
-    out = tree.nodes.new('ShaderNodeOutputMaterial')
-    tree.links.new(coords.outputs['UV'], split.inputs['Vector'])
-    tree.links.new(coords.outputs['UV'], noise.inputs['Vector'])
-    ramp.color_ramp.elements[0].color = (1.0, 0.96, 0.9, 1)
-    ramp.color_ramp.elements[1].color = (0.42, 0.62, 1.0, 1)
-    tree.links.new(split.outputs['Y'], ramp.inputs['Fac'])
-    # Soft green foliage in the lower part of the view, so it does not look like a blank light.
-    foliage.color_ramp.elements[0].position = 0.5
-    foliage.color_ramp.elements[0].color = (0, 0, 0, 1)
-    foliage.color_ramp.elements[1].position = 0.62
-    foliage.color_ramp.elements[1].color = (1, 1, 1, 1)
-    tree.links.new(noise.outputs['Fac'], foliage.inputs['Fac'])
-    mix.inputs['B'].default_value = (0.25, 0.4, 0.2, 1)
-    tree.links.new(ramp.outputs['Color'], mix.inputs['A'])
-    tree.links.new(foliage.outputs['Color'], mix.inputs['Factor'])
-    tree.links.new(mix.outputs['Result'], emit.inputs['Color'])
-    tree.links.new(emit.outputs['Emission'], out.inputs['Surface'])
-    sky.data.materials.append(mat)
-    sky['sky_emission'] = emit.name
-    sky['staging'] = True
-    # Frame, cross bars and sill.
-    white = paint('window-frame', (0.92, 0.92, 0.9), 0.4)
-    bar = 0.05
-
-    def piece(a_lo, a_hi, z_lo, z_hi, push=0.02):
-        p0, p1 = at(a_lo, 0, z_lo), at(a_hi, 0, z_hi)
-        d = Vector((0, 0, 0))
-        d.x, d.y = ((-sign * push, 0) if along_x else (0, -sign * push))
-        lo = Vector((min(p0.x, p1.x, p0.x + d.x), min(p0.y, p1.y, p0.y + d.y), z_lo))
-        hi = Vector((max(p0.x, p1.x, p0.x + d.x), max(p0.y, p1.y, p0.y + d.y), z_hi))
-        if along_x:
-            lo.y, hi.y = a_lo, a_hi
-        else:
-            lo.x, hi.x = a_lo, a_hi
-        solid_box('window-frame', lo, hi, white)
-
-    piece(a0 - bar, a0, sill - bar, top + bar)
-    piece(a1, a1 + bar, sill - bar, top + bar)
-    piece(a0 - bar, a1 + bar, sill - bar, sill)
-    piece(a0 - bar, a1 + bar, top, top + bar)
-    piece((a0 + a1) / 2 - bar / 2, (a0 + a1) / 2 + bar / 2, sill, top)
-    piece(a0, a1, (sill + top) / 2 - bar / 2, (sill + top) / 2 + bar / 2)
-    piece(a0 - 0.12, a1 + 0.12, sill - bar - 0.025, sill - bar, push=0.09)
-    # Sheer curtains either side, falling from near the ceiling to the floor in soft folds.
-    for side in (-1, 1):
-        edge = a0 - 0.08 if side < 0 else a1 + 0.08
-        panel = bpy.data.meshes.new('curtain')
-        grid = bmesh.new()
-        cols, rows, span = 14, 2, 0.55
-        zs = (0.07, high.z - 0.12)
-        rings = []
-        for z in zs:
-            ring = []
-            for i in range(cols + 1):
-                a = edge + side * span * i / cols
-                fold = 0.035 * math.sin(i * 1.8)
-                p = at(a, 0, z)
-                p.x, p.y = (p.x - sign * (0.06 + fold), p.y) if along_x else (p.x, p.y - sign * (0.06 + fold))
-                ring.append(grid.verts.new(p))
-            rings.append(ring)
-        for i in range(cols):
-            grid.faces.new((rings[0][i], rings[0][i + 1], rings[1][i + 1], rings[1][i]))
-        grid.to_mesh(panel)
-        grid.free()
-        obj = bpy.data.objects.new('curtain', panel)
-        bpy.context.scene.collection.objects.link(obj)
-        cloth = bpy.data.materials.new('curtain')
-        cloth.use_nodes = True
-        t = cloth.node_tree
-        t.nodes.clear()
-        diffuse = t.nodes.new('ShaderNodeBsdfDiffuse')
-        diffuse.inputs['Color'].default_value = (0.9, 0.87, 0.82, 1)
-        translucent = t.nodes.new('ShaderNodeBsdfTranslucent')
-        translucent.inputs['Color'].default_value = (0.95, 0.92, 0.86, 1)
-        blend = t.nodes.new('ShaderNodeMixShader')
-        blend.inputs['Fac'].default_value = 0.6
-        o = t.nodes.new('ShaderNodeOutputMaterial')
-        t.links.new(diffuse.outputs['BSDF'], blend.inputs[1])
-        t.links.new(translucent.outputs['BSDF'], blend.inputs[2])
-        t.links.new(blend.outputs['Shader'], o.inputs['Surface'])
-        panel.materials.append(cloth)
-        cloth.use_backface_culling = False
-        obj['staging'] = True
-    return sky
 
 
 def look_at(position, target):
@@ -516,31 +457,30 @@ def main(argv):
             obj.visible_shadow = False
             obj.visible_camera = inside
 
-    sky = None
     if args.staging == 'on':
         glossy_floor()
         if rectangular and not openings:
             skirting(low, high)
         rug(items, low, high)
-        if rectangular and 'window' not in openings:
-            sky = window(camera.location, low, high)
-        if sky:
-            emission = sky.data.materials[0].node_tree.nodes[sky['sky_emission']]
-            emission.inputs['Strength'].default_value = TIMES[args.time]['pane']
         if items and args.camera == 'catalogue':
             camera_data.dof.use_dof = True
             camera_data.dof.focus_distance = max(0.5, (sum((c for o in items for c in corners(o)), Vector()) / (8 * len(items)) - camera.location).length)
             camera_data.dof.aperture_fstop = 5.6
         bpy.context.view_layer.update()
 
+    if args.staging == 'on':
+        add_realism(low, high)
     build_world(args.time)
-    add_daylight(args.time, low, high, camera.location, window_light=not sky)
+    add_daylight(args.time, low, high, camera.location, items)
     add_lamps(args.lamps, low, high, items)
 
     scene.render.engine = 'CYCLES'
     cycles = scene.cycles
     cycles.samples = args.samples
     cycles.use_denoising = True
+    cycles.max_bounces = 12
+    cycles.sample_clamp_indirect = 10.0
+    cycles.adaptive_threshold = 0.01
     cycles.denoiser = 'OPENIMAGEDENOISE'
     cycles.device = 'CPU'
     prefs = bpy.context.preferences.addons.get('cycles')
@@ -562,6 +502,8 @@ def main(argv):
     scene.render.image_settings.file_format = 'PNG'
     scene.render.filepath = args.out
     bpy.ops.render.render(write_still=True)
+    if args.staging == 'on':
+        add_lens_effects(args.out)
 
 
 if __name__ == '__main__':
