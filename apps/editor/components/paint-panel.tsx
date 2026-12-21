@@ -5,6 +5,7 @@ import { MaterialPaintPanel, useEditor } from '@pascal-app/editor'
 import { useEffect } from 'react'
 import { activatePaintMode } from '@/lib/build-palette'
 import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
+import { OpenCatalogue } from './open-catalogue'
 
 /**
  * Paint rail panel — the home for material painting, as in the community
@@ -24,6 +25,7 @@ export function PaintPanel() {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto p-3">
+      <OpenCatalogue tab="paint" />
       {materials.length > 0 && (
         <section className="mb-3 shrink-0">
           <h3 className="mb-1 font-medium text-xs">Cocoon</h3>

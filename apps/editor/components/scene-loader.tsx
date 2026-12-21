@@ -39,6 +39,8 @@ import { STUDIO_PAINTS } from '@/lib/studio-paints'
 import { usePublishedCatalogue, useRoomCatalogue } from '@/lib/use-published-catalogue'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { Basket, ItemPriceLabels } from './basket'
+import { Brochure } from './brochure'
+import { OpenCatalogue } from './open-catalogue'
 import { BuildTab } from './build-tab'
 import { Curtain, CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
@@ -76,7 +78,14 @@ registerLibraryMaterials(STUDIO_PAINTS)
 function EditorItemsPanel() {
   const { assets: published } = usePublishedCatalogue()
   const items = useMemo(() => [...PANEL_ITEMS, ...published], [published])
-  return <ItemsPanel items={items} showSourceFilter={false} showTagFilters={false} />
+  return (
+    <div className="flex h-full flex-col">
+      <OpenCatalogue tab="items" />
+      <div className="min-h-0 flex-1">
+        <ItemsPanel items={items} showSourceFilter={false} showTagFilters={false} />
+      </div>
+    </div>
+  )
 }
 
 const SIDEBAR_TABS: (Omit<SidebarTab, 'label'> & {
@@ -522,6 +531,7 @@ function SceneEditor({
                 <NavPanel room={room} />
               </CurtainFreeze>
               <Basket room={room} />
+              <Brochure />
             </>
           ) : (
             <PoolSectionBanner />
