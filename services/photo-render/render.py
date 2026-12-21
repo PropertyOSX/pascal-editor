@@ -95,6 +95,25 @@ def switch_off_structure_glow():
                     node.inputs['Emission Strength'].default_value = 0.0
 
 
+def report_materials():
+    """One log line per furniture material as it arrived from the studio, so lost colours can be traced to the export."""
+    seen = set()
+    for obj in bpy.data.objects:
+        if obj.type != 'MESH' or kind_of(obj) != 'item':
+            continue
+        for slot in obj.material_slots:
+            material = slot.material
+            if material is None or material.name in seen or not material.use_nodes:
+                continue
+            seen.add(material.name)
+            shader = next((n for n in material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+            if shader is None:
+                continue
+            base = shader.inputs['Base Color']
+            colour = '#' + ''.join('%02x' % round(255 * min(1.0, 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055)) for c in base.default_value[:3])
+            print(f'MATERIAL item={obj.name!r} material={material.name!r} colour={colour} texture={base.is_linked}', flush=True)
+
+
 def corners(obj):
     return [obj.matrix_world @ Vector(c) for c in obj.bound_box]
 
@@ -270,7 +289,14 @@ def add_realism(low, high):
                     links.new(noise.outputs['Fac'], spread.inputs['Value'])
                     links.new(spread.outputs['Result'], rough)
                 if shader.inputs['Metallic'].default_value < 0.1 and shader.inputs['Roughness'].default_value > 0.0:
-                    shader.inputs['Sheen Weight'].default_value = 0.4
+                    # Sheen in the material's own colour: a white sheen bleaches pale fabrics to grey-white.
+                    base = shader.inputs['Base Color']
+                    tint = shader.inputs['Sheen Tint']
+                    if base.is_linked:
+                        links.new(base.links[0].from_socket, tint)
+                    else:
+                        tint.default_value = base.default_value
+                    shader.inputs['Sheen Weight'].default_value = 0.2
                     shader.inputs['Sheen Roughness'].default_value = 0.4
 
 
@@ -284,12 +310,12 @@ def add_lens_effects(path):
     rgb = pixels[..., :3]
 
     glow = bpy.data.images.new('glow', width, height)
-    bright = np.clip(rgb - 0.78, 0, None)
+    bright = np.clip(rgb - 0.92, 0, None)
     glow.pixels = np.dstack([bright, pixels[..., 3:]]).ravel()
     glow.scale(max(8, width // 24), max(8, height // 24))
     glow.scale(width, height)
     soft = np.array(glow.pixels[:], dtype=np.float32).reshape(height, width, 4)[..., :3]
-    rgb = rgb + soft * 0.9
+    rgb = rgb + soft * 0.5
 
     y, x = np.mgrid[0:height, 0:width]
     edge = np.hypot((x / width - 0.5) * 1.1, (y / height - 0.5) * 1.3)
@@ -373,6 +399,19 @@ def rug(items, low, high):
     solid_box('rug', lo, hi, material)
 
 
+def seal_ceiling(low, high, inside):
+    """Close the room at the top so sky and sun cannot pour in. From outside (a view from above) the camera sees through it."""
+    ceilings = [o for o in bpy.data.objects if o.type == 'MESH' and kind_of(o) == 'ceiling']
+    if not ceilings:
+        lid = solid_box('ceiling-seal', Vector((low.x - 0.2, low.y - 0.2, high.z)), Vector((high.x + 0.2, high.y + 0.2, high.z + 0.05)),
+                        paint('ceiling', (0.88, 0.87, 0.85), 0.9))
+        lid['kind'] = 'ceiling'
+        ceilings = [lid]
+    for obj in ceilings:
+        obj.visible_shadow = True
+        obj.visible_camera = inside
+
+
 def look_at(position, target):
     rotation = (target - position).to_track_quat('-Z', 'Y').to_matrix().to_4x4()
     return Matrix.Translation(position) @ rotation
@@ -430,6 +469,7 @@ def main(argv):
     bpy.ops.import_scene.gltf(filepath=args.glb)
     remove_doubled_faces()
     switch_off_structure_glow()
+    report_materials()
 
     scene = bpy.context.scene
     scene.render.resolution_x = args.width
@@ -451,11 +491,7 @@ def main(argv):
     bpy.context.view_layer.update()
 
     inside = low.x < camera.location.x < high.x and low.y < camera.location.y < high.y and camera.location.z < high.z
-    for obj in bpy.data.objects:
-        if obj.type == 'MESH' and kind_of(obj) == 'ceiling':
-            # Light passes through the ceiling; it is only seen from inside the room.
-            obj.visible_shadow = False
-            obj.visible_camera = inside
+    seal_ceiling(low, high, inside)
 
     if args.staging == 'on':
         glossy_floor()
@@ -465,7 +501,7 @@ def main(argv):
         if items and args.camera == 'catalogue':
             camera_data.dof.use_dof = True
             camera_data.dof.focus_distance = max(0.5, (sum((c for o in items for c in corners(o)), Vector()) / (8 * len(items)) - camera.location).length)
-            camera_data.dof.aperture_fstop = 5.6
+            camera_data.dof.aperture_fstop = 11
         bpy.context.view_layer.update()
 
     if args.staging == 'on':

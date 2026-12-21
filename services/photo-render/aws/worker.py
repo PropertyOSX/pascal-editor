@@ -46,6 +46,9 @@ def main(env=os.environ, s3=None, run=subprocess.run):
                 ],
                 capture_output=True, text=True, timeout=seconds,
             )
+            for line in (getattr(done, 'stdout', '') or '').splitlines():
+                if line.startswith('MATERIAL '):
+                    print(line)
             if done.returncode != 0 or not picture.exists():
                 print(done.stderr[-2000:], file=sys.stderr)
                 status('failed', 'The render did not finish.')
