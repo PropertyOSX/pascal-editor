@@ -118,6 +118,7 @@ def valid_request(body):
         'height': body['height'],
         'bytes': body['bytes'],
         'look': look,
+        'kind': 'walkthrough' if body.get('kind') == 'walkthrough' else 'photo',
     }
 
 
@@ -188,6 +189,10 @@ def create_job(s, body, now):
     return reply(200, {'jobId': job_id, 'uploadUrl': url})
 
 
+# A walkthrough uses a smaller machine, so three rooms fit in the account's 30 vCPUs at the same time.
+WALKTHROUGH_SIZE = {'cpu': '8192', 'memory': '16384'}
+
+
 def start_task(s, job_id, now):
     """Start the Fargate task for a queued job, once. Returns True if a task is running for it."""
     marker = {'S': f'start#{job_id}'}
@@ -201,6 +206,8 @@ def start_task(s, job_id, now):
         if error.response['Error']['Code'] == 'ConditionalCheckFailedException':
             return True
         raise
+    request = read_json(s, f'jobs/{job_id}/request.json') or {}
+    size = WALKTHROUGH_SIZE if request.get('kind') == 'walkthrough' else {}
     try:
         run = aws.ecs.run_task(
             cluster=s['cluster'],
@@ -215,6 +222,7 @@ def start_task(s, job_id, now):
                 }
             },
             overrides={
+                **size,
                 'containerOverrides': [
                     {
                         'name': 'render',
@@ -258,12 +266,16 @@ def job_status(s, job_id, now):
         return reply(404, {'error': 'not_found'})
     if status['state'] == 'queued':
         start_task(s, job_id, now)
-    if status['state'] in ('queued', 'rendering') and now - status.get('updated', now) > s['job_seconds'] + 300:
+    # Waiting in line is allowed to take longer than drawing: only so many rooms fit at once.
+    limit = s['job_seconds'] + 300 if status['state'] == 'rendering' else 3600
+    if status['state'] in ('queued', 'rendering') and now - status.get('updated', now) > limit:
         status = {'state': 'failed', 'error': 'The render took too long.', 'updated': now}
         write_json(s, f'jobs/{job_id}/status.json', status)
     body = {'state': status['state']}
     if status.get('error'):
         body['error'] = status['error']
+    if isinstance(status.get('progress'), (int, float)):
+        body['progress'] = status['progress']
     return reply(200, body)
 
 
@@ -271,9 +283,14 @@ def job_image(s, job_id):
     status = read_json(s, f'jobs/{job_id}/status.json')
     if status is None or status['state'] != 'done':
         return reply(409, {'error': 'not_ready'})
+    page = status.get('file') == 'walkthrough.html'
     url = aws.s3.generate_presigned_url(
         'get_object',
-        Params={'Bucket': s['bucket'], 'Key': f'jobs/{job_id}/picture.png', 'ResponseContentType': 'image/png'},
+        Params={
+            'Bucket': s['bucket'],
+            'Key': f'jobs/{job_id}/' + ('walkthrough.html' if page else 'picture.png'),
+            'ResponseContentType': 'text/html; charset=utf-8' if page else 'image/png',
+        },
         ExpiresIn=300,
     )
     return {'statusCode': 302, 'headers': {'location': url, 'cache-control': 'no-store'}, 'body': ''}

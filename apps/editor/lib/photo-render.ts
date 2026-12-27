@@ -10,6 +10,8 @@ export type PhotoPose = {
 
 export type PhotoStatus = {
   state: 'queued' | 'rendering' | 'done' | 'failed'
+  /** 0 to 1, when the service reports it. */
+  progress?: number
   error?: string
 }
 
@@ -87,9 +89,67 @@ export type PhotoJobInput = {
   height: number
   sceneId: string
   look: PhotoLook
+  /** A picture, or the whole room as a 3D page. */
+  kind?: 'photo' | 'walkthrough'
 }
 
 const JOB_ID = /^[A-Za-z0-9_-]{8,64}$/
+
+/** Send the room and return the id of the job making its picture or 3D page. */
+export async function startRenderJob(
+  input: PhotoJobInput,
+  deps: Pick<Deps, 'fetch'>,
+  signal: AbortSignal,
+): Promise<string> {
+  const started = await deps.fetch('/api/photo-render', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sceneId: input.sceneId,
+      pose: input.pose,
+      width: input.width,
+      height: input.height,
+      bytes: input.glb.byteLength,
+      look: input.look,
+      kind: input.kind ?? 'photo',
+    }),
+    signal,
+  })
+  if (started.status === 503) throw new PhotoNotConnected()
+  if (!started.ok) throw new Error(await errorText(started, 'Could not start the photo render.'))
+  const job = (await started.json()) as { jobId?: string; uploadUrl?: string }
+  if (!(job.jobId && JOB_ID.test(job.jobId) && job.uploadUrl?.startsWith('https://'))) {
+    throw new Error('The photo service sent an unexpected reply.')
+  }
+
+  if (signal.aborted) throw new PhotoCancelled()
+  const uploaded = await deps.fetch(job.uploadUrl, {
+    method: 'PUT',
+    headers: { 'content-type': 'model/gltf-binary' },
+    body: input.glb,
+    signal,
+  })
+  if (!uploaded.ok) throw new Error('Could not send the room to the photo service.')
+  return job.jobId
+}
+
+/** Where a job has got to. */
+export async function renderJobStatus(
+  jobId: string,
+  deps: Pick<Deps, 'fetch'>,
+  signal: AbortSignal,
+): Promise<PhotoStatus> {
+  const reply = await deps.fetch(`/api/photo-render?job=${encodeURIComponent(jobId)}`, {
+    cache: 'no-store',
+    signal,
+  })
+  if (!reply.ok) throw new Error(await errorText(reply, 'Could not check the render.'))
+  return (await reply.json()) as PhotoStatus
+}
+
+/** The finished 3D page: a redirect to a short-lived link in the service's own storage. */
+export const walkthroughUrl = (jobId: string) =>
+  `/api/photo-render?job=${encodeURIComponent(jobId)}&walkthrough=1`
 
 /** Send the room, poll until the render is done, and return the picture. */
 export async function runPhotoJob(
@@ -103,47 +163,19 @@ export async function runPhotoJob(
     if (signal.aborted) throw new PhotoCancelled()
   }
 
-  const started = await deps.fetch('/api/photo-render', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      sceneId: input.sceneId,
-      pose: input.pose,
-      width: input.width,
-      height: input.height,
-      bytes: input.glb.byteLength,
-      look: input.look,
-    }),
-    signal,
-  })
-  if (started.status === 503) throw new PhotoNotConnected()
-  if (!started.ok) throw new Error(await errorText(started, 'Could not start the photo render.'))
-  const job = (await started.json()) as { jobId?: string; uploadUrl?: string }
-  if (!(job.jobId && JOB_ID.test(job.jobId) && job.uploadUrl?.startsWith('https://'))) {
-    throw new Error('The photo service sent an unexpected reply.')
-  }
-
-  stopIfCancelled()
-  const uploaded = await deps.fetch(job.uploadUrl, {
-    method: 'PUT',
-    headers: { 'content-type': 'model/gltf-binary' },
-    body: input.glb,
-    signal,
-  })
-  if (!uploaded.ok) throw new Error('Could not send the room to the photo service.')
-
+  const jobId = await startRenderJob(input, deps, signal)
   const begin = deps.now()
-  const statusUrl = `/api/photo-render?job=${encodeURIComponent(job.jobId)}`
   while (deps.now() - begin < timeoutMs) {
     stopIfCancelled()
     await deps.sleep(pollMs)
     stopIfCancelled()
-    const reply = await deps.fetch(statusUrl, { cache: 'no-store', signal })
-    if (!reply.ok) throw new Error(await errorText(reply, 'Could not check the photo render.'))
-    const status = (await reply.json()) as PhotoStatus
+    const status = await renderJobStatus(jobId, deps, signal)
     if (status.state === 'failed') throw new Error(status.error || 'The photo render failed.')
     if (status.state === 'done') {
-      const image = await deps.fetch(`${statusUrl}&image=1`, { cache: 'no-store', signal })
+      const image = await deps.fetch(`/api/photo-render?job=${encodeURIComponent(jobId)}&image=1`, {
+        cache: 'no-store',
+        signal,
+      })
       if (!image.ok) throw new Error('The picture could not be downloaded.')
       return image.blob()
     }

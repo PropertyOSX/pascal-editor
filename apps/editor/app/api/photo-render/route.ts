@@ -19,10 +19,9 @@ function service() {
 }
 
 const REFUSED: Record<string, string> = {
-  daily_limit_for_this_customer:
-    'You have used your 5 photo renders for today. Try again tomorrow.',
-  daily_limit_reached: 'Photo renders are very busy today. Please try again tomorrow.',
-  monthly_limit_reached: 'Photo renders are paused for now. Please try again later.',
+  daily_limit_for_this_customer: 'You have used your 5 renders for today. Try again tomorrow.',
+  daily_limit_reached: 'Renders are very busy today. Please try again tomorrow.',
+  monthly_limit_reached: 'Renders are paused for now. Please try again later.',
 }
 
 const call = (base: string, key: string, path: string, init?: RequestInit) =>
@@ -52,6 +51,7 @@ export async function POST(request: Request) {
   const pose = body.pose as { position?: unknown; quaternion?: unknown; fov?: unknown } | undefined
   const { width, height, bytes, sceneId } = body
   const look = validPhotoLook(body.look)
+  const kind = body.kind === 'walkthrough' ? 'walkthrough' : 'photo'
   const valid =
     look !== null &&
     typeof sceneId === 'string' &&
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
     const reply = await call(target.base, target.key, '/jobs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sceneId, customer, pose, width, height, bytes, look }),
+      body: JSON.stringify({ sceneId, customer, pose, width, height, bytes, look, kind }),
     })
     if (reply.status === 429) {
       const refused = (await reply.json().catch(() => null)) as { error?: string } | null
@@ -130,14 +130,34 @@ export async function GET(request: Request) {
         headers: { 'content-type': 'image/png', 'cache-control': 'no-store' },
       })
     }
+    if (params.get('walkthrough') === '1') {
+      const first = await call(target.base, target.key, `/jobs/${job}/image`)
+      const where = first.status === 302 ? first.headers.get('location') : null
+      const link = where ? new URL(where) : null
+      if (!(link?.protocol === 'https:' && link.hostname.endsWith('.amazonaws.com'))) {
+        return new Response('This 3D room has expired. Go back and make it again.', { status: 404 })
+      }
+      // The page is too big to pass through this server: the frame loads it from storage itself.
+      return new Response(null, {
+        status: 302,
+        headers: { location: link.href, 'cache-control': 'no-store' },
+      })
+    }
     const reply = await call(target.base, target.key, `/jobs/${job}`)
     if (!reply.ok)
       return NextResponse.json({ error: 'Could not check the render.' }, { status: 502 })
-    const status = (await reply.json()) as { state?: string; error?: string }
+    const status = (await reply.json()) as {
+      state?: string
+      error?: string
+      progress?: number
+    }
+    // The service hears about a finished upload a moment after the browser does.
+    if (status.state === 'waiting_for_upload') status.state = 'queued'
     const known = ['queued', 'rendering', 'done', 'failed'].includes(status.state ?? '')
     const state = known ? status.state : 'failed'
     return NextResponse.json({
       state,
+      ...(typeof status.progress === 'number' ? { progress: status.progress } : {}),
       ...(state === 'failed' ? { error: status.error ?? 'The photo render failed.' } : {}),
     })
   } catch {

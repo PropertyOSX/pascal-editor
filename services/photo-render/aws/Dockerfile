@@ -8,7 +8,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY render.py worker.py ./
+COPY render.py walkthrough.py worker.py ./
+COPY viewer/shell.html viewer/viewer.js viewer/
 
 RUN useradd --system --create-home render
 USER render

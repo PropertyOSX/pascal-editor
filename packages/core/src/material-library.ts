@@ -85,14 +85,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall', 'furniture'],
     description: 'Fine wood finish',
-    previewThumbnailUrl: '/material/wood/finewood_27/finewood_27_thumb.webp',
+    previewThumbnailUrl: '/material/wood/finewood_27/finewood_27_basecolor.webp',
     previewColor: '#a7753f',
     preset: {
       maps: {
-        albedoMap: '/material/wood/finewood_27/finewood_27_basecolor_512.ktx2',
-        aoMap: '/material/wood/finewood_27/finewood_27_ao_512.ktx2',
-        normalMap: '/material/wood/finewood_27/finewood_27_normal_512.ktx2',
-        roughnessMap: '/material/wood/finewood_27/finewood_27_roughness_512.ktx2',
+        albedoMap: '/material/wood/finewood_27/finewood_27_basecolor.webp',
+        aoMap: '/material/wood/finewood_27/finewood_27_ambientocclusion.webp',
+        normalMap: '/material/wood/finewood_27/finewood_27_normal.webp',
+        roughnessMap: '/material/wood/finewood_27/finewood_27_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -124,13 +124,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Wood plank finish',
-    previewThumbnailUrl: '/material/wood/floor_plank_1/floor_plank_1_thumb.webp',
+    previewThumbnailUrl: '/material/wood/floor_plank_1/floor_plank-diffuse.webp',
     previewColor: '#bf8552',
     preset: {
       maps: {
-        albedoMap: '/material/wood/floor_plank_1/floor_plank_1_basecolor_512.ktx2',
-        aoMap: '/material/wood/floor_plank_1/floor_plank_1_ao_512.ktx2',
-        normalMap: '/material/wood/floor_plank_1/floor_plank_1_normal_512.ktx2',
+        albedoMap: '/material/wood/floor_plank_1/floor_plank-diffuse.webp',
+        aoMap: '/material/wood/floor_plank_1/floor_plank-ao.webp',
+        normalMap: '/material/wood/floor_plank_1/floor_plank-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -162,13 +162,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/hungarian_parquet_10/hungarian_parquet_10_thumb.webp',
+    previewThumbnailUrl: '/material/wood/hungarian_parquet_10/Hungarian Parquet_10_baseColor.webp',
     previewColor: '#a87d50',
     preset: {
       maps: {
-        albedoMap: '/material/wood/hungarian_parquet_10/hungarian_parquet_10_basecolor_512.ktx2',
-        normalMap: '/material/wood/hungarian_parquet_10/hungarian_parquet_10_normal_512.ktx2',
-        roughnessMap: '/material/wood/hungarian_parquet_10/hungarian_parquet_10_roughness_512.ktx2',
+        albedoMap: '/material/wood/hungarian_parquet_10/Hungarian Parquet_10_baseColor.webp',
+        normalMap: '/material/wood/hungarian_parquet_10/Hungarian Parquet_10_normal.webp',
+        roughnessMap: '/material/wood/hungarian_parquet_10/Hungarian Parquet_10_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -200,13 +200,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/hungarian_parquet_2/hungarian_parquet_2_thumb.webp',
+    previewThumbnailUrl: '/material/wood/hungarian_parquet_2/Hungarian Parquet_2_baseColor.webp',
     previewColor: '#673021',
     preset: {
       maps: {
-        albedoMap: '/material/wood/hungarian_parquet_2/hungarian_parquet_2_basecolor_512.ktx2',
-        normalMap: '/material/wood/hungarian_parquet_2/hungarian_parquet_2_normal_512.ktx2',
-        roughnessMap: '/material/wood/hungarian_parquet_2/hungarian_parquet_2_roughness_512.ktx2',
+        albedoMap: '/material/wood/hungarian_parquet_2/Hungarian Parquet_2_baseColor.webp',
+        normalMap: '/material/wood/hungarian_parquet_2/Hungarian Parquet_2_normal.webp',
+        roughnessMap: '/material/wood/hungarian_parquet_2/Hungarian Parquet_2_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -238,13 +238,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/square_parquet_21/square_parquet_21_thumb.webp',
+    previewThumbnailUrl: '/material/wood/square_parquet_21/Square Pattern Parquet_21_baseColor.webp',
     previewColor: '#3f220f',
     preset: {
       maps: {
-        albedoMap: '/material/wood/square_parquet_21/square_parquet_21_basecolor_512.ktx2',
-        normalMap: '/material/wood/square_parquet_21/square_parquet_21_normal_512.ktx2',
-        roughnessMap: '/material/wood/square_parquet_21/square_parquet_21_roughness_512.ktx2',
+        albedoMap: '/material/wood/square_parquet_21/Square Pattern Parquet_21_baseColor.webp',
+        normalMap: '/material/wood/square_parquet_21/Square Pattern Parquet_21_normal.webp',
+        roughnessMap: '/material/wood/square_parquet_21/Square Pattern Parquet_21_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -276,15 +276,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/square_wood_parquet_23/square_wood_parquet_23_thumb.webp',
+    previewThumbnailUrl: '/material/wood/square_wood_parquet_23/Square Pattern Parquet_23_baseColor.webp',
     previewColor: '#7e4108',
     preset: {
       maps: {
         albedoMap:
-          '/material/wood/square_wood_parquet_23/square_wood_parquet_23_basecolor_512.ktx2',
-        normalMap: '/material/wood/square_wood_parquet_23/square_wood_parquet_23_normal_512.ktx2',
+          '/material/wood/square_wood_parquet_23/Square Pattern Parquet_23_baseColor.webp',
+        normalMap: '/material/wood/square_wood_parquet_23/Square Pattern Parquet_23_normal.webp',
         roughnessMap:
-          '/material/wood/square_wood_parquet_23/square_wood_parquet_23_roughness_512.ktx2',
+          '/material/wood/square_wood_parquet_23/Square Pattern Parquet_23_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -316,13 +316,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall', 'furniture'],
     description: 'Fine wood finish',
-    previewThumbnailUrl: '/material/wood/wood_fine/wood_fine_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wood_fine/wood_fine_1-diffuse.webp',
     previewColor: '#ba9a80',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wood_fine/wood_fine_basecolor_512.ktx2',
-        aoMap: '/material/wood/wood_fine/wood_fine_ao_512.ktx2',
-        normalMap: '/material/wood/wood_fine/wood_fine_normal_512.ktx2',
+        albedoMap: '/material/wood/wood_fine/wood_fine_1-diffuse.webp',
+        aoMap: '/material/wood/wood_fine/wood_fine_1-ao.webp',
+        normalMap: '/material/wood/wood_fine/wood_fine_1-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -354,13 +354,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall', 'furniture'],
     description: 'Fine wood finish',
-    previewThumbnailUrl: '/material/wood/wood_fine_11/wood_fine_11_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wood_fine_11/wood_fine_11-diffuse.webp',
     previewColor: '#f59d52',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wood_fine_11/wood_fine_11_basecolor_512.ktx2',
-        aoMap: '/material/wood/wood_fine_11/wood_fine_11_ao_512.ktx2',
-        normalMap: '/material/wood/wood_fine_11/wood_fine_11_normal_512.ktx2',
+        albedoMap: '/material/wood/wood_fine_11/wood_fine_11-diffuse.webp',
+        aoMap: '/material/wood/wood_fine_11/wood_fine_11-ao.webp',
+        normalMap: '/material/wood/wood_fine_11/wood_fine_11-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -392,13 +392,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall', 'furniture'],
     description: 'Fine wood finish',
-    previewThumbnailUrl: '/material/wood/wood_fine_13/wood_fine_13_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wood_fine_13/wood_fine_13-diffuse.webp',
     previewColor: '#e5a76f',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wood_fine_13/wood_fine_13_basecolor_512.ktx2',
-        aoMap: '/material/wood/wood_fine_13/wood_fine_13_ao_512.ktx2',
-        normalMap: '/material/wood/wood_fine_13/wood_fine_13_normal_512.ktx2',
+        albedoMap: '/material/wood/wood_fine_13/wood_fine_13-diffuse.webp',
+        aoMap: '/material/wood/wood_fine_13/wood_fine_13-ao.webp',
+        normalMap: '/material/wood/wood_fine_13/wood_fine_13-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -430,13 +430,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall', 'furniture'],
     description: 'Fine wood finish',
-    previewThumbnailUrl: '/material/wood/wood_fine_2/wood_fine_2_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wood_fine_2/wood_fine_2-diffuse.webp',
     previewColor: '#dcb791',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wood_fine_2/wood_fine_2_basecolor_512.ktx2',
-        aoMap: '/material/wood/wood_fine_2/wood_fine_2_ao_512.ktx2',
-        normalMap: '/material/wood/wood_fine_2/wood_fine_2_normal_512.ktx2',
+        albedoMap: '/material/wood/wood_fine_2/wood_fine_2-diffuse.webp',
+        aoMap: '/material/wood/wood_fine_2/wood_fine_2-ao.webp',
+        normalMap: '/material/wood/wood_fine_2/wood_fine_2-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -468,13 +468,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall', 'furniture'],
     description: 'Fine wood finish',
-    previewThumbnailUrl: '/material/wood/wood_fine_22/wood_fine_22_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wood_fine_22/wood_fine_22-diffuse.webp',
     previewColor: '#bfa67e',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wood_fine_22/wood_fine_22_basecolor_512.ktx2',
-        aoMap: '/material/wood/wood_fine_22/wood_fine_22_ao_512.ktx2',
-        normalMap: '/material/wood/wood_fine_22/wood_fine_22_normal_512.ktx2',
+        albedoMap: '/material/wood/wood_fine_22/wood_fine_22-diffuse.webp',
+        aoMap: '/material/wood/wood_fine_22/wood_fine_22-ao.webp',
+        normalMap: '/material/wood/wood_fine_22/wood_fine_22-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -506,13 +506,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall', 'furniture'],
     description: 'Fine wood finish',
-    previewThumbnailUrl: '/material/wood/wood_fine_24/wood_fine_24_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wood_fine_24/wood_fine_24-diffuse.webp',
     previewColor: '#a43c28',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wood_fine_24/wood_fine_24_basecolor_512.ktx2',
-        aoMap: '/material/wood/wood_fine_24/wood_fine_24_ao_512.ktx2',
-        normalMap: '/material/wood/wood_fine_24/wood_fine_24_normal_512.ktx2',
+        albedoMap: '/material/wood/wood_fine_24/wood_fine_24-diffuse.webp',
+        aoMap: '/material/wood/wood_fine_24/wood_fine_24-ao.webp',
+        normalMap: '/material/wood/wood_fine_24/wood_fine_24-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -544,15 +544,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/wood_parquet_14/wood_parquet_14_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wood_parquet_14/woodparquet_14_basecolor.webp',
     previewColor: '#e3d4c2',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wood_parquet_14/wood_parquet_14_basecolor_512.ktx2',
-        aoMap: '/material/wood/wood_parquet_14/wood_parquet_14_ao_512.ktx2',
-        metalnessMap: '/material/wood/wood_parquet_14/wood_parquet_14_metallic_512.ktx2',
-        normalMap: '/material/wood/wood_parquet_14/wood_parquet_14_normal_512.ktx2',
-        roughnessMap: '/material/wood/wood_parquet_14/wood_parquet_14_roughness_512.ktx2',
+        albedoMap: '/material/wood/wood_parquet_14/woodparquet_14_basecolor.webp',
+        aoMap: '/material/wood/wood_parquet_14/woodparquet_14_ambientocclusion.webp',
+        metalnessMap: '/material/wood/wood_parquet_14/woodparquet_14_metallic.webp',
+        normalMap: '/material/wood/wood_parquet_14/woodparquet_14_normal.webp',
+        roughnessMap: '/material/wood/wood_parquet_14/woodparquet_14_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -584,13 +584,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/wooden_parquet_11/wooden_parquet_11_thumb.webp',
+    previewThumbnailUrl: '/material/wood/wooden_parquet_11/Classic Parquet_11_baseColor.webp',
     previewColor: '#59392d',
     preset: {
       maps: {
-        albedoMap: '/material/wood/wooden_parquet_11/wooden_parquet_11_basecolor_512.ktx2',
-        normalMap: '/material/wood/wooden_parquet_11/wooden_parquet_11_normal_512.ktx2',
-        roughnessMap: '/material/wood/wooden_parquet_11/wooden_parquet_11_roughness_512.ktx2',
+        albedoMap: '/material/wood/wooden_parquet_11/Classic Parquet_11_baseColor.webp',
+        normalMap: '/material/wood/wooden_parquet_11/Classic Parquet_11_normal.webp',
+        roughnessMap: '/material/wood/wooden_parquet_11/Classic Parquet_11_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -622,14 +622,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/woodparquet_121/woodparquet_121_thumb.webp',
+    previewThumbnailUrl: '/material/wood/woodparquet_121/woodparquet_121_basecolor.webp',
     previewColor: '#8f7247',
     preset: {
       maps: {
-        albedoMap: '/material/wood/woodparquet_121/woodparquet_121_basecolor_512.ktx2',
-        aoMap: '/material/wood/woodparquet_121/woodparquet_121_ao_512.ktx2',
-        normalMap: '/material/wood/woodparquet_121/woodparquet_121_normal_512.ktx2',
-        roughnessMap: '/material/wood/woodparquet_121/woodparquet_121_roughness_512.ktx2',
+        albedoMap: '/material/wood/woodparquet_121/woodparquet_121_basecolor.webp',
+        aoMap: '/material/wood/woodparquet_121/woodparquet_121_ambientocclusion.webp',
+        normalMap: '/material/wood/woodparquet_121/woodparquet_121_normal.webp',
+        roughnessMap: '/material/wood/woodparquet_121/woodparquet_121_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -661,15 +661,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/woodparquet_56/woodparquet_56_thumb.webp',
+    previewThumbnailUrl: '/material/wood/woodparquet_56/woodparquet_56_basecolor.webp',
     previewColor: '#ba8b5d',
     preset: {
       maps: {
-        albedoMap: '/material/wood/woodparquet_56/woodparquet_56_basecolor_512.ktx2',
-        aoMap: '/material/wood/woodparquet_56/woodparquet_56_ao_512.ktx2',
-        metalnessMap: '/material/wood/woodparquet_56/woodparquet_56_metallic_512.ktx2',
-        normalMap: '/material/wood/woodparquet_56/woodparquet_56_normal_512.ktx2',
-        roughnessMap: '/material/wood/woodparquet_56/woodparquet_56_roughness_512.ktx2',
+        albedoMap: '/material/wood/woodparquet_56/woodparquet_56_basecolor.webp',
+        aoMap: '/material/wood/woodparquet_56/woodparquet_56_ambientocclusion.webp',
+        metalnessMap: '/material/wood/woodparquet_56/woodparquet_56_metallic.webp',
+        normalMap: '/material/wood/woodparquet_56/woodparquet_56_normal.webp',
+        roughnessMap: '/material/wood/woodparquet_56/woodparquet_56_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -701,15 +701,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/woodparquet_65/woodparquet_65_thumb.webp',
+    previewThumbnailUrl: '/material/wood/woodparquet_65/woodparquet_65_BaseColor.webp',
     previewColor: '#9f7841',
     preset: {
       maps: {
-        albedoMap: '/material/wood/woodparquet_65/woodparquet_65_basecolor_512.ktx2',
-        aoMap: '/material/wood/woodparquet_65/woodparquet_65_ao_512.ktx2',
-        metalnessMap: '/material/wood/woodparquet_65/woodparquet_65_metallic_512.ktx2',
-        normalMap: '/material/wood/woodparquet_65/woodparquet_65_normal_512.ktx2',
-        roughnessMap: '/material/wood/woodparquet_65/woodparquet_65_roughness_512.ktx2',
+        albedoMap: '/material/wood/woodparquet_65/woodparquet_65_BaseColor.webp',
+        aoMap: '/material/wood/woodparquet_65/woodparquet_65_AmbientOcclusion.webp',
+        metalnessMap: '/material/wood/woodparquet_65/woodparquet_65_Metallic.webp',
+        normalMap: '/material/wood/woodparquet_65/woodparquet_65_Normal.webp',
+        roughnessMap: '/material/wood/woodparquet_65/woodparquet_65_Roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -741,15 +741,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Parquet wood finish',
-    previewThumbnailUrl: '/material/wood/woodparquet_99/woodparquet_99_thumb.webp',
+    previewThumbnailUrl: '/material/wood/woodparquet_99/woodparquet_99_basecolor.webp',
     previewColor: '#b69573',
     preset: {
       maps: {
-        albedoMap: '/material/wood/woodparquet_99/woodparquet_99_basecolor_512.ktx2',
-        aoMap: '/material/wood/woodparquet_99/woodparquet_99_ao_512.ktx2',
-        metalnessMap: '/material/wood/woodparquet_99/woodparquet_99_metallic_512.ktx2',
-        normalMap: '/material/wood/woodparquet_99/woodparquet_99_normal_512.ktx2',
-        roughnessMap: '/material/wood/woodparquet_99/woodparquet_99_roughness_512.ktx2',
+        albedoMap: '/material/wood/woodparquet_99/woodparquet_99_basecolor.webp',
+        aoMap: '/material/wood/woodparquet_99/woodparquet_99_ambientocclusion.webp',
+        metalnessMap: '/material/wood/woodparquet_99/woodparquet_99_metallic.webp',
+        normalMap: '/material/wood/woodparquet_99/woodparquet_99_normal.webp',
+        roughnessMap: '/material/wood/woodparquet_99/woodparquet_99_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -781,14 +781,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall'],
     description: 'Wood plank finish',
-    previewThumbnailUrl: '/material/wood/woodplank_19/woodplank_19_thumb.webp',
+    previewThumbnailUrl: '/material/wood/woodplank_19/woodplank_19_basecolor.webp',
     previewColor: '#8f7b5f',
     preset: {
       maps: {
-        albedoMap: '/material/wood/woodplank_19/woodplank_19_basecolor_512.ktx2',
-        aoMap: '/material/wood/woodplank_19/woodplank_19_ao_512.ktx2',
-        normalMap: '/material/wood/woodplank_19/woodplank_19_normal_512.ktx2',
-        roughnessMap: '/material/wood/woodplank_19/woodplank_19_roughness_512.ktx2',
+        albedoMap: '/material/wood/woodplank_19/woodplank_19_basecolor.webp',
+        aoMap: '/material/wood/woodplank_19/woodplank_19_ambientocclusion.webp',
+        normalMap: '/material/wood/woodplank_19/woodplank_19_normal.webp',
+        roughnessMap: '/material/wood/woodplank_19/woodplank_19_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -820,14 +820,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor', 'wall'],
     description: 'Wood plank finish',
-    previewThumbnailUrl: '/material/wood/woodplank_48/woodplank_48_thumb.webp',
+    previewThumbnailUrl: '/material/wood/woodplank_48/woodplank_48_BaseColor.webp',
     previewColor: '#89664d',
     preset: {
       maps: {
-        albedoMap: '/material/wood/woodplank_48/woodplank_48_basecolor_512.ktx2',
-        aoMap: '/material/wood/woodplank_48/woodplank_48_ao_512.ktx2',
-        normalMap: '/material/wood/woodplank_48/woodplank_48_normal_512.ktx2',
-        roughnessMap: '/material/wood/woodplank_48/woodplank_48_roughness_512.ktx2',
+        albedoMap: '/material/wood/woodplank_48/woodplank_48_BaseColor.webp',
+        aoMap: '/material/wood/woodplank_48/woodplank_48_AmbientOcclusion.webp',
+        normalMap: '/material/wood/woodplank_48/woodplank_48_Normal.webp',
+        roughnessMap: '/material/wood/woodplank_48/woodplank_48_Roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -859,14 +859,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Floor tile finish',
-    previewThumbnailUrl: '/material/flooring/tile_quarry/tile_quarry_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/tile_quarry/tile_quarry_basecolor.webp',
     previewColor: '#484946',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/tile_quarry/tile_quarry_basecolor_512.ktx2',
-        aoMap: '/material/flooring/tile_quarry/tile_quarry_ao_512.ktx2',
-        normalMap: '/material/flooring/tile_quarry/tile_quarry_normal_512.ktx2',
-        roughnessMap: '/material/flooring/tile_quarry/tile_quarry_roughness_512.ktx2',
+        albedoMap: '/material/flooring/tile_quarry/tile_quarry_basecolor.webp',
+        aoMap: '/material/flooring/tile_quarry/tile_quarry_ambientocclusion.webp',
+        normalMap: '/material/flooring/tile_quarry/tile_quarry_normal.webp',
+        roughnessMap: '/material/flooring/tile_quarry/tile_quarry_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -898,15 +898,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'brick',
     surfaces: ['wall', 'floor', 'outdoor'],
     description: 'Brick finish',
-    previewThumbnailUrl: '/material/flooring/brick_wall_rustic/brick_wall_rustic_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/brick_wall_rustic/brick_wall_rustic_basecolor.jpg',
     previewColor: '#9b6f57',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_basecolor_512.ktx2',
-        aoMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_ao_512.ktx2',
-        metalnessMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_metallic_512.ktx2',
-        normalMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_normal_512.ktx2',
-        roughnessMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_roughness_512.ktx2',
+        albedoMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_basecolor.jpg',
+        aoMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_ambientocclusion.jpg',
+        metalnessMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_metallic.jpg',
+        normalMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_normal.jpg',
+        roughnessMap: '/material/flooring/brick_wall_rustic/brick_wall_rustic_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -938,15 +938,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'brick',
     surfaces: ['wall', 'floor', 'outdoor'],
     description: 'Brick finish',
-    previewThumbnailUrl: '/material/flooring/brick_wall_aged/brick_wall_aged_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/brick_wall_aged/brick_wall_aged_basecolor.jpg',
     previewColor: '#be9877',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/brick_wall_aged/brick_wall_aged_basecolor_512.ktx2',
-        aoMap: '/material/flooring/brick_wall_aged/brick_wall_aged_ao_512.ktx2',
-        metalnessMap: '/material/flooring/brick_wall_aged/brick_wall_aged_metallic_512.ktx2',
-        normalMap: '/material/flooring/brick_wall_aged/brick_wall_aged_normal_512.ktx2',
-        roughnessMap: '/material/flooring/brick_wall_aged/brick_wall_aged_roughness_512.ktx2',
+        albedoMap: '/material/flooring/brick_wall_aged/brick_wall_aged_basecolor.jpg',
+        aoMap: '/material/flooring/brick_wall_aged/brick_wall_aged_ambientocclusion.jpg',
+        metalnessMap: '/material/flooring/brick_wall_aged/brick_wall_aged_metallic.jpg',
+        normalMap: '/material/flooring/brick_wall_aged/brick_wall_aged_normal.jpg',
+        roughnessMap: '/material/flooring/brick_wall_aged/brick_wall_aged_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -978,16 +978,16 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'brick',
     surfaces: ['wall', 'floor', 'outdoor'],
     description: 'Brick finish',
-    previewThumbnailUrl: '/material/flooring/brick_wall_weathered/brick_wall_weathered_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/brick_wall_weathered/brick_wall_weathered_basecolor.jpg',
     previewColor: '#86513c',
     preset: {
       maps: {
         albedoMap:
-          '/material/flooring/brick_wall_weathered/brick_wall_weathered_basecolor_512.ktx2',
-        aoMap: '/material/flooring/brick_wall_weathered/brick_wall_weathered_ao_512.ktx2',
-        normalMap: '/material/flooring/brick_wall_weathered/brick_wall_weathered_normal_512.ktx2',
+          '/material/flooring/brick_wall_weathered/brick_wall_weathered_basecolor.jpg',
+        aoMap: '/material/flooring/brick_wall_weathered/brick_wall_weathered_ambientocclusion.jpg',
+        normalMap: '/material/flooring/brick_wall_weathered/brick_wall_weathered_normal.jpg',
         roughnessMap:
-          '/material/flooring/brick_wall_weathered/brick_wall_weathered_roughness_512.ktx2',
+          '/material/flooring/brick_wall_weathered/brick_wall_weathered_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1408,13 +1408,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'metal',
     surfaces: ['wall', 'furniture'],
     description: 'Panel finish',
-    previewThumbnailUrl: '/material/flooring/garage_panel/garage_panel_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/garage_panel/garage_panel_diffuse.jpg',
     previewColor: '#d7dad7',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/garage_panel/garage_panel_basecolor_512.ktx2',
-        aoMap: '/material/flooring/garage_panel/garage_panel_ao_512.ktx2',
-        normalMap: '/material/flooring/garage_panel/garage_panel_normal_512.ktx2',
+        albedoMap: '/material/flooring/garage_panel/garage_panel_diffuse.jpg',
+        aoMap: '/material/flooring/garage_panel/garage_panel_ao.jpg',
+        normalMap: '/material/flooring/garage_panel/garage_panel_normal.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1446,13 +1446,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'stone',
     surfaces: ['floor', 'wall'],
     description: 'Stone flooring finish',
-    previewThumbnailUrl: '/material/flooring/green_labradorite/green_labradorite_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/green_labradorite/green_labradorite_diffuse.jpg',
     previewColor: '#313828',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/green_labradorite/green_labradorite_basecolor_512.ktx2',
-        aoMap: '/material/flooring/green_labradorite/green_labradorite_ao_512.ktx2',
-        normalMap: '/material/flooring/green_labradorite/green_labradorite_normal_512.ktx2',
+        albedoMap: '/material/flooring/green_labradorite/green_labradorite_diffuse.jpg',
+        aoMap: '/material/flooring/green_labradorite/green_labradorite_ao.jpg',
+        normalMap: '/material/flooring/green_labradorite/green_labradorite_normal.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1484,15 +1484,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'ground',
     surfaces: ['outdoor', 'floor'],
     description: 'Ground surface finish',
-    previewThumbnailUrl: '/material/flooring/ground_earth/ground_earth_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/ground_earth/ground_earth_basecolor.jpg',
     previewColor: '#716c62',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/ground_earth/ground_earth_basecolor_512.ktx2',
-        aoMap: '/material/flooring/ground_earth/ground_earth_ao_512.ktx2',
-        metalnessMap: '/material/flooring/ground_earth/ground_earth_metallic_512.ktx2',
-        normalMap: '/material/flooring/ground_earth/ground_earth_normal_512.ktx2',
-        roughnessMap: '/material/flooring/ground_earth/ground_earth_roughness_512.ktx2',
+        albedoMap: '/material/flooring/ground_earth/ground_earth_basecolor.jpg',
+        aoMap: '/material/flooring/ground_earth/ground_earth_ambientocclusion.jpg',
+        metalnessMap: '/material/flooring/ground_earth/ground_earth_metallic.jpg',
+        normalMap: '/material/flooring/ground_earth/ground_earth_normal.jpg',
+        roughnessMap: '/material/flooring/ground_earth/ground_earth_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1524,13 +1524,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor', 'outdoor'],
     description: 'Pool tile finish',
-    previewThumbnailUrl: '/material/flooring/pool_tiles/pool_tiles_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/pool_tiles/pool_tiles_diffuse.jpg',
     previewColor: '#79b4ce',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/pool_tiles/pool_tiles_basecolor_512.ktx2',
-        aoMap: '/material/flooring/pool_tiles/pool_tiles_ao_512.ktx2',
-        normalMap: '/material/flooring/pool_tiles/pool_tiles_normal_512.ktx2',
+        albedoMap: '/material/flooring/pool_tiles/pool_tiles_diffuse.jpg',
+        aoMap: '/material/flooring/pool_tiles/pool_tiles_ao.jpg',
+        normalMap: '/material/flooring/pool_tiles/pool_tiles_normal.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1562,13 +1562,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Tile flooring finish',
-    previewThumbnailUrl: '/material/flooring/tiles_checker/tiles_checker_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/tiles_checker/tiles_checker_diffuse.jpg',
     previewColor: '#bab4b0',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/tiles_checker/tiles_checker_basecolor_512.ktx2',
-        aoMap: '/material/flooring/tiles_checker/tiles_checker_ao_512.ktx2',
-        normalMap: '/material/flooring/tiles_checker/tiles_checker_normal_512.ktx2',
+        albedoMap: '/material/flooring/tiles_checker/tiles_checker_diffuse.jpg',
+        aoMap: '/material/flooring/tiles_checker/tiles_checker_ao.jpg',
+        normalMap: '/material/flooring/tiles_checker/tiles_checker_normal.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1600,13 +1600,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Tile flooring finish',
-    previewThumbnailUrl: '/material/flooring/tiles_grid/tiles_grid_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/tiles_grid/tiles_grid_diffuse.jpg',
     previewColor: '#828282',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/tiles_grid/tiles_grid_basecolor_512.ktx2',
-        aoMap: '/material/flooring/tiles_grid/tiles_grid_ao_512.ktx2',
-        normalMap: '/material/flooring/tiles_grid/tiles_grid_normal_512.ktx2',
+        albedoMap: '/material/flooring/tiles_grid/tiles_grid_diffuse.jpg',
+        aoMap: '/material/flooring/tiles_grid/tiles_grid_ao.jpg',
+        normalMap: '/material/flooring/tiles_grid/tiles_grid_normal.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1638,13 +1638,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'stone',
     surfaces: ['wall', 'floor', 'outdoor'],
     description: 'Stone finish',
-    previewThumbnailUrl: '/material/flooring/stone_wall/stone_wall_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/stone_wall/stone_wall_diffuse.webp',
     previewColor: '#b2845c',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/stone_wall/stone_wall_basecolor_512.ktx2',
-        aoMap: '/material/flooring/stone_wall/stone_wall_ao_512.ktx2',
-        normalMap: '/material/flooring/stone_wall/stone_wall_normal_512.ktx2',
+        albedoMap: '/material/flooring/stone_wall/stone_wall_diffuse.webp',
+        aoMap: '/material/flooring/stone_wall/stone_wall_ao.webp',
+        normalMap: '/material/flooring/stone_wall/stone_wall_normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1676,13 +1676,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Wood-look ceramic flooring finish',
-    previewThumbnailUrl: '/material/flooring/wooden_ceramic_3/wooden_ceramic_3_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/wooden_ceramic_3/wooden_ceramic-diffuse.webp',
     previewColor: '#977459',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/wooden_ceramic_3/wooden_ceramic_3_basecolor_512.ktx2',
-        aoMap: '/material/flooring/wooden_ceramic_3/wooden_ceramic_3_ao_512.ktx2',
-        normalMap: '/material/flooring/wooden_ceramic_3/wooden_ceramic_3_normal_512.ktx2',
+        albedoMap: '/material/flooring/wooden_ceramic_3/wooden_ceramic-diffuse.webp',
+        aoMap: '/material/flooring/wooden_ceramic_3/wooden_ceramic-ao.webp',
+        normalMap: '/material/flooring/wooden_ceramic_3/wooden_ceramic-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1714,15 +1714,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor', 'wall'],
     description: 'Ceramic flooring finish',
-    previewThumbnailUrl: '/material/flooring/ceramic_mosaic/ceramic_mosaic_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/ceramic_mosaic/ceramic_mosaic_basecolor.jpg',
     previewColor: '#b9b6ae',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_basecolor_512.ktx2',
-        aoMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_ao_512.ktx2',
-        metalnessMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_metallic_512.ktx2',
-        normalMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_normal_512.ktx2',
-        roughnessMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_roughness_512.ktx2',
+        albedoMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_basecolor.jpg',
+        aoMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_ambientocclusion.jpg',
+        metalnessMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_metallic.jpg',
+        normalMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_normal.png',
+        roughnessMap: '/material/flooring/ceramic_mosaic/ceramic_mosaic_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1754,14 +1754,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'stone',
     surfaces: ['floor', 'wall'],
     description: 'Terrazzo flooring finish',
-    previewThumbnailUrl: '/material/flooring/terrazzo/terrazzo_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/terrazzo/terrazzo_basecolor.jpg',
     previewColor: '#939e9f',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/terrazzo/terrazzo_basecolor_512.ktx2',
-        metalnessMap: '/material/flooring/terrazzo/terrazzo_metallic_512.ktx2',
-        normalMap: '/material/flooring/terrazzo/terrazzo_normal_512.ktx2',
-        roughnessMap: '/material/flooring/terrazzo/terrazzo_roughness_512.ktx2',
+        albedoMap: '/material/flooring/terrazzo/terrazzo_basecolor.jpg',
+        metalnessMap: '/material/flooring/terrazzo/terrazzo_metallic.jpg',
+        normalMap: '/material/flooring/terrazzo/terrazzo_normal.jpg',
+        roughnessMap: '/material/flooring/terrazzo/terrazzo_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1793,14 +1793,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'stone',
     surfaces: ['floor', 'wall'],
     description: 'Floor tile finish',
-    previewThumbnailUrl: '/material/flooring/tile_stone/tile_stone_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/tile_stone/tile_stone_basecolor.webp',
     previewColor: '#d1d0c9',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/tile_stone/tile_stone_basecolor_512.ktx2',
-        aoMap: '/material/flooring/tile_stone/tile_stone_ao_512.ktx2',
-        normalMap: '/material/flooring/tile_stone/tile_stone_normal_512.ktx2',
-        roughnessMap: '/material/flooring/tile_stone/tile_stone_roughness_512.ktx2',
+        albedoMap: '/material/flooring/tile_stone/tile_stone_basecolor.webp',
+        aoMap: '/material/flooring/tile_stone/tile_stone_ambientocclusion.webp',
+        normalMap: '/material/flooring/tile_stone/tile_stone_normal.webp',
+        roughnessMap: '/material/flooring/tile_stone/tile_stone_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1832,14 +1832,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Floor tile finish',
-    previewThumbnailUrl: '/material/flooring/tile_terracotta/tile_terracotta_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/tile_terracotta/tile_terracotta_basecolor.webp',
     previewColor: '#6e6b65',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/tile_terracotta/tile_terracotta_basecolor_512.ktx2',
-        aoMap: '/material/flooring/tile_terracotta/tile_terracotta_ao_512.ktx2',
-        normalMap: '/material/flooring/tile_terracotta/tile_terracotta_normal_512.ktx2',
-        roughnessMap: '/material/flooring/tile_terracotta/tile_terracotta_roughness_512.ktx2',
+        albedoMap: '/material/flooring/tile_terracotta/tile_terracotta_basecolor.webp',
+        aoMap: '/material/flooring/tile_terracotta/tile_terracotta_ambientocclusion.webp',
+        normalMap: '/material/flooring/tile_terracotta/tile_terracotta_normal.webp',
+        roughnessMap: '/material/flooring/tile_terracotta/tile_terracotta_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1872,14 +1872,14 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     surfaces: ['floor', 'wall'],
     description: 'Green quartzite flooring finish',
     previewThumbnailUrl:
-      '/material/flooring/green_glass_quartzite/green_glass_quartzite_thumb.webp',
+      '/material/flooring/green_glass_quartzite/green_glass_quartzite_diffuse.jpg',
     previewColor: '#5d6957',
     preset: {
       maps: {
         albedoMap:
-          '/material/flooring/green_glass_quartzite/green_glass_quartzite_basecolor_512.ktx2',
-        aoMap: '/material/flooring/green_glass_quartzite/green_glass_quartzite_ao_512.ktx2',
-        normalMap: '/material/flooring/green_glass_quartzite/green_glass_quartzite_normal_512.ktx2',
+          '/material/flooring/green_glass_quartzite/green_glass_quartzite_diffuse.jpg',
+        aoMap: '/material/flooring/green_glass_quartzite/green_glass_quartzite_ao.jpg',
+        normalMap: '/material/flooring/green_glass_quartzite/green_glass_quartzite_normal.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1911,17 +1911,17 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Dark ceramic flooring finish',
-    previewThumbnailUrl: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_basecolor.jpg',
     previewColor: '#535351',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_basecolor_512.ktx2',
-        aoMap: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_ao_512.ktx2',
+        albedoMap: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_basecolor.jpg',
+        aoMap: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_ambientocclusion.jpg',
         metalnessMap:
-          '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_metallic_512.ktx2',
-        normalMap: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_normal_512.ktx2',
+          '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_metallic.jpg',
+        normalMap: '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_normal.jpg',
         roughnessMap:
-          '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_roughness_512.ktx2',
+          '/material/flooring/dark_ceramic_grunge/dark_ceramic_grunge_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1953,18 +1953,18 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Light ceramic flooring finish',
-    previewThumbnailUrl: '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_basecolor.jpg',
     previewColor: '#9c9b95',
     preset: {
       maps: {
         albedoMap:
-          '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_basecolor_512.ktx2',
-        aoMap: '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_ao_512.ktx2',
+          '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_basecolor.jpg',
+        aoMap: '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_ambientocclusion.jpg',
         metalnessMap:
-          '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_metallic_512.ktx2',
-        normalMap: '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_normal_512.ktx2',
+          '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_metallic.jpg',
+        normalMap: '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_normal.jpg',
         roughnessMap:
-          '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_roughness_512.ktx2',
+          '/material/flooring/light_ceramic_grunge/light_ceramic_grunge_roughness.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -1996,13 +1996,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'stone',
     surfaces: ['floor', 'wall'],
     description: 'White marble flooring finish',
-    previewThumbnailUrl: '/material/flooring/statuaretto/statuaretto_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/statuaretto/statuaretto_diffuse.jpg',
     previewColor: '#bcbec2',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/statuaretto/statuaretto_basecolor_512.ktx2',
-        aoMap: '/material/flooring/statuaretto/statuaretto_ao_512.ktx2',
-        normalMap: '/material/flooring/statuaretto/statuaretto_normal_512.ktx2',
+        albedoMap: '/material/flooring/statuaretto/statuaretto_diffuse.jpg',
+        aoMap: '/material/flooring/statuaretto/statuaretto_ao.jpg',
+        normalMap: '/material/flooring/statuaretto/statuaretto_normal.jpg',
       },
       mapProperties: {
         color: '#ffffff',
@@ -2417,15 +2417,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor', 'wall'],
     description: 'Floor tile finish',
-    previewThumbnailUrl: '/material/flooring/tile_mosaic/tile_mosaic_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/tile_mosaic/tile_mosaic_basecolor.webp',
     previewColor: '#d1ccbe',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/tile_mosaic/tile_mosaic_basecolor_512.ktx2',
-        aoMap: '/material/flooring/tile_mosaic/tile_mosaic_ao_512.ktx2',
-        metalnessMap: '/material/flooring/tile_mosaic/tile_mosaic_metallic_512.ktx2',
-        normalMap: '/material/flooring/tile_mosaic/tile_mosaic_normal_512.ktx2',
-        roughnessMap: '/material/flooring/tile_mosaic/tile_mosaic_roughness_512.ktx2',
+        albedoMap: '/material/flooring/tile_mosaic/tile_mosaic_basecolor.webp',
+        aoMap: '/material/flooring/tile_mosaic/tile_mosaic_ambientocclusion.webp',
+        metalnessMap: '/material/flooring/tile_mosaic/tile_mosaic_metallic.webp',
+        normalMap: '/material/flooring/tile_mosaic/tile_mosaic_normal.webp',
+        roughnessMap: '/material/flooring/tile_mosaic/tile_mosaic_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -2457,15 +2457,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor', 'wall'],
     description: 'Floor tile finish',
-    previewThumbnailUrl: '/material/flooring/tile_pattern/tile_pattern_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/tile_pattern/tile_pattern_basecolor.webp',
     previewColor: '#999287',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/tile_pattern/tile_pattern_basecolor_512.ktx2',
-        aoMap: '/material/flooring/tile_pattern/tile_pattern_ao_512.ktx2',
-        metalnessMap: '/material/flooring/tile_pattern/tile_pattern_metallic_512.ktx2',
-        normalMap: '/material/flooring/tile_pattern/tile_pattern_normal_512.ktx2',
-        roughnessMap: '/material/flooring/tile_pattern/tile_pattern_roughness_512.ktx2',
+        albedoMap: '/material/flooring/tile_pattern/tile_pattern_basecolor.webp',
+        aoMap: '/material/flooring/tile_pattern/tile_pattern_ambientocclusion.webp',
+        metalnessMap: '/material/flooring/tile_pattern/tile_pattern_metallic.webp',
+        normalMap: '/material/flooring/tile_pattern/tile_pattern_normal.webp',
+        roughnessMap: '/material/flooring/tile_pattern/tile_pattern_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -2497,13 +2497,13 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'tile',
     surfaces: ['floor'],
     description: 'Wood-look ceramic flooring finish',
-    previewThumbnailUrl: '/material/flooring/wooden_ceramic_2/wooden_ceramic_2_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/wooden_ceramic_2/wooden_ceramic-diffuse.webp',
     previewColor: '#786250',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/wooden_ceramic_2/wooden_ceramic_2_basecolor_512.ktx2',
-        aoMap: '/material/flooring/wooden_ceramic_2/wooden_ceramic_2_ao_512.ktx2',
-        normalMap: '/material/flooring/wooden_ceramic_2/wooden_ceramic_2_normal_512.ktx2',
+        albedoMap: '/material/flooring/wooden_ceramic_2/wooden_ceramic-diffuse.webp',
+        aoMap: '/material/flooring/wooden_ceramic_2/wooden_ceramic-ao.webp',
+        normalMap: '/material/flooring/wooden_ceramic_2/wooden_ceramic-normal.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -2921,15 +2921,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'wood',
     surfaces: ['floor'],
     description: 'Wood parquet flooring finish',
-    previewThumbnailUrl: '/material/flooring/woodparquet/woodparquet_thumb.webp',
+    previewThumbnailUrl: '/material/flooring/woodparquet/woodparquet_basecolor.webp',
     previewColor: '#bea27e',
     preset: {
       maps: {
-        albedoMap: '/material/flooring/woodparquet/woodparquet_basecolor_512.ktx2',
-        aoMap: '/material/flooring/woodparquet/woodparquet_ao_512.ktx2',
-        metalnessMap: '/material/flooring/woodparquet/woodparquet_metallic_512.ktx2',
-        normalMap: '/material/flooring/woodparquet/woodparquet_normal_512.ktx2',
-        roughnessMap: '/material/flooring/woodparquet/woodparquet_roughness_512.ktx2',
+        albedoMap: '/material/flooring/woodparquet/woodparquet_basecolor.webp',
+        aoMap: '/material/flooring/woodparquet/woodparquet_ambientocclusion.webp',
+        metalnessMap: '/material/flooring/woodparquet/woodparquet_metallic.webp',
+        normalMap: '/material/flooring/woodparquet/woodparquet_normal.webp',
+        roughnessMap: '/material/flooring/woodparquet/woodparquet_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -3389,15 +3389,15 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'roofing',
     surfaces: ['roof'],
     description: 'Clay roof tile finish',
-    previewThumbnailUrl: '/material/roofing/roof_tiles_clay/roof_tiles_clay_thumb.webp',
+    previewThumbnailUrl: '/material/roofing/roof_tiles_clay/roof_tiles_clay_basecolor.webp',
     previewColor: '#765241',
     preset: {
       maps: {
-        albedoMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_basecolor_512.ktx2',
-        aoMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_ao_512.ktx2',
-        metalnessMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_metallic_512.ktx2',
-        normalMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_normal_512.ktx2',
-        roughnessMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_roughness_512.ktx2',
+        albedoMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_basecolor.webp',
+        aoMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_ambientocclusion.webp',
+        metalnessMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_metallic.png',
+        normalMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_normal.webp',
+        roughnessMap: '/material/roofing/roof_tiles_clay/roof_tiles_clay_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',
@@ -3429,18 +3429,18 @@ export const MATERIAL_CATALOG: MaterialCatalogItem[] = [
     category: 'roofing',
     surfaces: ['roof'],
     description: 'Terracotta roof tile finish',
-    previewThumbnailUrl: '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_thumb.webp',
+    previewThumbnailUrl: '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_basecolor.webp',
     previewColor: '#494b4d',
     preset: {
       maps: {
         albedoMap:
-          '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_basecolor_512.ktx2',
-        aoMap: '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_ao_512.ktx2',
+          '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_basecolor.webp',
+        aoMap: '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_ambientocclusion.webp',
         metalnessMap:
-          '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_metallic_512.ktx2',
-        normalMap: '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_normal_512.ktx2',
+          '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_metallic.webp',
+        normalMap: '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_normal.webp',
         roughnessMap:
-          '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_roughness_512.ktx2',
+          '/material/roofing/roof_tiles_terracotta/roof_tiles_terracotta_roughness.webp',
       },
       mapProperties: {
         color: '#ffffff',

@@ -549,7 +549,7 @@ function SceneEditor({
         viewerToolbarRight={
           staffToken ? null : room ? (
             // The Curtain and Photo Curtain buttons (./curtain) are off: the walkthrough replaces them.
-            <Walkthrough />
+            <Walkthrough sceneId={meta.id} />
           ) : (
             <EditorViewerToolbarRight
               vrButton={

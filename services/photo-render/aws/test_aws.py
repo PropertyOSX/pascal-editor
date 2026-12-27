@@ -233,8 +233,19 @@ class Controller(unittest.TestCase):
         aws = fresh()
         job_id = json.loads(http('POST', '/jobs', job_body())['body'])['jobId']
         uploaded(aws, job_id)
-        late = json.loads(http('GET', f'/jobs/{job_id}', now=NOW + 3600)['body'])
+        late = json.loads(http('GET', f'/jobs/{job_id}', now=NOW + 3700)['body'])
         self.assertEqual(late['state'], 'failed')
+
+    def test_a_walkthrough_uses_the_smaller_machine_and_serves_its_page(self):
+        aws = fresh()
+        job = json.loads(http('POST', '/jobs', job_body(kind='walkthrough'))['body'])['jobId']
+        uploaded(aws, job)
+        self.assertEqual(aws.ecs.runs[-1]['overrides']['cpu'], '8192')
+        key = f'jobs/{job}/status.json'
+        aws.s3.objects[key] = json.dumps({'state': 'rendering', 'updated': NOW, 'progress': 0.4}).encode()
+        self.assertEqual(json.loads(http('GET', f'/jobs/{job}')['body']), {'state': 'rendering', 'progress': 0.4})
+        aws.s3.objects[key] = json.dumps({'state': 'done', 'updated': NOW, 'file': 'walkthrough.html'}).encode()
+        self.assertIn('walkthrough.html', http('GET', f'/jobs/{job}/image')['headers']['location'])
 
     def test_stray_files_do_not_start_anything(self):
         aws = fresh()
@@ -305,6 +316,24 @@ class Worker(unittest.TestCase):
             self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'j1'}, s3, run), 1)
             self.assertEqual(json.loads(s3.objects['jobs/j1/status.json'])['state'], 'failed')
             self.assertNotIn('jobs/j1/room.glb', s3.objects)
+
+
+    def test_a_walkthrough_reports_progress_and_uploads_its_page(self):
+        s3 = self.setup()
+        s3.objects['jobs/j1/request.json'] = json.dumps({'pose': POSE, 'width': 640, 'height': 360, 'kind': 'walkthrough'}).encode()
+        seen = []
+
+        def walk(_glb, page, _samples, _seconds, on_progress):
+            on_progress(0.5)
+            seen.append(json.loads(s3.objects['jobs/j1/status.json'])['progress'])
+            Path(page).write_text('<html>')
+            return 0
+
+        self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'j1'}, s3, None, walk), 0)
+        self.assertEqual(seen, [0.5])
+        self.assertEqual(s3.objects['jobs/j1/walkthrough.html'], b'<html>')
+        self.assertEqual(json.loads(s3.objects['jobs/j1/status.json'])['file'], 'walkthrough.html')
+        self.assertNotIn('jobs/j1/room.glb', s3.objects)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,617 @@
+"""Turn one Pascal room into a photoreal 3D page. Run with `bpy`, numpy, Pillow and opencv installed.
+
+    python walkthrough.py --glb room.glb --out walkthrough.html --samples 96
+
+Cycles works out the light on every surface once and it is saved onto them ("baked"), so the page only has
+to show it. Everything the customer chose is kept as it is; the only additions are lights nobody can see.
+"""
+
+import argparse
+import base64
+import io
+import json
+import math
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import bpy  # first: it provides bmesh and mathutils
+import bmesh  # isort: skip
+import cv2
+import numpy as np
+from mathutils import Matrix, Vector
+from PIL import Image
+
+from render import corners, kind_of, measure_room, remove_doubled_faces, switch_off_structure_glow
+
+VIEWER = Path(__file__).parent / 'viewer'
+LIGHT_RANGE = 8.0  # brightest baked value the page can show
+# Lightmap pixels per metre and limits. Large flat surfaces are smooth, so they need few.
+SHELL_DENSITY, ITEM_DENSITY = 80, 230
+SHELL_SIZE, ITEM_SIZE = (128, 768), (96, 896)
+MAX_TEXTURE = 1024
+EXPOSURE_LEVEL = 0.40
+WARM = (1, 0.93, 0.84)
+DAYLIGHT = (0.86, 0.93, 1.0)
+
+
+def report(progress):
+    print(f'PROGRESS {progress:.3f}', flush=True)
+
+
+def shader_of(material):
+    if material is None or not material.use_nodes:
+        return None
+    return next((n for n in material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+
+
+def is_glass(material):
+    shader = shader_of(material)
+    return shader is not None and (
+        shader.inputs['Transmission Weight'].default_value > 0.5
+        or (not shader.inputs['Alpha'].is_linked and shader.inputs['Alpha'].default_value < 0.6)
+    )
+
+
+def activate(obj):
+    for other in bpy.context.selected_objects:
+        other.select_set(False)
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+
+def item_root(obj):
+    """The furniture piece a mesh belongs to: the topmost parent still marked as an item."""
+    root, parent = obj, obj.parent
+    while parent is not None and kind_of(parent) == 'item':
+        root, parent = parent, parent.parent
+    return root
+
+
+def flatten(objects, name, offset):
+    """Join meshes into one object in room coordinates."""
+    made = []
+    for obj in objects:
+        data = obj.data.copy()
+        data.transform(offset @ obj.matrix_world)
+        if obj.matrix_world.determinant() < 0:
+            data.flip_normals()
+        layers = data.uv_layers
+        if not layers:
+            layers.new(name='UVMap')
+        layers[0].name = 'UVMap'
+        while len(layers) > 1:
+            layers.remove(layers[-1])
+        copy = bpy.data.objects.new(name, data)
+        bpy.context.scene.collection.objects.link(copy)
+        made.append(copy)
+    for other in bpy.context.selected_objects:
+        other.select_set(False)
+    for copy in made:
+        copy.select_set(True)
+    bpy.context.view_layer.objects.active = made[0]
+    if len(made) > 1:
+        bpy.ops.object.join()
+    made[0].name = name
+    return made[0]
+
+
+def weld(obj):
+    """Loose triangles would each get their own scrap of light and look speckled."""
+    activate(obj)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=0.00005, use_sharp_edge_from_normals=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def take_faces(obj, chosen, name):
+    """Move the faces `chosen(face)` picks into a new object. Returns it, or None."""
+    source = bmesh.new()
+    source.from_mesh(obj.data)
+    picked = [f for f in source.faces if chosen(f)]
+    if not picked:
+        source.free()
+        return None
+    indices = {f.index for f in picked}
+    data = obj.data.copy()
+    copy = bmesh.new()
+    copy.from_mesh(data)
+    bmesh.ops.delete(copy, geom=[f for f in copy.faces if f.index not in indices], context='FACES')
+    copy.to_mesh(data)
+    copy.free()
+    bmesh.ops.delete(source, geom=picked, context='FACES')
+    source.to_mesh(obj.data)
+    source.free()
+    part = bpy.data.objects.new(name, data)
+    bpy.context.scene.collection.objects.link(part)
+    return part
+
+
+def wall_facing(obj, centre):
+    """The wall's inward direction, taken from its largest upright side, and its inner plane."""
+    sides = {}
+    for face in obj.data.polygons:
+        if abs(face.normal.z) > 0.1:
+            continue
+        key = (round(face.normal.x, 2), round(face.normal.y, 2))
+        sides[key] = sides.get(key, 0) + face.area
+    if not sides:
+        return None
+    axis = Vector((*max(sides, key=sides.get), 0)).normalized()
+    points = [v.co for v in obj.data.vertices]
+    middle = sum(points, Vector()) / len(points)
+    if (centre - middle).dot(axis) < 0:
+        axis = -axis
+    return axis, max(p.dot(axis) for p in points)
+
+
+class Room:
+    """The customer's room, regrouped into the pieces the page needs, centred on the origin."""
+
+    def __init__(self, glb):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=glb)
+        remove_doubled_faces()
+        switch_off_structure_glow()
+        bpy.context.view_layer.update()
+        low, high, _, _, _ = measure_room()
+        floors = [o for o in bpy.data.objects if o.type == 'MESH' and o.data.polygons and kind_of(o) in ('slab', 'zone')]
+        rooms = [o for o in floors if o.name.startswith('room:')] or [o for o in floors if o.name.startswith('surface')] or floors
+        level = max((c.z for o in rooms for c in corners(o)), default=0.0)
+        self.width, self.depth, self.height = high.x - low.x, high.y - low.y, high.z - level
+        offset = Matrix.Translation((-(low.x + high.x) / 2, -(low.y + high.y) / 2, -level))
+        sources = [o for o in bpy.data.objects if o.type == 'MESH' and o.data.polygons]
+        self.baked, self.plain, self.glass, self.walls, self.boxes = {}, [], [], [], []
+
+        groups = {'floor': rooms, 'ceiling': [o for o in sources if kind_of(o) == 'ceiling']}
+        for key, objects in groups.items():
+            if objects:
+                self.baked[key] = flatten(objects, key, offset)
+        if 'ceiling' not in self.baked:
+            self.baked['ceiling'] = self._lid()
+
+        walls = [(f'wall{i}', flatten([o], f'wall{i}', offset)) for i, o in enumerate(o for o in sources if kind_of(o) == 'wall')]
+        self._trim_to_walls([obj for _, obj in walls])
+        self._keep_facing('floor', 1)
+        self._keep_facing('ceiling', -1)
+        for key, obj in walls:
+            self._add_wall(key, obj)
+        fittings = {}
+        for obj in sources:
+            if kind_of(obj) in ('door', 'window'):
+                middle = offset @ (sum(corners(obj), Vector()) / 8)
+                fittings.setdefault(self._nearest_wall(middle), []).append(obj)
+        for i, (wall, objects) in enumerate(fittings.items()):
+            self._add_piece(f'fitting{i}', flatten(objects, f'fitting{i}', offset), wall, window=True)
+
+        pieces = {}
+        structural = ('slab', 'zone', 'ceiling', 'wall', 'door', 'window', 'site', 'level', 'building', None)
+        for obj in sources:
+            kind = kind_of(obj)
+            if kind == 'item':
+                pieces.setdefault(item_root(obj).name, []).append(obj)
+            elif kind not in structural:
+                pieces.setdefault(f'{kind}:{(obj.parent or obj).name}', []).append(obj)
+        for i, objects in enumerate(pieces.values()):
+            piece = flatten(objects, f'item{i}', offset)
+            box = [Vector(c) for c in piece.bound_box]
+            self.boxes.append((min(c.x for c in box), min(c.y for c in box), max(c.x for c in box), max(c.y for c in box), min(c.z for c in box), max(c.z for c in box)))
+            self._add_piece(f'item{i}', piece, None, window=False)
+
+        keep = {*self.baked.values(), *self.plain, *(g for g, _ in self.glass)}
+        for obj in list(bpy.data.objects):
+            if obj not in keep:
+                bpy.data.objects.remove(obj)
+
+    def _trim_to_walls(self, walls):
+        """Walls run past the corners and the floor runs into doorways. Those ends are never lit, so cut there."""
+        limits = {}
+        for wall in walls:
+            facing = wall_facing(wall, Vector((0, 0, self.height / 2)))
+            if facing is None:
+                continue
+            inward, plane = facing
+            for axis in (0, 1):
+                if abs(inward[axis]) > 0.999:
+                    key = (axis, 1 if inward[axis] < 0 else -1)
+                    limits[key] = max(limits.get(key, -1e9), -plane)
+        self.limits = limits
+        for obj in (*walls, self.baked.get('floor')):
+            if obj is None:
+                continue
+            mesh = bmesh.new()
+            mesh.from_mesh(obj.data)
+            for (axis, sign), limit in limits.items():
+                normal = Vector((sign if axis == 0 else 0, sign if axis == 1 else 0, 0))
+                bmesh.ops.bisect_plane(
+                    mesh, geom=[*mesh.verts, *mesh.edges, *mesh.faces], plane_co=normal * limit, plane_no=normal,
+                    dist=0.0005, clear_outer=obj is self.baked.get('floor'),
+                )
+            mesh.to_mesh(obj.data)
+            mesh.free()
+
+    def _past_corner(self, point):
+        """Beyond the inner face of two walls at once: the solid corner where they meet."""
+        return sum(point[axis] * sign > limit + 0.001 for (axis, sign), limit in self.limits.items()) >= 2
+
+    def _lid(self):
+        w, d, h = self.width / 2, self.depth / 2, self.height
+        data = bpy.data.meshes.new('ceiling')
+        data.from_pydata([(-w, d, h), (w, d, h), (w, -d, h), (-w, -d, h)], [], [(0, 1, 2, 3)])
+        material = bpy.data.materials.new('ceiling')
+        material.use_nodes = True
+        shader_of(material).inputs['Base Color'].default_value = (0.88, 0.87, 0.85, 1)
+        data.materials.append(material)
+        data.uv_layers.new(name='UVMap')
+        obj = bpy.data.objects.new('ceiling', data)
+        bpy.context.scene.collection.objects.link(obj)
+        return obj
+
+    def _keep_facing(self, key, up):
+        """Only the side people see, turned towards them."""
+        obj = self.baked.get(key)
+        if obj is None:
+            return
+        mesh = bmesh.new()
+        mesh.from_mesh(obj.data)
+        bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if abs(f.normal.z) < 0.5], context='FACES')
+        bmesh.ops.reverse_faces(mesh, faces=[f for f in mesh.faces if f.normal.z * up < 0])
+        mesh.to_mesh(obj.data)
+        mesh.free()
+        weld(obj)
+
+    def _add_wall(self, key, obj):
+        facing = wall_facing(obj, Vector((0, 0, self.height / 2)))
+        if facing is None:
+            self.plain.append(obj)
+            return
+        inward, plane = facing
+        weld(obj)
+        top = max(v.co.z for v in obj.data.vertices)
+        # The outside and the top of a wall get no light from the room: the page paints them plain.
+        outside = min(v.co.dot(inward) for v in obj.data.vertices)
+        rim = take_faces(
+            obj,
+            lambda f: (f.normal.z > 0.9 and f.calc_center_median().z > top - 0.01)
+            or (f.normal.dot(inward) < -0.9 and abs(f.calc_center_median().dot(inward) - outside) < 0.01)
+            or self._past_corner(f.calc_center_median() - inward * 0.002)
+            or (abs(f.normal.dot(inward)) < 0.1 and abs(f.normal.z) < 0.1 and self._at_end(f, obj, inward)),
+            f'rim_{key}',
+        )
+        along = Vector((-inward.y, inward.x, 0))
+        reach = [v.co.dot(along) for v in obj.data.vertices] or [0]
+        names = []
+        if rim:
+            self.plain.append(rim)
+            names.append(rim.name)
+        if obj.data.polygons:
+            self.baked[key] = obj
+            names.append(key)
+        self.walls.append({'n': [inward.x, -inward.y], 'p': plane, 'o': names, 'axis': inward, 'span': (min(reach), max(reach))})
+
+    @staticmethod
+    def _at_end(face, obj, inward):
+        along = Vector((-inward.y, inward.x, 0))
+        spots = [v.co.dot(along) for v in obj.data.vertices]
+        here = face.calc_center_median().dot(along)
+        return here < min(spots) + 0.01 or here > max(spots) - 0.01
+
+    def _nearest_wall(self, point):
+        if not self.walls:
+            return None
+
+        def far(wall):
+            along = Vector((-wall['axis'].y, wall['axis'].x, 0))
+            beyond = max(wall['span'][0] - point.dot(along), point.dot(along) - wall['span'][1], 0)
+            return abs(point.dot(wall['axis']) - wall['p']) + beyond
+
+        return min(range(len(self.walls)), key=lambda i: far(self.walls[i]))
+
+    def _add_piece(self, key, obj, wall, window):
+        names = [key]
+        glassy = [i for i, slot in enumerate(obj.material_slots) if is_glass(slot.material)]
+        if glassy:
+            pane = take_faces(obj, lambda f: f.material_index in glassy, f'glass_{key}')
+            if pane:
+                self.glass.append((pane, window))
+                names.append(pane.name)
+        if obj.data.polygons:
+            weld(obj)
+            self.baked[key] = obj
+        if wall is not None:
+            self.walls[wall]['o'] += names
+
+    def standing_spot(self):
+        """Where 'Step inside' puts people: clear of furniture, with the most room in front of them."""
+        w, d = self.width / 2, self.depth / 2
+        solid = [b for b in self.boxes if b[4] < 1.7 and b[5] > 0.15]
+        middle = Vector((sum((b[0] + b[2]) / 2 for b in solid) / len(solid), sum((b[1] + b[3]) / 2 for b in solid) / len(solid))) if solid else Vector((0, 0))
+        best, score = (0.0, 0.0), -1.0
+        steps = 12
+        for i in range(steps + 1):
+            for j in range(steps + 1):
+                x, y = (-w + 0.45) + (2 * w - 0.9) * i / steps, (-d + 0.45) + (2 * d - 0.9) * j / steps
+                if any(b[0] - 0.3 < x < b[2] + 0.3 and b[1] - 0.3 < y < b[3] + 0.3 for b in solid):
+                    continue
+                reach = math.hypot(x - middle.x, y - middle.y)
+                if reach > score:
+                    best, score = (x, y), reach
+        return [best[0], -best[1]], [middle.x, -middle.y]
+
+
+def add_area(name, place, target, size, watts, color, spread=180):
+    light = bpy.data.lights.new(name, 'AREA')
+    light.shape = 'RECTANGLE'
+    light.size, light.size_y = size
+    light.energy, light.color, light.spread = watts, color, math.radians(spread)
+    obj = bpy.data.objects.new(name, light)
+    obj.location = place
+    obj.rotation_euler = (Vector(target) - Vector(place)).to_track_quat('-Z', 'Y').to_euler()
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def light_room(room):
+    """Designed lighting: a soft ceiling fill, one main light, washers along the walls, daylight at real windows."""
+    w, d, h = room.width / 2, room.depth / 2, room.height
+    area = room.width * room.depth / 22.0
+    add_area('fill', (0, 0, h - 0.03), (0, 0, 0), (room.width * 0.7, room.depth * 0.7), 30 * area, (1, 0.97, 0.93))
+    spots = max(1, round(area))
+    for i in range(spots):
+        # Bigger rooms get more main lights along their longer side.
+        shift = (i + 0.5) / spots * 2 - 1
+        x, y = (-w * 0.52, -d * 0.6) if spots == 1 else ((w * shift * 0.8, -d * 0.6) if w > d else (-w * 0.52, d * shift * 0.8))
+        add_area(f'key{i}', (x, y, h * 0.86), (x * -0.5, y * -0.65, 0.25), (0.34, 0.34), 72 * max(area, 0.5) / spots, WARM, 84)
+    for i, wall in enumerate(room.walls):
+        inward = wall['axis']
+        along = Vector((-inward.y, inward.x, 0))
+        reach = wall['span']
+        length = reach[1] - reach[0]
+        if length < 0.3:
+            continue
+        at = inward * (wall['p'] + 0.38) + along * (max(reach) + min(reach)) / 2 + Vector((0, 0, h - 0.03))
+        light = add_area(f'wash{i}', at, at - inward * 0.25 - Vector((0, 0, 1)), (0.08, 0.08), 2.4 * length, WARM, 150)
+        turn = Matrix((along, along.cross(-Vector((0, 0, 1))), Vector((0, 0, 1)))).transposed()
+        light.rotation_euler = turn.to_euler()
+        light.data.size, light.data.size_y = length * 0.86, 0.08
+    for i, (pane, window) in enumerate(room.glass):
+        if not window:
+            continue
+        points = [v.co for v in pane.data.vertices]
+        middle = sum(points, Vector()) / len(points)
+        index = room._nearest_wall(middle)
+        if index is None:
+            continue
+        inward = room.walls[index]['axis']
+        along = Vector((-inward.y, inward.x, 0))
+        wide = max(p.dot(along) for p in points) - min(p.dot(along) for p in points)
+        tall = max(p.z for p in points) - min(p.z for p in points)
+        if wide * tall < 0.05:
+            continue
+        light = add_area(f'day{i}', middle + inward * 0.03, middle + inward + Vector((0, 0, -0.35)), (wide * 0.95, tall * 0.95), 26 * wide * tall, DAYLIGHT, 160)
+        light.visible_glossy = False
+
+
+def surface_layout(obj, shell):
+    """Give every face its own place in the lightmap. The model's own layout is used when nothing in it overlaps."""
+    data = obj.data
+    layer = data.uv_layers.new(name='LM', do_init=False)
+    own = False
+    if not shell:
+        source = data.uv_layers['UVMap'].data
+        uv = np.array([s.uv[:] for s in source], 'f8')
+        low, span = uv.min(0), max(1e-9, float((uv.max(0) - uv.min(0)).max()))
+        grid = 1024
+        mask = {1: np.zeros((grid, grid), 'u1'), -1: np.zeros((grid, grid), 'u1')}
+        total = 0.0
+        flip = {}
+        for face in data.polygons:
+            pts = (uv[list(face.loop_indices)] - low) / span
+            nxt = np.roll(pts, -1, 0)
+            signed = float((pts[:, 0] * nxt[:, 1] - nxt[:, 0] * pts[:, 1]).sum() / 2)
+            side = 1 if signed >= 0 else -1
+            flip[face.index] = side
+            total += abs(signed)
+            cv2.fillPoly(mask[side], [np.round(pts * (grid - 1)).astype('i4')], 1)
+        covered = float(mask[1].sum() + mask[-1].sum()) / grid**2
+        own = covered > 0.02 and total <= covered * 1.05
+        if own:
+            for face in data.polygons:
+                for loop in face.loop_indices:
+                    layer.data[loop].uv = (uv[loop][0] - low[0] + (3 * span if flip[face.index] < 0 else 0), uv[loop][1] - low[1])
+    data.uv_layers.active = layer
+    activate(obj)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    if own:
+        bpy.ops.uv.select_all(action='SELECT')
+        bpy.ops.uv.average_islands_scale()
+        bpy.ops.uv.pack_islands(margin=0.004, rotate=True, shape_method='CONCAVE')
+    else:
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.006, area_weight=0.0)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    data.uv_layers['UVMap'].active_render = True
+    data.uv_layers.active = data.uv_layers['LM']
+
+
+def map_size(obj, shell, quality):
+    area = sum(f.area for f in obj.data.polygons)
+    density, (low, high) = (SHELL_DENSITY, SHELL_SIZE) if shell else (ITEM_DENSITY, ITEM_SIZE)
+    size = math.sqrt(area) * density * (1.15 if shell else 1.0) * quality
+    return int(min(high * quality, max(low * quality, size)) // 16 * 16) or 16
+
+
+def bake(room, samples, quality, denoise=True):
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    world = bpy.data.worlds.new('dark')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs[0].default_value = (0, 0, 0, 1)
+    scene.world = world
+    cycles = scene.cycles
+    cycles.device = 'CPU'
+    cycles.max_bounces, cycles.diffuse_bounces = 10, 8
+    cycles.sample_clamp_indirect = 8
+    cycles.caustics_reflective = cycles.caustics_refractive = False
+    cycles.use_denoising, cycles.denoiser = denoise, 'OPENIMAGEDENOISE'
+    cycles.use_adaptive_sampling = False
+    scene.render.bake.margin = 6
+
+    jobs, shared = [], set()
+    for key, obj in room.baked.items():
+        shell = key.startswith(('wall', 'floor', 'ceiling'))
+        surface_layout(obj, shell)
+        for slot in obj.material_slots:
+            # Each piece bakes into its own image, so materials cannot be shared between pieces.
+            if slot.material is None:
+                slot.material = bpy.data.materials.new('plain')
+                slot.material.use_nodes = True
+            elif slot.material.name in shared:
+                slot.material = slot.material.copy()
+            slot.material.use_nodes = True
+            shared.add(slot.material.name)
+        if not obj.material_slots:
+            material = bpy.data.materials.new('plain')
+            material.use_nodes = True
+            obj.data.materials.append(material)
+            shared.add(material.name)
+        size = map_size(obj, shell, quality)
+        jobs.append((key, obj, shell, size, size * size * (3 if shell else 1)))
+    for pane, _ in room.glass:
+        pane.hide_render = True
+    for rim in room.plain:
+        rim.hide_render = False
+
+    total, done, light = sum(j[4] for j in jobs), 0, {}
+    report(0.05)
+    for key, obj, shell, size, cost in jobs:
+        image = bpy.data.images.new('LM_' + key, size, size, float_buffer=True, alpha=False)
+        image.colorspace_settings.name = 'Non-Color'
+        for slot in obj.material_slots:
+            nodes = slot.material.node_tree.nodes
+            node = nodes.new('ShaderNodeTexImage')
+            node.image = image
+            for other in nodes:
+                other.select = False
+            node.select = True
+            nodes.active = node
+        activate(obj)
+        cycles.samples = samples * 3 if shell else samples
+        bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=6, use_clear=True)
+        pixels = np.empty(size * size * 4, np.float32)
+        image.pixels.foreach_get(pixels)
+        light[key] = (pixels.reshape(size, size, 4)[..., :3].copy(), shell)
+        for slot in obj.material_slots:
+            nodes = slot.material.node_tree.nodes
+            for node in [n for n in nodes if n.type == 'TEX_IMAGE' and n.image == image]:
+                nodes.remove(node)
+        bpy.data.images.remove(image)
+        done += cost
+        print(f'BAKED {key} {size}px faces={len(obj.data.polygons)}', flush=True)
+        report(0.05 + 0.88 * done / total)
+    return light
+
+
+def brightness(room, light):
+    """Expose like a photographer: pale rooms down, dark rooms up, so every room lands at a similar level."""
+    total = weight = 0.0
+    for key, (pixels, shell) in light.items():
+        if not shell:
+            continue
+        lit = pixels[pixels.sum(2) > 1e-6]
+        if not len(lit):
+            continue
+        obj = room.baked[key]
+        for face in obj.data.polygons:
+            shader = shader_of(obj.material_slots[face.material_index].material) if obj.material_slots else None
+            base = shader.inputs['Base Color'] if shader else None
+            shade = 0.4 if base is None or base.is_linked else sum(base.default_value[:3]) / 3
+            total += shade * face.area * float(np.median(lit))
+            weight += face.area
+    level = total / weight if weight else 0.3
+    print(f'LEVEL {level:.3f}', flush=True)
+    return round(min(2.4, max(0.45, EXPOSURE_LEVEL / max(level, 1e-3))), 3)
+
+
+def encode(pixels, shell, ceiling):
+    """Clean the light image and store it as a small picture."""
+    a = pixels.astype('f4')[::-1].copy()
+    hole = a.sum(2) <= 1e-7
+    v = np.log1p(np.minimum(a, LIGHT_RANGE))
+    if hole.any() and not hole.all():
+        fill, weight = v.copy(), 1 - hole.astype('f4')
+        for _ in range(12):
+            near, count = cv2.blur(fill * weight[..., None], (3, 3)), cv2.blur(weight, (3, 3))
+            edge = (weight == 0) & (count > 0)
+            fill[edge] = near[edge] / count[edge][:, None]
+            weight[edge] = 1
+        v = fill
+    middle = cv2.medianBlur(v, 3)
+    speck = np.abs(v - middle).max(2) > 0.12
+    v[speck] = middle[speck]
+    if ceiling:
+        v = cv2.GaussianBlur(cv2.medianBlur(v, 5), (0, 0), 5, borderType=cv2.BORDER_REPLICATE)
+    if shell:
+        v = cv2.GaussianBlur(cv2.bilateralFilter(v, 9, 0.12, 3), (0, 0), 0.9)
+        v = cv2.resize(v, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    else:
+        v = cv2.bilateralFilter(v, 5, 0.10, 1.6)
+    x = np.clip(np.expm1(v) / LIGHT_RANGE, 0, 1)
+    x = np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
+    x = x * 255 + np.random.default_rng(1).random(x.shape) - 0.5
+    out = io.BytesIO()
+    Image.fromarray(np.clip(x + 0.5, 0, 255).astype('u1')).save(out, 'WEBP', quality=94, method=4)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def export(room, light, out):
+    used = {n.image for m in bpy.data.materials if m.use_nodes for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image}
+    for image in used:
+        if max(image.size) > MAX_TEXTURE:
+            k = MAX_TEXTURE / max(image.size)
+            image.scale(max(1, round(image.size[0] * k)), max(1, round(image.size[1] * k)))
+    for obj in bpy.data.objects:
+        obj.hide_render = False
+        obj.select_set(obj.type == 'MESH')
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'room.glb')
+        bpy.ops.export_scene.gltf(
+            filepath=path, use_selection=True, export_image_format='WEBP', export_image_quality=82,
+            export_yup=True, export_lights=False, export_cameras=False, export_animations=False,
+        )
+        glb = base64.b64encode(Path(path).read_bytes()).decode()
+    stand, look = room.standing_spot()
+    meta = {
+        'w': room.width, 'd': room.depth, 'h': room.height, 'scale': LIGHT_RANGE, 'exposure': brightness(room, light),
+        'walls': [{'n': wall['n'], 'p': wall['p'], 'o': wall['o']} for wall in room.walls],
+        'sky': [pane.name for pane, window in room.glass if window],
+        'glass': [pane.name for pane, window in room.glass if not window],
+        'plain': [rim.name for rim in room.plain],
+        'stand': stand, 'look': look,
+    }
+    maps = {key: encode(pixels, shell, key == 'ceiling') for key, (pixels, shell) in light.items()}
+    page = (VIEWER / 'shell.html').read_text() + '<script>window.META=%s;window.LM=%s;window.ROOM="%s"</script><script>%s</script></body></html>' % (
+        json.dumps(meta), json.dumps(maps), glb, (VIEWER / 'viewer.js').read_text().replace('</script', '<\\/script'),
+    )
+    Path(out).write_text(page)
+    print(f'PAGE {len(page) / 1e6:.1f} MB pieces={len(room.baked)}', flush=True)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--glb', required=True)
+    parser.add_argument('--out', required=True)
+    parser.add_argument('--samples', type=int, default=96)
+    parser.add_argument('--quality', type=float, default=1.0, help='scales the size of the light images')
+    args = parser.parse_args(argv)
+    report(0.01)
+    room = Room(args.glb)
+    light_room(room)
+    export(room, bake(room, args.samples, args.quality), args.out)
+    report(1.0)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
