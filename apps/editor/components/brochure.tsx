@@ -1,7 +1,7 @@
 'use client'
 
 import { type AssetInput, toLibraryMaterialRef } from '@pascal-app/core'
-import { activateCatalogItem, armMaterialPaint, CATALOG_ITEMS, useEditor } from '@pascal-app/editor'
+import { activateCatalogItem, armMaterialPaint, useEditor } from '@pascal-app/editor'
 import {
   BookOpen,
   ChevronLeft,
@@ -192,7 +192,7 @@ export function Brochure() {
   const turn = useRef(0)
 
   const all = useMemo(() => {
-    const items = [...CATALOG_ITEMS, ...STUDIO_ITEMS, ...assets] as AssetInput[]
+    const items = [...STUDIO_ITEMS, ...assets] as AssetInput[]
     const seen = new Set<string>()
     const unique = items.filter((item) => !seen.has(item.id) && seen.add(item.id))
     const paints = [...STUDIO_PAINTS, ...materials].filter((material) =>

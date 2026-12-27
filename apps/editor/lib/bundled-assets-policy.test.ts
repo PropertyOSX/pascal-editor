@@ -361,12 +361,6 @@ describe('bundled assets licence notice (ASSETS.md)', () => {
         'LiberationSans-Bold.ttf',
         'LiberationSans-Regular.ttf',
       ],
-      'apps/editor/public/items/urinal': [
-        'README.md',
-        'floor-plan.png',
-        'model.glb',
-        'thumbnail.png',
-      ],
       'docs/media/next-demo': [
         'LICENSE.md',
         'README.md',

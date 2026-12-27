@@ -11,7 +11,6 @@ import {
 } from '@pascal-app/core'
 import {
   applySceneGraphToEditor,
-  CATALOG_ITEMS,
   Editor,
   ItemsPanel,
   type SceneGraph,
@@ -23,7 +22,6 @@ import { Hammer, Layers, Package, Palette, Settings } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PoolSectionBanner } from '@/components/pool-section-banner'
 import { countGraphNodes, isEmptyGraphOverwrite } from '@/lib/empty-graph-guard'
 import { useLocalArtifactStore } from '@/lib/local-artifact-store'
 import type { RoomInfo } from '@/lib/property-rooms'
@@ -69,10 +67,10 @@ export interface SceneMeta {
   nodeCount: number
 }
 
-// The built-in catalog plus the studio's own licensed pieces (no uploaded
+// Only the studio's own licensed pieces, not Pascal's built-in catalogue (no uploaded
 // items), so the item source chips and tag filters add nothing — drop them and
 // keep the panel to plain categories.
-const PANEL_ITEMS = [...CATALOG_ITEMS, ...STUDIO_ITEMS]
+const PANEL_ITEMS = STUDIO_ITEMS
 
 registerLibraryMaterials(STUDIO_PAINTS)
 
@@ -527,16 +525,13 @@ function SceneEditor({
         viewerBanner={
           room ? (
             <>
-              <PoolSectionBanner />
               <CurtainFreeze>
                 <NavPanel room={room} />
               </CurtainFreeze>
               <Basket room={room} />
               <Brochure />
             </>
-          ) : (
-            <PoolSectionBanner />
-          )
+          ) : undefined
         }
         viewerToolbarLeft={
           room ? (
