@@ -39,3 +39,10 @@ Known gaps: the studio sends no customer id, so the daily limit is per room (`sc
 overall daily and monthly cap; a per-customer limit needs the studio's route to forward one. The
 queue is in memory (a restart loses queued jobs, which then fail on the studio's next poll).
 One machine runs one render at a time.
+
+## 3D walkthrough
+
+`walkthrough.py` turns any room file into one self-contained 3D page: Cycles bakes the light onto every surface,
+`viewer/` shows it. `python walkthrough.py --glb room.glb --out walkthrough.html --samples 64`. After changing
+`viewer/main.js`, rebuild the bundle in a folder with `three@0.170.0` and `esbuild` installed:
+`npx esbuild main.js --bundle --minify --format=iife --target=es2020 --outfile=viewer.js`.

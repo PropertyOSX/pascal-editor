@@ -33,8 +33,8 @@ def make_walkthrough(glb, page, samples, seconds, on_progress, popen=subprocess.
         for line in job.stdout:
             if line.startswith('PROGRESS '):
                 on_progress(float(line.split()[1]))
-            elif line.startswith(('BAKED ', 'PAGE ', 'LEVEL ')):
-                print(line, end='')
+            elif line.startswith(('BAKED ', 'PAGE ', 'LEVEL ', 'TIME ')):
+                print(line, end='', flush=True)
             else:
                 tail = [*tail[-40:], line]
         code = job.wait()
@@ -68,7 +68,7 @@ def main(env=os.environ, s3=None, run=subprocess.run, walk=make_walkthrough):
             if request.get('kind') == 'walkthrough':
                 page = Path(folder, 'walkthrough.html')
                 code = walk(
-                    glb, page, env.get('WALKTHROUGH_SAMPLES', '64'), int(env.get('WALKTHROUGH_SECONDS', '1800')),
+                    glb, page, env.get('WALKTHROUGH_SAMPLES', '48'), int(env.get('WALKTHROUGH_SECONDS', '1800')),
                     lambda done: status('rendering', progress=round(done, 3)),
                 )
                 if code != 0 or not page.exists():

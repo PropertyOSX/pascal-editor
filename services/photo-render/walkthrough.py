@@ -14,6 +14,7 @@ import math
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import bpy  # first: it provides bmesh and mathutils
@@ -28,8 +29,8 @@ from render import corners, kind_of, measure_room, remove_doubled_faces, switch_
 VIEWER = Path(__file__).parent / 'viewer'
 LIGHT_RANGE = 8.0  # brightest baked value the page can show
 # Lightmap pixels per metre and limits. Large flat surfaces are smooth, so they need few.
-SHELL_DENSITY, ITEM_DENSITY = 80, 230
-SHELL_SIZE, ITEM_SIZE = (128, 768), (96, 896)
+SHELL_DENSITY, FITTING_DENSITY, ITEM_DENSITY = 48, 110, 200
+SHELL_SIZE, ITEM_SIZE = (112, 448), (96, 768)
 MAX_TEXTURE = 1024
 EXPOSURE_LEVEL = 0.40
 WARM = (1, 0.93, 0.84)
@@ -436,9 +437,9 @@ def surface_layout(obj, shell):
     data.uv_layers.active = data.uv_layers['LM']
 
 
-def map_size(obj, shell, quality):
+def map_size(key, obj, shell, quality):
     area = sum(f.area for f in obj.data.polygons)
-    density, (low, high) = (SHELL_DENSITY, SHELL_SIZE) if shell else (ITEM_DENSITY, ITEM_SIZE)
+    density, (low, high) = (SHELL_DENSITY, SHELL_SIZE) if shell else (FITTING_DENSITY if key.startswith('fitting') else ITEM_DENSITY, ITEM_SIZE)
     size = math.sqrt(area) * density * (1.15 if shell else 1.0) * quality
     return int(min(high * quality, max(low * quality, size)) // 16 * 16) or 16
 
@@ -452,12 +453,13 @@ def bake(room, samples, quality, denoise=True):
     scene.world = world
     cycles = scene.cycles
     cycles.device = 'CPU'
-    cycles.max_bounces, cycles.diffuse_bounces = 10, 8
+    cycles.max_bounces, cycles.diffuse_bounces = 6, 5
     cycles.sample_clamp_indirect = 8
     cycles.caustics_reflective = cycles.caustics_refractive = False
     cycles.use_denoising, cycles.denoiser = denoise, 'OPENIMAGEDENOISE'
     cycles.use_adaptive_sampling = False
     scene.render.bake.margin = 6
+    scene.render.threads_mode, scene.render.threads = 'FIXED', os.cpu_count() or 1
 
     jobs, shared = [], set()
     for key, obj in room.baked.items():
@@ -477,8 +479,8 @@ def bake(room, samples, quality, denoise=True):
             material.use_nodes = True
             obj.data.materials.append(material)
             shared.add(material.name)
-        size = map_size(obj, shell, quality)
-        jobs.append((key, obj, shell, size, size * size * (3 if shell else 1)))
+        size = map_size(key, obj, shell, quality)
+        jobs.append((key, obj, shell, size, size * size * (2 if shell else 1)))
     for pane, _ in room.glass:
         pane.hide_render = True
     for rim in room.plain:
@@ -498,7 +500,7 @@ def bake(room, samples, quality, denoise=True):
             node.select = True
             nodes.active = node
         activate(obj)
-        cycles.samples = samples * 3 if shell else samples
+        cycles.samples = samples * 2 if shell else samples
         bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=6, use_clear=True)
         pixels = np.empty(size * size * 4, np.float32)
         image.pixels.foreach_get(pixels)
@@ -609,7 +611,11 @@ def main(argv):
     report(0.01)
     room = Room(args.glb)
     light_room(room)
-    export(room, bake(room, args.samples, args.quality), args.out)
+    started = time.time()
+    light = bake(room, args.samples, args.quality)
+    wall, busy = time.time() - started, sum(os.times()[:2])
+    print(f'TIME bake={wall:.0f}s cores={os.cpu_count()} busy={busy / max(wall, 1):.1f}', flush=True)
+    export(room, light, args.out)
     report(1.0)
 
 
