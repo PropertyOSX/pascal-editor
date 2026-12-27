@@ -176,7 +176,12 @@ export class StillLight {
     this.bounceAverage = new Average('Still light [ Bounce ]', smooth.rgb)
     // The same pass measures how closed in each point is: the shadow where furniture meets the floor.
     const occlusion = this.gi.getAONode() as N
-    const contact = denoise(vec4(occlusion.r, occlusion.r, occlusion.r, 1), depth, normal, camera) as N
+    const contact = denoise(
+      vec4(occlusion.r, occlusion.r, occlusion.r, 1),
+      depth,
+      normal,
+      camera,
+    ) as N
     contact.radius.value = 6
     this.contactAverage = new Average('Still light [ Contact ]', vec3(contact.r))
 
