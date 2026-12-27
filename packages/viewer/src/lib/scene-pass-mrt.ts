@@ -1,14 +1,16 @@
 import { MaterialBlending } from 'three'
-import { diffuseColor, mrt, uniform, vec4 } from 'three/tsl'
+import { diffuseColor, metalness, mrt, roughness, uniform, vec4 } from 'three/tsl'
 import { BlendMode } from 'three/webgpu'
 import { isHighlight } from './editor-highlight'
 import { importedUnlitMaterial } from './gltf-unlit'
+import { packSurface } from './still-light'
 
 const materialBlend = new BlendMode(MaterialBlending)
 
 /**
  * Per-pixel weights. R: screen-space AO/GI applies (unlit assets already contain their lighting
  * and must not be lit again). G: the pixel feeds the bloom (not editor highlights, see `markHighlight`).
+ * B: roughness and metalness, for the still light's reflections (`packSurface`).
  */
 export function sceneLightingMask() {
   const weight = uniform(1).onObjectUpdate(({ material }) =>
@@ -21,7 +23,7 @@ export function sceneLightingMask() {
   ;(
     bloomWeight as unknown as { isPascalMaterialInvariantUniform?: boolean }
   ).isPascalMaterialInvariantUniform = true
-  return vec4(weight, bloomWeight, 0, diffuseColor.a)
+  return vec4(weight, bloomWeight, packSurface(roughness, metalness), diffuseColor.a)
 }
 
 /**

@@ -288,6 +288,10 @@ type ViewerState = {
   /** A device position the user chose to share; used when the site has no geocoded point. */
   deviceLocation: LatLng | null
   setDeviceLocation: (location: LatLng | null) => void
+  /** Bounced light and reflections added to the live view while it holds still (persisted). */
+  stillLight: boolean
+  setStillLight: (on: boolean) => void
+
   /** Post-processing tier of the colored appearance (bloom/AO/AA/shadow resolution) in effect:
    * the user's pick, or on `auto` the tier detected for the device. */
   renderQuality: RenderQuality
@@ -403,6 +407,7 @@ type PersistedViewerState = Partial<
     | 'weather'
     | 'deviceLocation'
     | 'renderQualityChoice'
+    | 'stillLight'
   >
 >
 
@@ -591,6 +596,7 @@ function normalizePersistedViewerState(value: unknown): PersistedViewerState {
       RENDER_QUALITY_CHOICES,
       persistedSolid(state) ? 'low' : 'auto',
     ),
+    stillLight: state.stillLight !== false,
   }
 }
 
@@ -891,6 +897,9 @@ const useViewer = create<ViewerState>()(
       setDaylightSite: (daylightSite) => set({ daylightSite }),
       deviceLocation: null,
       setDeviceLocation: (deviceLocation) => set({ deviceLocation }),
+      stillLight: true,
+      setStillLight: (stillLight) => set({ stillLight }),
+
       renderQuality: provisionalRenderQuality(),
       renderQualityChoice: 'auto',
       detectedRenderQuality: null,
@@ -1068,6 +1077,7 @@ const useViewer = create<ViewerState>()(
         weather: state.weather,
         deviceLocation: state.deviceLocation,
         renderQuality: state.renderQualityChoice,
+        stillLight: state.stillLight,
       }),
     },
   ),

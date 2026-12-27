@@ -1,3 +1,4 @@
+import { sceneRegistry, useScene } from '@pascal-app/core'
 import { useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -63,6 +64,7 @@ import { GRADE_PARAMS } from '../../lib/post-fx-params'
 import { PostProcessingResources } from '../../lib/post-processing-resources'
 import { renderDirect } from '../../lib/render-direct'
 import { sceneLightingMask, scenePassMrt } from '../../lib/scene-pass-mrt'
+import { StillLight, viewSignature } from '../../lib/still-light'
 import { packNormalToRGB, unpackRGBToNormal } from '../../lib/tsl-compat'
 import {
   earthNow,
@@ -82,6 +84,8 @@ import { useViewerEngine } from './viewer-island'
 
 /** GTAO over the whole image (enhanced viewer's `gtao-whole`: strength 0.6 × 0.8). */
 const AO_BLEND = 0.48
+/** Size of the still light's buffers against the picture, per quality tier. */
+const STILL_LIGHT_SCALE = { low: 0.4, medium: 0.5, high: 0.75 } as const
 const NEIGHBOURS_3X3 = [
   [-1, -1],
   [0, -1],
@@ -308,6 +312,13 @@ const PostProcessingPasses = ({
   const inkOpacityOverride = useViewer((s) => s.inkOpacity)
   const transparentBackground = useViewer((s) => s.transparentBackground)
   const renderQuality = useViewer((s) => s.renderQuality)
+  const stillLight = useViewer((s) => s.stillLight)
+  const stillLightRef = useRef<StillLight | null>(null)
+  const stillHoldRef = useRef<(() => void) | null>(null)
+  const stillViewRef = useRef<{ state: readonly unknown[]; version: number }>({
+    state: [],
+    version: 0,
+  })
   // Daylight look uniforms, refreshed every frame from the atmosphere/exposure.
   const whiteBalance = useMemo(() => uniform(new Vector3(1, 1, 1)), [])
   // 1 / exposure: the bloom threshold (only display-white blooms) and the daylight look's
@@ -327,11 +338,18 @@ const PostProcessingPasses = ({
     setPipelineVersion((v) => v + 1)
   }, [])
 
+  const releaseStillHold = useCallback(() => {
+    stillHoldRef.current?.()
+    stillHoldRef.current = null
+  }, [])
+
   const disposePipeline = useCallback(() => {
     setOverlaySceneDepth(null)
+    stillLightRef.current = null
+    releaseStillHold()
     resourcesRef.current?.dispose()
     resourcesRef.current = null
-  }, [])
+  }, [releaseStillHold])
 
   // Reset retry state when project changes
   useEffect(() => {
@@ -427,7 +445,14 @@ const PostProcessingPasses = ({
     const bloomEnabled = daylight && !transparentBackground && renderQuality === 'high'
     const outlineEnabled = !perfDisable.outline
     const inkEnabled = !daylight && edges !== 'off'
-    const needsNormalMRT = inkEnabled || aoTier !== null || temporalAA
+    // Bounced light and reflections, worked out only while the view holds still (`still-light.ts`).
+    const stillLightEnabled =
+      stillLight &&
+      !transparentBackground &&
+      (camera as { isPerspectiveCamera?: boolean }).isPerspectiveCamera === true &&
+      (renderer as any).backend?.isWebGPUBackend === true &&
+      (renderer as any).hasFeature?.('rg11b10ufloat-renderable') === true
+    const needsNormalMRT = inkEnabled || aoTier !== null || temporalAA || stillLightEnabled
     // Ink: thin (1px sample radius) and faint (50% opacity).
     const inkRadius = 1
     const inkOpacity = inkOpacityOverride ?? 0.5
@@ -546,6 +571,7 @@ const PostProcessingPasses = ({
 
       // AO: GTAO from the scene pass's depth and normals, blended softly over the whole image
       // (full resolution on high, ½ on medium).
+      let litRgb: any = scenePassColor.rgb
       let temporalDepth: any = null
       let temporalVelocity: any = null
       if (aoTier && sceneNormal && scenePassDepth) {
@@ -557,7 +583,23 @@ const PostProcessingPasses = ({
         aoNode.resolutionScale = aoTier === 'high' ? 1 : 0.5
         resources.effects.push(aoNode)
         const aoBlend = mix(tslFloat(1), aoNode.getTextureNode().sample(screenUV).r, AO_BLEND)
-        sceneColor = vec4(add(scenePassColor.rgb.mul(aoBlend), zoneRgb), contentAlpha)
+        litRgb = scenePassColor.rgb.mul(aoBlend)
+        sceneColor = vec4(add(litRgb, zoneRgb), contentAlpha)
+      }
+      if (stillLightEnabled && scenePassNormal && scenePassDepth) {
+        const still = new StillLight({
+          camera,
+          color: scenePass.getTexture('output'),
+          depth: scenePass.getTexture('depth'),
+          normal: scenePass.getTexture('normal'),
+          diffuse: scenePass.getTexture('diffuseColor'),
+          lighting: scenePass.getTexture('lighting'),
+          contact: aoTier ? 0.4 : 0.8,
+          scale: STILL_LIGHT_SCALE[renderQuality],
+        })
+        resources.effects.push(still)
+        stillLightRef.current = still
+        sceneColor = vec4(add(still.addTo(litRgb), zoneRgb), contentAlpha)
       }
       // The daylight look's room light (windows, lamps, bounce, night spill).
       if (daylight) scenePass.contextNode = daylightRoomContext()
@@ -832,6 +874,7 @@ const PostProcessingPasses = ({
     flatBackground,
     transparentBackground,
     renderQuality,
+    stillLight,
     whiteBalance,
     exposureInverse,
     hasArea,
@@ -898,6 +941,35 @@ const PostProcessingPasses = ({
     inkColorUniform.current.value.set(edgeColorFor(bgHex))
     inkOpacityScaleUniform.current.value = edgeOpacityScaleFor(bgHex)
 
+    const still = stillLightRef.current
+    if (still) {
+      const viewer = useViewer.getState()
+      const state = [
+        useScene.getState().nodes,
+        useScene.getState().materials,
+        viewer.wallMode,
+        viewer.levelMode,
+        viewer.shading,
+        viewer.textures,
+        viewer.sceneAppearance,
+      ]
+      const seen = stillViewRef.current
+      if (state.some((value, index) => value !== seen.state[index])) {
+        stillViewRef.current = { state, version: seen.version + 1 }
+      }
+      const memory = (renderer as unknown as WebGPURenderer).info.memory
+      still.prepare(
+        viewSignature(camera, sceneRegistry.nodes.values(), [
+          stillViewRef.current.version,
+          memory.geometries,
+          Math.round(renderer.toneMappingExposure * 50),
+          size.width,
+          size.height,
+        ]),
+        performance.now(),
+      )
+    }
+
     const outliner = useViewer.getState().outliner
     frame.restoreAtmosphere = refreshIsolation(scene)
     sanitizeOutlineObjects(outliner.selectedObjects)
@@ -945,6 +1017,14 @@ const PostProcessingPasses = ({
       ;(renderer as any).setClearAlpha(0)
       advanceTemporalTail(!transparentBackground && renderQuality !== 'low' ? 32 : 0)
       pipeline.render()
+      const still = stillLightRef.current
+      if (still) {
+        // A hold, not a request: on a slow GPU a frame can outlast a request's settle period, and
+        // the loop would rest before the light is finished.
+        if (still.update(renderer as unknown as WebGPURenderer, performance.now())) {
+          stillHoldRef.current ??= engine?.holdFrames('still-light') ?? null
+        } else releaseStillHold()
+      }
     } catch (error) {
       hasPipelineErrorRef.current = true
       // A failed MRT pass may leave its target bound; clear it before the fallback render.

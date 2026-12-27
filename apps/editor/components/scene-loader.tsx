@@ -51,6 +51,7 @@ import { NavPanel } from './nav-panel'
 import { PaintPanel } from './paint-panel'
 import { PhotoBridge } from './photo-bridge'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
+import { RoomLightButton } from './room-light-button'
 import { VersionHistoryButton } from './version-history'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
 import { useWebXRFeature, useWebXRInstalled, WebXRFeatureRuntime } from './webxr-feature-gate'
@@ -540,10 +541,11 @@ function SceneEditor({
         viewerToolbarLeft={
           room ? (
             <CurtainFreeze>
-              <div className="flex flex-wrap items-center gap-3" data-customer-toolbar>
+              <div className="flex flex-wrap items-center gap-3 pr-52" data-customer-toolbar>
                 <WallTabs />
                 <RoomDimensionsButton room={room} />
                 {history && <VersionHistoryButton sceneId={meta.id} />}
+                <RoomLightButton />
               </div>
             </CurtainFreeze>
           ) : (
