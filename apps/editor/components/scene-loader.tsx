@@ -42,7 +42,7 @@ import { Basket, ItemPriceLabels } from './basket'
 import { Brochure } from './brochure'
 import { OpenCatalogue } from './open-catalogue'
 import { BuildTab } from './build-tab'
-import { Curtain, CurtainFreeze } from './curtain'
+import { CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { FloorKeeper } from './floor-keeper'
@@ -52,6 +52,7 @@ import { PaintPanel } from './paint-panel'
 import { PhotoBridge } from './photo-bridge'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
 import { VersionHistoryButton } from './version-history'
+import { Walkthrough } from './walkthrough'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
 import { useWebXRFeature, useWebXRInstalled, WebXRFeatureRuntime } from './webxr-feature-gate'
 
@@ -552,11 +553,8 @@ function SceneEditor({
         }
         viewerToolbarRight={
           staffToken ? null : room ? (
-            <Curtain
-              projectId={meta.projectId ?? 'default'}
-              roomName={meta.name}
-              sceneId={meta.id}
-            />
+            // The Curtain and Photo Curtain buttons (./curtain) are off: the walkthrough replaces them.
+            <Walkthrough />
           ) : (
             <EditorViewerToolbarRight
               vrButton={
