@@ -1,0 +1,10 @@
+{
+  "runs": [
+    {"length": 4.0, "size": 0.6, "gap": 0.003, "expect": 8},
+    {"length": 2.4, "size": 0.3, "gap": 0.003, "expect": 9},
+    {"length": 0.603, "size": 0.3, "gap": 0.003, "expect": 2},
+    {"length": 0.2, "size": 0.3, "gap": 0.003, "expect": 1}
+  ],
+  "tiles": {"w": 4.0, "h": 2.4, "tile": {"w": 600, "h": 300, "grout": 3}, "holes": [{"x": 2.6, "y": 0.9, "w": 1.0, "h": 1.0}], "count": 70, "cut": 40},
+  "mosaic": {"w": 4.0, "h": 2.4, "mosaic": {"size": 20, "grout": 2}, "columns": 181, "rows": 109}
+}

@@ -3,6 +3,9 @@
 Jobs live in S3 under jobs/<id>/ (request.json, status.json, room.glb, picture.png); the counters
 live in DynamoDB. Each render runs as its own Fargate task (worker.py), so nothing runs, or is
 billed, between pictures. Contract: apps/editor/PHOTO_RENDER.md.
+
+Customers' wall designs live under designs/<customer>/<id>/ and are kept until the customer deletes them
+(original, spec.json, status.json and the finished files). Only the studio, holding the key, can ask for them.
 """
 
 import base64
@@ -20,6 +23,13 @@ from botocore.exceptions import ClientError
 JOB_ID = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 SCENE_ID = re.compile(r'^[A-Za-z0-9_-]{1,128}$')
 CUSTOMER = re.compile(r'^[a-f0-9]{64}$')
+DESIGN_PATH = re.compile(r'/designs/([a-f0-9]{64})/([A-Za-z0-9_-]{8,64})(?:/(make|file)(?:/([a-z0-9.-]{1,40}))?)?')
+DESIGN_FILES = {
+    'picture.jpg': 'image/jpeg', 'preview-mural.jpg': 'image/jpeg', 'preview-wallprint.jpg': 'image/jpeg',
+    'preview-tiles.jpg': 'image/jpeg', 'preview-mosaic.jpg': 'image/jpeg', 'wall-print.jpg': 'image/jpeg',
+    'mural-panels.zip': 'application/zip', 'tiles.zip': 'application/zip', 'mosaic.zip': 'application/zip',
+}
+PICTURE_TYPES = ('image/jpeg', 'image/png', 'image/webp')
 
 
 def settings():
@@ -37,6 +47,10 @@ def settings():
         'monthly_total': int(env.get('MONTHLY_TOTAL', '1000')),
         'max_upload': int(env.get('MAX_UPLOAD', str(60 * 1024 * 1024))),
         'job_seconds': int(env.get('JOB_SECONDS', '900')),
+        'max_picture': int(env.get('MAX_PICTURE', str(40 * 1024 * 1024))),
+        'designs_per_customer': int(env.get('DESIGNS_PER_CUSTOMER', '10')),
+        'designs_daily': int(env.get('DESIGNS_DAILY', '100')),
+        'designs_monthly': int(env.get('DESIGNS_MONTHLY', '1000')),
     }
 
 
@@ -135,13 +149,14 @@ def write_json(s, key, value):
     aws.s3.put_object(Bucket=s['bucket'], Key=key, Body=json.dumps(value).encode(), ContentType='application/json')
 
 
-def reserve(s, customer, now):
-    """Count one render for this customer today, everyone today and everyone this month, all or nothing."""
+def reserve(s, customer, now, kind=''):
+    """Count one job for this customer today, everyone today and everyone this month, all or nothing."""
+    limits = ('designs_per_customer', 'designs_daily', 'designs_monthly') if kind else ('per_customer', 'daily_total', 'monthly_total')
     day, month = time.strftime('%Y-%m-%d', time.gmtime(now)), time.strftime('%Y-%m', time.gmtime(now))
     plan = [
-        (f'cust#{day}#{customer}', s['per_customer'], 'daily_limit_for_this_customer', 3 * 86400),
-        (f'day#{day}', s['daily_total'], 'daily_limit_reached', 3 * 86400),
-        (f'month#{month}', s['monthly_total'], 'monthly_limit_reached', 70 * 86400),
+        (f'{kind}cust#{day}#{customer}', s[limits[0]], 'daily_limit_for_this_customer', 3 * 86400),
+        (f'{kind}day#{day}', s[limits[1]], 'daily_limit_reached', 3 * 86400),
+        (f'{kind}month#{month}', s[limits[2]], 'monthly_limit_reached', 70 * 86400),
     ]
     items = [
         {
@@ -193,9 +208,9 @@ def create_job(s, body, now):
 WALKTHROUGH_SIZE = {'cpu': '8192', 'memory': '16384'}
 
 
-def start_task(s, job_id, now):
-    """Start the Fargate task for a queued job, once. Returns True if a task is running for it."""
-    marker = {'S': f'start#{job_id}'}
+def start_task(s, job_id, now, design=None):
+    """Start the Fargate task for a queued job or design, once. Returns True if a task is running for it."""
+    marker = {'S': f'start#{design or job_id}'}
     try:
         aws.dynamodb.put_item(
             TableName=s['table'],
@@ -206,8 +221,8 @@ def start_task(s, job_id, now):
         if error.response['Error']['Code'] == 'ConditionalCheckFailedException':
             return True
         raise
-    request = read_json(s, f'jobs/{job_id}/request.json') or {}
-    size = WALKTHROUGH_SIZE if request.get('kind') == 'walkthrough' else {}
+    request = {} if design else read_json(s, f'jobs/{job_id}/request.json') or {}
+    size = WALKTHROUGH_SIZE if design or request.get('kind') == 'walkthrough' else {}
     try:
         run = aws.ecs.run_task(
             cluster=s['cluster'],
@@ -227,7 +242,7 @@ def start_task(s, job_id, now):
                     {
                         'name': 'render',
                         'environment': [
-                            {'name': 'JOB_ID', 'value': job_id},
+                            {'name': 'DESIGN', 'value': design} if design else {'name': 'JOB_ID', 'value': job_id},
                             {'name': 'BUCKET', 'value': s['bucket']},
                         ],
                     }
@@ -296,6 +311,118 @@ def job_image(s, job_id):
     return {'statusCode': 302, 'headers': {'location': url, 'cache-control': 'no-store'}, 'body': ''}
 
 
+def read_body(event):
+    raw = event.get('body') or ''
+    if event.get('isBase64Encoded'):
+        raw = base64.b64decode(raw).decode()
+    if len(raw) > 8192:
+        return None
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def upload_link(s, design, body):
+    """Where to send a new design's picture, or, given `from`, a copy of the picture of an earlier design."""
+    prefix, source = f'designs/{design}/', body.get('from')
+    if source is not None:
+        if not JOB_ID.match(str(source)):
+            return reply(400, {'error': 'bad_request'})
+        try:
+            aws.s3.copy_object(
+                Bucket=s['bucket'], Key=prefix + 'original',
+                CopySource={'Bucket': s['bucket'], 'Key': f"designs/{design.split('/')[0]}/{source}/original"},
+            )
+        except ClientError as error:
+            if error.response['Error']['Code'] in ('NoSuchKey', '404'):
+                return reply(404, {'error': 'not_found'})
+            raise
+        return reply(200, {})
+    if body.get('type') not in PICTURE_TYPES or type(body.get('bytes')) is not int or not 0 < body['bytes'] <= s['max_picture']:
+        return reply(400, {'error': 'bad_request'})
+    url = aws.s3.generate_presigned_url(
+        'put_object', Params={'Bucket': s['bucket'], 'Key': prefix + 'original', 'ContentType': body['type']}, ExpiresIn=900,
+    )
+    return reply(200, {'uploadUrl': url})
+
+
+def make_design(s, design, spec, now):
+    prefix = f'designs/{design}/'
+    if read_json(s, prefix + 'status.json') is not None:
+        return reply(409, {'error': 'already_made'})
+    try:
+        size = aws.s3.head_object(Bucket=s['bucket'], Key=prefix + 'original')['ContentLength']
+    except ClientError as error:
+        if error.response['Error']['Code'] in ('NoSuchKey', '404', '403'):
+            return reply(409, {'error': 'no_picture'})
+        raise
+    if size > s['max_picture']:
+        aws.s3.delete_object(Bucket=s['bucket'], Key=prefix + 'original')
+        return reply(400, {'error': 'too_large'})
+    refused = reserve(s, design.split('/')[0], now, 'design-')
+    if refused:
+        return reply(429, {'error': refused})
+    write_json(s, prefix + 'spec.json', spec)
+    write_json(s, prefix + 'status.json', {'state': 'queued', 'updated': now})
+    start_task(s, None, now, design)
+    return reply(200, {'state': 'queued'})
+
+
+def design_status(s, design, now):
+    status = read_json(s, f'designs/{design}/status.json')
+    if status is None:
+        return reply(404, {'error': 'not_found'})
+    if status['state'] == 'queued':
+        start_task(s, None, now, design)
+    if status['state'] in ('queued', 'making') and now - status.get('updated', now) > (1500 if status['state'] == 'making' else 3600):
+        status = {'state': 'failed', 'error': 'Your designs took too long. Please try again.', 'updated': now}
+        write_json(s, f'designs/{design}/status.json', status)
+    return reply(200, {k: status[k] for k in ('state', 'error', 'progress', 'result') if k in status})
+
+
+def design_file(s, design, name):
+    if name not in DESIGN_FILES:
+        return reply(404, {'error': 'not_found'})
+    params = {'Bucket': s['bucket'], 'Key': f'designs/{design}/{name}', 'ResponseContentType': DESIGN_FILES[name]}
+    if not name.startswith(('preview-', 'picture')):
+        params['ResponseContentDisposition'] = f'attachment; filename="{design.split("/")[1]}-{name}"'
+    return {'statusCode': 302, 'headers': {'location': aws.s3.generate_presigned_url('get_object', Params=params, ExpiresIn=300), 'cache-control': 'no-store'}, 'body': ''}
+
+
+def delete_design(s, design):
+    prefix = f'designs/{design}/'
+    while True:
+        found = aws.s3.list_objects_v2(Bucket=s['bucket'], Prefix=prefix).get('Contents', [])
+        if not found:
+            return reply(200, {'deleted': True})
+        for item in found:
+            aws.s3.delete_object(Bucket=s['bucket'], Key=item['Key'])
+
+
+def handle_design(s, method, match, event, now):
+    customer, design_id, action, name = match.groups()
+    design = f'{customer}/{design_id}'
+    if method == 'POST' and action in (None, 'make') and not name:
+        body = read_body(event)
+        if body is None:
+            return reply(400, {'error': 'bad_request'})
+        return make_design(s, design, body, now) if action else upload_link(s, design, body)
+    if method == 'GET' and action is None:
+        return design_status(s, design, now)
+    if method == 'GET' and action == 'file' and name:
+        return design_file(s, design, name)
+    if method == 'DELETE' and action is None:
+        return delete_design(s, design)
+    return reply(404, {'error': 'not_found'})
+
+
+def owned_by(s, job_id, customer):
+    request = read_json(s, f'jobs/{job_id}/request.json')
+    return request is not None and request.get('customer') == customer
+
+
 def handle_http(s, event, now):
     http = event['requestContext']['http']
     method, path = http['method'], event.get('rawPath', '')
@@ -305,18 +432,17 @@ def handle_http(s, event, now):
     if not hmac.compare_digest(given, f'Bearer {api_key(s)}'):
         return reply(401, {'error': 'unauthorized'})
     if method == 'POST' and path == '/jobs':
-        raw = event.get('body') or ''
-        if event.get('isBase64Encoded'):
-            raw = base64.b64decode(raw).decode()
-        if len(raw) > 8192:
-            return reply(400, {'error': 'bad_request'})
-        try:
-            body = json.loads(raw)
-        except ValueError:
-            return reply(400, {'error': 'bad_request'})
-        return create_job(s, body, now)
+        body = read_body(event)
+        return reply(400, {'error': 'bad_request'}) if body is None else create_job(s, body, now)
+    design = DESIGN_PATH.fullmatch(path)
+    if design:
+        return handle_design(s, method, design, event, now)
     match = re.fullmatch(r'/jobs/([A-Za-z0-9_-]{8,64})(/image)?', path)
     if method == 'GET' and match:
+        # The studio says who is asking; a finished room opens only for the customer who made it.
+        customer = (event.get('queryStringParameters') or {}).get('customer')
+        if customer is not None and not owned_by(s, match.group(1), customer):
+            return reply(404, {'error': 'not_found'})
         return job_image(s, match.group(1)) if match.group(2) else job_status(s, match.group(1), now)
     return reply(404, {'error': 'not_found'})
 

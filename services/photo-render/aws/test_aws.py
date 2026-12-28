@@ -42,10 +42,21 @@ class S3:
         return {'Body': Body()}
 
     def head_object(self, Bucket, Key):
+        if Key not in self.objects:
+            raise error('404')
         return {'ContentLength': len(self.objects[Key])}
 
     def delete_object(self, Bucket, Key):
         self.objects.pop(Key, None)
+
+    def copy_object(self, Bucket, Key, CopySource):
+        if CopySource['Key'] not in self.objects:
+            raise error('NoSuchKey')
+        self.objects[Key] = self.objects[CopySource['Key']]
+
+    def list_objects_v2(self, Bucket, Prefix):
+        found = [{'Key': k} for k in sorted(self.objects) if k.startswith(Prefix)]
+        return {'KeyCount': len(found), **({'Contents': found} if found else {})}
 
     def generate_presigned_url(self, op, Params, ExpiresIn):
         return f'https://{Params["Bucket"]}.s3.eu-west-2.amazonaws.com/{Params["Key"]}?op={op}&exp={ExpiresIn}'
@@ -107,8 +118,9 @@ def fresh():
     return controller.aws
 
 
-def http(method, path, body=None, key=KEY, now=NOW):
+def http(method, path, body=None, key=KEY, now=NOW, query=None):
     event = {
+        'queryStringParameters': query,
         'requestContext': {'http': {'method': method}},
         'rawPath': path,
         'headers': {'authorization': f'Bearer {key}'} if key else {},
@@ -252,6 +264,95 @@ class Controller(unittest.TestCase):
         controller.handler({'Records': [{'s3': {'object': {'key': 'jobs/abcdefgh12/picture.png'}}}]}, now=NOW)
         controller.handler({'Records': [{'s3': {'object': {'key': 'jobs/abcdefgh12/room.glb'}}}]}, now=NOW)
         self.assertEqual(aws.ecs.runs, [])
+
+
+    def test_a_finished_room_opens_only_for_its_owner(self):
+        fresh()
+        job = json.loads(http('POST', '/jobs', job_body())['body'])['jobId']
+        for path in (f'/jobs/{job}', f'/jobs/{job}/image'):
+            self.assertEqual(http('GET', path, query={'customer': 'b' * 64})['statusCode'], 404)
+        self.assertEqual(http('GET', f'/jobs/{job}', query={'customer': CUSTOMER})['statusCode'], 200)
+
+
+DESIGN = f'/designs/{CUSTOMER}/design-one'
+FOLDER = f'designs/{CUSTOMER}/design-one/'
+
+
+class Designs(unittest.TestCase):
+    def test_upload_make_and_fetch(self):
+        aws = fresh()
+        link = json.loads(http('POST', DESIGN, {'type': 'image/png', 'bytes': 9})['body'])['uploadUrl']
+        self.assertIn(FOLDER + 'original', link)
+        self.assertEqual(http('POST', DESIGN + '/make', {'a': 1})['statusCode'], 409, 'nothing to make before the picture arrives')
+        aws.s3.objects[FOLDER + 'original'] = b'x' * 9
+        self.assertEqual(http('POST', DESIGN + '/make', {'a': 1})['statusCode'], 200)
+        self.assertEqual(json.loads(aws.s3.objects[FOLDER + 'spec.json']), {'a': 1})
+        env = {e['name']: e['value'] for e in aws.ecs.runs[0]['overrides']['containerOverrides'][0]['environment']}
+        self.assertEqual(env, {'DESIGN': f'{CUSTOMER}/design-one', 'BUCKET': 'b'})
+        self.assertEqual(json.loads(http('GET', DESIGN)['body']), {'state': 'queued'})
+        self.assertEqual(len(aws.ecs.runs), 1)
+        self.assertEqual(http('POST', DESIGN + '/make', {'a': 2})['statusCode'], 409, 'a made design never changes')
+        self.assertIn('preview-tiles.jpg', http('GET', DESIGN + '/file/preview-tiles.jpg')['headers']['location'])
+        self.assertEqual(http('GET', DESIGN + '/file/spec.json')['statusCode'], 404)
+
+    def test_needs_the_key_a_real_picture_type_and_a_sane_size(self):
+        fresh()
+        self.assertEqual(http('GET', DESIGN, key='wrong')['statusCode'], 401)
+        for body in ({'type': 'image/svg+xml', 'bytes': 9}, {'type': 'image/png', 'bytes': 10**9}, {}):
+            self.assertEqual(http('POST', DESIGN, body)['statusCode'], 400)
+
+    def test_a_new_design_can_reuse_an_earlier_picture_of_the_same_customer_only(self):
+        aws = fresh()
+        aws.s3.objects[FOLDER + 'original'] = b'mine'
+        self.assertEqual(http('POST', f'/designs/{CUSTOMER}/design-two', {'from': 'design-one'})['statusCode'], 200)
+        self.assertEqual(aws.s3.objects[f'designs/{CUSTOMER}/design-two/original'], b'mine')
+        self.assertEqual(http('POST', f'/designs/{"b" * 64}/design-two', {'from': 'design-one'})['statusCode'], 404)
+
+    def test_designs_have_their_own_daily_limit(self):
+        aws = fresh()
+        for i in range(11):
+            aws.s3.objects[f'designs/{CUSTOMER}/design-{i:02}/original'] = b'x'
+            made = http('POST', f'/designs/{CUSTOMER}/design-{i:02}/make', {})
+            self.assertEqual(made['statusCode'], 200 if i < 10 else 429)
+        self.assertEqual(http('POST', '/jobs', job_body())['statusCode'], 200)
+
+    def test_delete_removes_everything_of_that_design_only(self):
+        aws = fresh()
+        aws.s3.objects.update({FOLDER + 'original': b'x', FOLDER + 'tiles.zip': b'x', f'designs/{CUSTOMER}/design-one-more/original': b'x'})
+        self.assertEqual(http('DELETE', DESIGN)['statusCode'], 200)
+        self.assertEqual(list(aws.s3.objects), [f'designs/{CUSTOMER}/design-one-more/original'])
+
+
+class DesignWorker(unittest.TestCase):
+    def make(self, code=0, deleted=False):
+        s3 = S3()
+        s3.objects.update({FOLDER + 'original': b'x', FOLDER + 'spec.json': b'{}'})
+
+        def tool(command, seconds, on_progress):
+            out = Path(command[-1])
+            out.mkdir()
+            if code == 0:
+                (out / 'result.json').write_text('{"quality": "good"}')
+                (out / 'preview-mural.jpg').write_bytes(b'j')
+            on_progress(0.5)
+            if deleted:
+                s3.objects.clear()
+            return code
+
+        worker.make_design({'BUCKET': 'b', 'DESIGN': f'{CUSTOMER}/design-one'}, s3, tool)
+        return s3.objects
+
+    def test_finished_files_are_kept_beside_the_original(self):
+        files = self.make()
+        self.assertEqual(json.loads(files[FOLDER + 'status.json'])['result'], {'quality': 'good'})
+        self.assertIn(FOLDER + 'preview-mural.jpg', files)
+        self.assertIn(FOLDER + 'original', files)
+
+    def test_a_bad_picture_is_reported(self):
+        self.assertEqual(json.loads(self.make(code=1)[FOLDER + 'status.json'])['state'], 'failed')
+
+    def test_a_design_deleted_while_being_made_leaves_nothing(self):
+        self.assertEqual(self.make(deleted=True), {})
 
 
 class Worker(unittest.TestCase):

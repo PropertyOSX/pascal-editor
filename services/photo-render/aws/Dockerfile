@@ -8,7 +8,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY render.py walkthrough.py worker.py ./
+COPY render.py walkthrough.py maker.py worker.py ./
+COPY models/upscale-x4.onnx models/LICENSE.real-esrgan models/
 COPY viewer/shell.html viewer/viewer.js viewer/
 
 RUN useradd --system --create-home render

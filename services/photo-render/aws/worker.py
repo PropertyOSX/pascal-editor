@@ -3,6 +3,9 @@
 Reads jobs/<JOB_ID>/room.glb and request.json from the bucket, draws it with render.py (picture.png) or
 turns it into a 3D page with walkthrough.py (walkthrough.html), writes status.json, and deletes the
 uploaded room.
+
+With DESIGN set instead of JOB_ID it makes a customer's wall design with maker.py: reads original and
+spec.json from designs/<DESIGN>/ and writes the finished files beside them. Those are kept.
 """
 
 import json
@@ -19,12 +22,9 @@ import boto3
 HERE = Path(__file__).parent
 
 
-def make_walkthrough(glb, page, samples, seconds, on_progress, popen=subprocess.Popen):
-    """Run walkthrough.py, passing its progress on. Returns its exit code."""
-    job = popen(
-        [sys.executable, str(HERE / 'walkthrough.py'), '--glb', str(glb), '--out', str(page), '--samples', samples],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-    )
+def run_tool(command, seconds, on_progress, popen=subprocess.Popen):
+    """Run a tool that prints PROGRESS lines, passing them on. Returns its exit code."""
+    job = popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     deadline = time.time() + seconds
     timer = threading.Timer(seconds, job.kill)
     timer.start()
@@ -33,7 +33,7 @@ def make_walkthrough(glb, page, samples, seconds, on_progress, popen=subprocess.
         for line in job.stdout:
             if line.startswith('PROGRESS '):
                 on_progress(float(line.split()[1]))
-            elif line.startswith(('BAKED ', 'PAGE ', 'LEVEL ', 'TIME ')):
+            elif line.startswith(('BAKED ', 'PAGE ', 'LEVEL ', 'TIME ', 'MADE ')):
                 print(line, end='', flush=True)
             else:
                 tail = [*tail[-40:], line]
@@ -41,13 +41,59 @@ def make_walkthrough(glb, page, samples, seconds, on_progress, popen=subprocess.
     finally:
         timer.cancel()
     if time.time() >= deadline:
-        raise subprocess.TimeoutExpired('walkthrough.py', seconds)
+        raise subprocess.TimeoutExpired(command[1], seconds)
     if code != 0:
         print(''.join(tail)[-3000:], file=sys.stderr)
     return code
 
 
+def make_walkthrough(glb, page, samples, seconds, on_progress, popen=subprocess.Popen):
+    return run_tool(
+        [sys.executable, str(HERE / 'walkthrough.py'), '--glb', str(glb), '--out', str(page), '--samples', samples],
+        seconds, on_progress, popen,
+    )
+
+
+CONTENT_TYPES = {'.jpg': 'image/jpeg', '.zip': 'application/zip', '.json': 'application/json'}
+
+
+def make_design(env, s3, tool=run_tool):
+    bucket, prefix = env['BUCKET'], f"designs/{env['DESIGN']}/"
+
+    def status(state, **more):
+        body = json.dumps({'state': state, 'updated': time.time(), **more}).encode()
+        s3.put_object(Bucket=bucket, Key=prefix + 'status.json', Body=body, ContentType='application/json')
+
+    try:
+        status('making')
+        with tempfile.TemporaryDirectory() as folder:
+            picture, spec, out = Path(folder, 'original'), Path(folder, 'spec.json'), Path(folder, 'out')
+            s3.download_file(bucket, prefix + 'original', str(picture))
+            s3.download_file(bucket, prefix + 'spec.json', str(spec))
+            code = tool(
+                [sys.executable, str(HERE / 'maker.py'), '--image', str(picture), '--spec', str(spec), '--out', str(out)],
+                int(env.get('DESIGN_SECONDS', '1200')), lambda done: status('making', progress=round(done, 3)),
+            )
+            if code != 0 or not (out / 'result.json').exists():
+                status('failed', error='This picture could not be used. Try a JPG or PNG.')
+                return 1
+            if s3.list_objects_v2(Bucket=bucket, Prefix=prefix + 'spec.json').get('KeyCount', 0) == 0:
+                # Deleted by the customer while it was being made: leave nothing behind.
+                s3.delete_object(Bucket=bucket, Key=prefix + 'status.json')
+                return 0
+            for file in sorted(out.iterdir()):
+                s3.upload_file(str(file), bucket, prefix + file.name, ExtraArgs={'ContentType': CONTENT_TYPES[file.suffix]})
+            status('ready', result=json.loads((out / 'result.json').read_text()))
+        return 0
+    except Exception as error:  # report, never leave the design "making"
+        print(repr(error), file=sys.stderr)
+        status('failed', error='Your designs could not be made. Please try again.')
+        return 1
+
+
 def main(env=os.environ, s3=None, run=subprocess.run, walk=make_walkthrough):
+    if env.get('DESIGN'):
+        return make_design(env, s3 or boto3.client('s3'))
     bucket, job_id = env['BUCKET'], env['JOB_ID']
     samples = env.get('SAMPLES', '96')
     seconds = int(env.get('JOB_SECONDS', '600'))

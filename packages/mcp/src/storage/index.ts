@@ -1,6 +1,7 @@
 import type { SceneStore } from './types'
 
 export * from './disk-artifact-store'
+export { getPostgresPool } from './postgres-pool'
 export * from './postgres-scene-store'
 export * from './slug'
 export * from './sqlite-scene-store'
