@@ -15,7 +15,7 @@ import { RenderGalleryButton } from './render-gallery'
 import { BAR_BUTTON as BUTTON, RenderViewer } from './render-viewer'
 
 const POLL_MS = 5000
-/** How long this browser remembers the last room it sent; finished ones are all in My 3D rooms. */
+/** How long this browser remembers a room it sent; finished ones are all in My 3D rooms. */
 const KEEP_MS = 23 * 60 * 60_000
 const MAX_FAILED_CHECKS = 6
 
@@ -67,9 +67,11 @@ export function Walkthrough({ sceneId, name }: { sceneId: string; name: string }
 
   // Pick up where they left off after a reload.
   useEffect(() => {
+    // One that finished earlier is in My 3D rooms; only one still being made is worth watching.
     const saved = readJob(sceneId)
-    setJob(saved)
-    setStage(saved ? (saved.render ? 'ready' : 'making') : 'idle')
+    const unfinished = saved && !saved.render ? saved : null
+    setJob(unfinished)
+    setStage(unfinished ? 'making' : 'idle')
   }, [sceneId])
 
   const make = useCallback(async () => {
@@ -103,7 +105,7 @@ export function Walkthrough({ sceneId, name }: { sceneId: string; name: string }
       setJob(next)
       setStage('making')
     } catch (caught) {
-      setStage(readJob(sceneId)?.render ? 'ready' : 'idle')
+      setStage('idle')
       setError(
         caught instanceof PhotoNotConnected
           ? '3D walkthrough is not connected yet.'
@@ -137,7 +139,7 @@ export function Walkthrough({ sceneId, name }: { sceneId: string; name: string }
         if (status.state === 'failed') return stop(status.error || 'The 3D room could not be made.')
         if (status.state === 'done' && status.render) {
           const done = { ...job, render: status.render }
-          writeJob(sceneId, done)
+          writeJob(sceneId, null)
           setJob(done)
           setStage('ready')
           return
@@ -157,7 +159,10 @@ export function Walkthrough({ sceneId, name }: { sceneId: string; name: string }
     }
   }, [pending, job, sceneId])
 
-  const close = useCallback(() => setOpen(false), [])
+  const close = useCallback(() => {
+    setOpen(false)
+    setStage('idle')
+  }, [])
 
   const finished = useMemo<Render | null>(
     () =>
@@ -200,15 +205,16 @@ export function Walkthrough({ sceneId, name }: { sceneId: string; name: string }
       ) : (
         <button
           className={BUTTON}
-          onClick={() => (stage === 'ready' ? setOpen(true) : void make())}
-          title={
-            stage === 'ready'
-              ? undefined
-              : 'Makes this room in realistic 3D. It takes a while, so you can carry on designing.'
-          }
+          onClick={() => void make()}
+          title="Makes this room, as it is now, in realistic 3D. It takes a few minutes, so you can carry on designing."
           type="button"
         >
-          {stage === 'ready' ? 'Open my 3D room' : '3D walkthrough'}
+          Make 3D room
+        </button>
+      )}
+      {stage === 'ready' && (
+        <button className={BUTTON} onClick={() => setOpen(true)} type="button">
+          Your 3D room is ready: open it
         </button>
       )}
       <RenderGalleryButton className={BUTTON} sceneId={sceneId} />

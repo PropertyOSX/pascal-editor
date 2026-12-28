@@ -912,3 +912,8 @@ Branch `propertyos/customer-mode`. The customer meant this panel, not the bar in
 Pascal's tool bar (select, measure, delete, camera) sat unseen behind the panel in customer rooms. New `toolDock` setting on `Editor`, default on, leaves it out there; the professional editor keeps it. Customers can still delete an item from the buttons over it.
 Also fixed in both: a mouse resting on the very bottom edge would have opened and closed the panel over and over.
 Checks: in a local studio in Chrome at computer and phone size: hides, opens by hover, tap, keyboard and picking an item, stays while in use, a press on the label never moves the view. `customer-nav` tests 17 pass. NOT checked: a real phone, the live site signed in.
+
+## 2026-12-28 - "Make 3D room" always there
+
+Branch `propertyos/customer-mode`. Customer report: no way to make a 3D room, the button only opened finished ones. Cause: for 23 hours after a room was made, "3D walkthrough" became "Open my 3D room". `components/walkthrough.tsx` now always shows "Make 3D room" (it shows progress while one is being made); "Your 3D room is ready: open it" appears beside it when one finishes and goes once closed; earlier ones are in My 3D rooms.
+Checks: local studio with a local copy of the service, in a browser that had already made a room that day: make, progress, ready, open, close, listed in My 3D rooms. NOT checked: the live site signed in, a phone.

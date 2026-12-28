@@ -133,7 +133,7 @@ function Gallery({
         {!renders && !error && <p className="m-auto text-sm">Opening your 3D rooms…</p>}
         {renders && shown.length === 0 && (
           <p className="m-auto max-w-sm p-6 text-center text-sm">
-            Nothing here yet. Open a room and press 3D walkthrough, and it is kept here when it is
+            Nothing here yet. Open a room and press Make 3D room, and it is kept here when it is
             ready.
           </p>
         )}
