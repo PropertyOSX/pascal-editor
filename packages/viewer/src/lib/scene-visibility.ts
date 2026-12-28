@@ -7,12 +7,15 @@ import { BATCHED_LAYER, SCENE_LAYER, SHADOW_ONLY_LAYER } from './layers'
  * - `isolated` — outside the focused subtree of the viewer's isolation filter.
  * - `shadow-only` — solo mode: out of the color passes, still casting shadows.
  * - `batched` — a level's merged wall mesh draws this wall now.
+ * - `cutaway` — a wall between the camera and the room, with all it carries, where the host wants it
+ *   gone from view; it still casts its shadow, so the room's light does not change as one turns.
  * - `ground-aside` — the site's ground while a level below grade is active: the floor is seen,
  *   and clicked, where the ground was.
  */
 export type HiddenReason =
   | 'isolated'
   | 'shadow-only'
+  | 'cutaway'
   | 'batched'
   | 'wall-batched'
   | 'ground-aside'
@@ -182,7 +185,8 @@ function heldMask(original: number, reasons: ReadonlySet<HiddenReason>): number 
   if (reasons.has('isolated') || reasons.has('xray') || reasons.has('unmerged'))
     mask &= ~(1 << SHADOW_ONLY_LAYER)
   if (reasons.has('batched') || reasons.has('wall-batched')) mask |= 1 << BATCHED_LAYER
-  else if (!reasons.has('isolated') && reasons.has('shadow-only')) mask |= 1 << SHADOW_ONLY_LAYER
+  else if (!reasons.has('isolated') && (reasons.has('shadow-only') || reasons.has('cutaway')))
+    mask |= 1 << SHADOW_ONLY_LAYER
   if (reasons.has('xray') || reasons.has('unmerged'))
     mask &= ~((1 << SHADOW_ONLY_LAYER) | (1 << BATCHED_LAYER))
   return mask

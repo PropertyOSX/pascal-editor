@@ -2,7 +2,7 @@
 
 import { useScene } from '@pascal-app/core'
 import { exportSceneToGlb } from '@pascal-app/editor'
-import { useViewer } from '@pascal-app/viewer'
+import { materialTextureLoadState, useViewer } from '@pascal-app/viewer'
 import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 import type { PerspectiveCamera } from 'three'
@@ -27,6 +27,9 @@ export function PhotoBridge() {
           // Walls turned see-through for the camera are drawn without their pictures and patterns.
           useViewer.getState().setWallMode('up')
           await nextFrames()
+          // A picture still on its way would be missing from the result.
+          for (let i = 0; i < 80 && materialTextureLoadState().pending > 0; i++)
+            await new Promise((resolve) => setTimeout(resolve, 250))
           const group = scene.getObjectByName('scene-renderer')
           if (!group) throw new Error('The room is not ready to export yet.')
           return await exportSceneToGlb(group, useScene.getState().nodes, {

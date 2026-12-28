@@ -2878,3 +2878,17 @@ test('GLB entry-door clip moves its leaf and keeps sidelights and transom static
     sceneRegistry.nodes.delete(node.id)
   }
 })
+
+test('a picture whose file is gone is left off instead of stopping the export', () => {
+  const root = new THREE.Group()
+  const missing = new THREE.MeshStandardMaterial({ color: '#336699', map: new THREE.Texture() })
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), missing))
+  const { scene } = prepareSceneForExport(root, {})
+  const maps: unknown[] = []
+  scene.traverse((object) => {
+    const material = (object as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+    if (material) maps.push(material.map)
+  })
+  expect(maps).toEqual([null])
+  expect(missing.map).not.toBeNull()
+})

@@ -12,6 +12,8 @@ export type PhotoStatus = {
   state: 'queued' | 'rendering' | 'done' | 'failed'
   /** 0 to 1, when the service reports it. */
   progress?: number
+  /** Where the finished room or picture is kept (lib/renders.ts). */
+  render?: string
   error?: string
 }
 
@@ -146,10 +148,6 @@ export async function renderJobStatus(
   if (!reply.ok) throw new Error(await errorText(reply, 'Could not check the render.'))
   return (await reply.json()) as PhotoStatus
 }
-
-/** The finished 3D page: a redirect to a short-lived link in the service's own storage. */
-export const walkthroughUrl = (jobId: string) =>
-  `/api/photo-render?job=${encodeURIComponent(jobId)}&walkthrough=1`
 
 /** Send the room, poll until the render is done, and return the picture. */
 export async function runPhotoJob(

@@ -14,8 +14,10 @@ No secrets here. Created 2026-12-20 for the customer; nothing runs between pictu
 | Logs | `/propertyos/photo-render/worker`, `/aws/lambda/propertyos-photo-render-controller`, `/aws/codebuild/propertyos-photo-render-build` | 7 days. |
 
 3D walkthroughs use the same service: a job with `kind: walkthrough` runs `walkthrough.py` on 8 vCPU / 16 GB
-(three at once fit in the account's 30 vCPUs) and writes `walkthrough.html`, which the studio opens in a frame.
-They share the photo limits below and are deleted after 1 day like everything in `jobs/`.
+(three at once fit in the account's 30 vCPUs) and writes `page.html`, which the studio opens in a frame.
+They share the photo limits below. Finished rooms and pictures are kept in `renders/<customer>/<time>.<kind>.<room>.<job>/`
+until the customer deletes them; only the working files in `jobs/` are deleted after 1 day. Inline policy `renders` on the
+task and controller roles gives access to that prefix.
 
 Customers' wall designs (Make your own) use the same service and bucket: `designs/<customer>/<design>/` holds the
 original picture, `spec.json`, `status.json`, previews and the files to print from. No expiry rule covers `designs/`;

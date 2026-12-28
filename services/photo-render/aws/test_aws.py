@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import tempfile
@@ -154,7 +155,7 @@ class Controller(unittest.TestCase):
         self.assertEqual(json.loads(http('GET', f'/jobs/{job["jobId"]}')['body'])['state'], 'queued')
         self.assertEqual(len(aws.ecs.runs), 1, 'a status check must not start a second task')
         self.assertEqual(http('GET', f'/jobs/{job["jobId"]}/image')['statusCode'], 409)
-        aws.s3.objects[f'jobs/{job["jobId"]}/status.json'] = json.dumps({'state': 'done', 'updated': NOW}).encode()
+        aws.s3.objects[f'jobs/{job["jobId"]}/status.json'] = json.dumps({'state': 'done', 'updated': NOW, 'render': 'r'}).encode()
         image = http('GET', f'/jobs/{job["jobId"]}/image')
         self.assertEqual(image['statusCode'], 302)
         self.assertIn('amazonaws.com', image['headers']['location'])
@@ -256,8 +257,8 @@ class Controller(unittest.TestCase):
         key = f'jobs/{job}/status.json'
         aws.s3.objects[key] = json.dumps({'state': 'rendering', 'updated': NOW, 'progress': 0.4}).encode()
         self.assertEqual(json.loads(http('GET', f'/jobs/{job}')['body']), {'state': 'rendering', 'progress': 0.4})
-        aws.s3.objects[key] = json.dumps({'state': 'done', 'updated': NOW, 'file': 'walkthrough.html'}).encode()
-        self.assertIn('walkthrough.html', http('GET', f'/jobs/{job}/image')['headers']['location'])
+        aws.s3.objects[key] = json.dumps({'state': 'done', 'updated': NOW, 'render': f'1800000000.walkthrough.room1.{job}'}).encode()
+        self.assertIn('page.html', http('GET', f'/jobs/{job}/image')['headers']['location'])
 
     def test_stray_files_do_not_start_anything(self):
         aws = fresh()
@@ -272,6 +273,46 @@ class Controller(unittest.TestCase):
         for path in (f'/jobs/{job}', f'/jobs/{job}/image'):
             self.assertEqual(http('GET', path, query={'customer': 'b' * 64})['statusCode'], 404)
         self.assertEqual(http('GET', f'/jobs/{job}', query={'customer': CUSTOMER})['statusCode'], 200)
+
+
+RENDER = f'1800000000.walkthrough.room-1.{"j" * 22}'
+
+
+class Renders(unittest.TestCase):
+    def test_a_customer_sees_their_own_newest_first(self):
+        aws = fresh()
+        older = f'1700000000.photo.room-2.{"k" * 22}'
+        aws.s3.objects.update({
+            f'renders/{CUSTOMER}/{older}/picture.png': b'x', f'renders/{CUSTOMER}/{RENDER}/page.html': b'x',
+            f'renders/{CUSTOMER}/{RENDER}/thumb.jpg': b'x', f'renders/{"b" * 64}/{RENDER}/page.html': b'x',
+        })
+        found = json.loads(http('GET', f'/renders/{CUSTOMER}')['body'])['renders']
+        self.assertEqual([(r['id'], r['kind'], r['sceneId'], r['thumb']) for r in found], [(RENDER, 'walkthrough', 'room-1', True), (older, 'photo', 'room-2', False)])
+
+    def test_download_carries_a_safe_name(self):
+        aws = fresh()
+        asked = {}
+        aws.s3.generate_presigned_url = lambda op, Params, ExpiresIn: asked.update(Params) or 'https://x'
+        http('GET', f'/renders/{CUSTOMER}/{RENDER}/page', query={'save_as': 'Moh\'s "room"\r\n'})
+        self.assertEqual(asked['ResponseContentDisposition'], 'attachment; filename="Mohs room.html"')
+        self.assertEqual(http('GET', f'/renders/{CUSTOMER}/{RENDER}/request')['statusCode'], 404)
+        self.assertEqual(http('GET', f'/renders/{CUSTOMER}/not.a.render/page')['statusCode'], 404)
+
+    def test_small_picture_only_for_a_render_that_exists(self):
+        aws = fresh()
+        body = {'jpeg': base64.b64encode(b'\xff\xd8\xffok').decode()}
+        path = f'/renders/{CUSTOMER}/{RENDER}/thumb'
+        self.assertEqual(http('POST', path, body)['statusCode'], 400)
+        aws.s3.objects[f'renders/{CUSTOMER}/{RENDER}/page.html'] = b'x'
+        self.assertEqual(http('POST', path, {'jpeg': 'PGh0bWw+'})['statusCode'], 400)
+        self.assertEqual(http('POST', path, body)['statusCode'], 200)
+        self.assertEqual(aws.s3.objects[f'renders/{CUSTOMER}/{RENDER}/thumb.jpg'], b'\xff\xd8\xffok')
+
+    def test_delete_removes_that_render_only(self):
+        aws = fresh()
+        aws.s3.objects.update({f'renders/{CUSTOMER}/{RENDER}/page.html': b'x', f'renders/{CUSTOMER}/{RENDER}2/page.html': b'x'})
+        self.assertEqual(http('DELETE', f'/renders/{CUSTOMER}/{RENDER}')['statusCode'], 200)
+        self.assertEqual(list(aws.s3.objects), [f'renders/{CUSTOMER}/{RENDER}2/page.html'])
 
 
 DESIGN = f'/designs/{CUSTOMER}/design-one'
@@ -358,8 +399,8 @@ class DesignWorker(unittest.TestCase):
 class Worker(unittest.TestCase):
     def setup(self):
         s3 = S3()
-        s3.objects['jobs/j1/request.json'] = json.dumps({'pose': POSE, 'width': 640, 'height': 360}).encode()
-        s3.objects['jobs/j1/room.glb'] = b'glTF' + b'\0' * 10
+        s3.objects['jobs/job-one1/request.json'] = json.dumps({'customer': CUSTOMER, 'sceneId': 'room1', 'pose': POSE, 'width': 640, 'height': 360}).encode()
+        s3.objects['jobs/job-one1/room.glb'] = b'glTF' + b'\0' * 10
         return s3
 
     def test_success_uploads_the_picture_and_deletes_the_room(self):
@@ -375,15 +416,17 @@ class Worker(unittest.TestCase):
 
             return Done()
 
-        self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'j1'}, s3, run), 0)
-        self.assertEqual(s3.objects['jobs/j1/picture.png'], b'PNG')
-        self.assertNotIn('jobs/j1/room.glb', s3.objects)
-        self.assertEqual(json.loads(s3.objects['jobs/j1/status.json'])['state'], 'done')
+        self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'job-one1'}, s3, run), 0)
+        name = json.loads(s3.objects['jobs/job-one1/status.json'])['render']
+        self.assertRegex(name, controller.RENDER_NAME)
+        self.assertEqual(s3.objects[f'renders/{CUSTOMER}/{name}/picture.png'], b'PNG')
+        self.assertNotIn('jobs/job-one1/room.glb', s3.objects)
+        self.assertEqual(json.loads(s3.objects['jobs/job-one1/status.json'])['state'], 'done')
 
     def test_the_chosen_look_reaches_the_renderer(self):
         s3 = self.setup()
-        s3.objects['jobs/j1/request.json'] = json.dumps(
-            {'pose': POSE, 'width': 640, 'height': 360, 'look': {'time': 'night', 'lamps': 'spots', 'camera': 'studio'}}
+        s3.objects['jobs/job-one1/request.json'] = json.dumps(
+            {'customer': CUSTOMER, 'sceneId': 'room1', 'pose': POSE, 'width': 640, 'height': 360, 'look': {'time': 'night', 'lamps': 'spots', 'camera': 'studio'}}
         ).encode()
         seen = []
 
@@ -396,7 +439,7 @@ class Worker(unittest.TestCase):
 
             return Done()
 
-        worker.main({'BUCKET': 'b', 'JOB_ID': 'j1'}, s3, run)
+        worker.main({'BUCKET': 'b', 'JOB_ID': 'job-one1'}, s3, run)
         self.assertEqual(seen, [['night', '--lamps', 'spots', '--camera', 'studio']])
 
     def test_failure_and_timeout_are_reported_and_the_room_is_still_deleted(self):
@@ -414,27 +457,28 @@ class Worker(unittest.TestCase):
 
                 return Done()
 
-            self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'j1'}, s3, run), 1)
-            self.assertEqual(json.loads(s3.objects['jobs/j1/status.json'])['state'], 'failed')
-            self.assertNotIn('jobs/j1/room.glb', s3.objects)
+            self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'job-one1'}, s3, run), 1)
+            self.assertEqual(json.loads(s3.objects['jobs/job-one1/status.json'])['state'], 'failed')
+            self.assertNotIn('jobs/job-one1/room.glb', s3.objects)
 
 
     def test_a_walkthrough_reports_progress_and_uploads_its_page(self):
         s3 = self.setup()
-        s3.objects['jobs/j1/request.json'] = json.dumps({'pose': POSE, 'width': 640, 'height': 360, 'kind': 'walkthrough'}).encode()
+        s3.objects['jobs/job-one1/request.json'] = json.dumps({'customer': CUSTOMER, 'sceneId': 'room1', 'pose': POSE, 'width': 640, 'height': 360, 'kind': 'walkthrough'}).encode()
         seen = []
 
         def walk(_glb, page, _samples, _seconds, on_progress):
             on_progress(0.5)
-            seen.append(json.loads(s3.objects['jobs/j1/status.json'])['progress'])
+            seen.append(json.loads(s3.objects['jobs/job-one1/status.json'])['progress'])
             Path(page).write_text('<html>')
             return 0
 
-        self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'j1'}, s3, None, walk), 0)
+        self.assertEqual(worker.main({'BUCKET': 'b', 'JOB_ID': 'job-one1'}, s3, None, walk), 0)
         self.assertEqual(seen, [0.5])
-        self.assertEqual(s3.objects['jobs/j1/walkthrough.html'], b'<html>')
-        self.assertEqual(json.loads(s3.objects['jobs/j1/status.json'])['file'], 'walkthrough.html')
-        self.assertNotIn('jobs/j1/room.glb', s3.objects)
+        name = json.loads(s3.objects['jobs/job-one1/status.json'])['render']
+        self.assertRegex(name, r'^\d+\.walkthrough\.room1\.job-one1$')
+        self.assertEqual(s3.objects[f'renders/{CUSTOMER}/{name}/page.html'], b'<html>')
+        self.assertNotIn('jobs/job-one1/room.glb', s3.objects)
 
 
 if __name__ == '__main__':

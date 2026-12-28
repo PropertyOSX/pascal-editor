@@ -62,6 +62,9 @@ export function customerPathAllowed(path: string, method: string) {
   if (path==='/api/designs' && ['GET','POST'].includes(method)) return true
   if (/^\/api\/designs\/design-[a-f0-9-]{36}$/.test(path) && ['POST','DELETE'].includes(method)) return true
   if (/^\/api\/designs\/design-[a-f0-9-]{36}\/[a-z0-9.-]{1,40}$/.test(path) && method==='GET') return true
+  if (path==='/api/renders' && method==='GET') return true
+  if (/^\/api\/renders\/[A-Za-z0-9._-]{8,200}$/.test(path) && method==='DELETE') return true
+  if (/^\/api\/renders\/[A-Za-z0-9._-]{8,200}\/[a-z]{1,10}$/.test(path) && ['GET','POST'].includes(method)) return true
   if (path==='/api/designs/staff' && method==='POST') return true
   if (path==='/api/photo-render' && ['GET','POST'].includes(method)) return true
   return false

@@ -132,19 +132,6 @@ export async function GET(request: Request) {
         headers: { 'content-type': 'image/png', 'cache-control': 'no-store' },
       })
     }
-    if (params.get('walkthrough') === '1') {
-      const first = await call(target.base, target.key, `/jobs/${job}/image?customer=${customer}`)
-      const where = first.status === 302 ? first.headers.get('location') : null
-      const link = where ? new URL(where) : null
-      if (!(link?.protocol === 'https:' && link.hostname.endsWith('.amazonaws.com'))) {
-        return new Response('This 3D room has expired. Go back and make it again.', { status: 404 })
-      }
-      // The page is too big to pass through this server: the frame loads it from storage itself.
-      return new Response(null, {
-        status: 302,
-        headers: { location: link.href, 'cache-control': 'no-store' },
-      })
-    }
     const reply = await call(target.base, target.key, `/jobs/${job}?customer=${customer}`)
     if (!reply.ok)
       return NextResponse.json({ error: 'Could not check the render.' }, { status: 502 })
@@ -152,6 +139,7 @@ export async function GET(request: Request) {
       state?: string
       error?: string
       progress?: number
+      render?: string
     }
     // The service hears about a finished upload a moment after the browser does.
     if (status.state === 'waiting_for_upload') status.state = 'queued'
@@ -160,6 +148,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       state,
       ...(typeof status.progress === 'number' ? { progress: status.progress } : {}),
+      ...(state === 'done' ? { render: status.render } : {}),
       ...(state === 'failed' ? { error: status.error ?? 'The photo render failed.' } : {}),
     })
   } catch {

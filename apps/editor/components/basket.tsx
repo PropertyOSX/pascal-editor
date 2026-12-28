@@ -5,6 +5,7 @@ import { useViewer } from '@pascal-app/viewer'
 import { Html } from '@react-three/drei'
 import { ShoppingBasket, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { useGoneWalls } from './clear-walls'
 import { basketLines, basketTotal, formatPence, itemLabelPoint, serviceLines } from '@/lib/basket'
 import { useCurtainOpen } from '@/lib/curtain-state'
 import type { RoomInfo } from '@/lib/property-rooms'
@@ -149,20 +150,21 @@ export function Basket({ room }: { room: RoomInfo }) {
 /** A price tag floating by each priced item in the room; gone while the curtain is open. */
 export function ItemPriceLabels({ room }: { room: RoomInfo }) {
   const hidden = useCurtainOpen()
+  const gone = useGoneWalls()
   const nodes = useNodes()
   const labels = useMemo(
     () =>
       Object.values(nodes).flatMap((node) => {
         const pence = node.type === 'item' && node.asset ? priceInPence(node.asset.id) : null
         const point = pence === null ? null : itemLabelPoint(nodes, node, room.height)
-        return pence !== null && point ? [{ id: node.id, pence, point }] : []
+        return pence !== null && point ? [{ id: node.id, pence, point, wall: node.parentId ?? '' }] : []
       }),
     [nodes, room.height],
   )
   if (hidden) return null
   return (
     <>
-      {labels.map((label) => (
+      {labels.filter((label) => !gone.has(label.wall)).map((label) => (
         <Html center key={label.id} position={label.point} style={{ pointerEvents: 'none' }}>
           <div className="whitespace-nowrap rounded-full bg-[#f5f1e8]/95 px-2 py-0.5 font-medium text-[#20211f] text-[11px] shadow">
             {formatPence(label.pence)}

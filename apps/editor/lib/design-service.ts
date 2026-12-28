@@ -31,12 +31,24 @@ const MESSAGES: Record<string, string> = {
   too_large: 'That picture file is too large. Use one under 40 MB.',
 }
 
-async function call(customer: string, path: string, method: string, body?: unknown) {
+const call = (customer: string, path: string, method: string, body?: unknown) =>
+  serviceCall(`/designs/${customer}/${path}`, method, body)
+
+/** Where a finished file is: a short-lived link into the service's own storage, or null. */
+export function storageLink(value: string | null) {
+  const link = value ? new URL(value) : null
+  const local = process.env.NODE_ENV === 'development' && link?.hostname === '127.0.0.1'
+  return link && (local || (link.protocol === 'https:' && link.hostname.endsWith('.amazonaws.com')))
+    ? link
+    : null
+}
+
+export async function serviceCall(path: string, method: string, body?: unknown) {
   const to = target()
   if (!to) throw new DesignServiceError(503, 'The maker is not connected yet.')
   let reply: Response
   try {
-    reply = await fetch(`${to.base}/designs/${customer}/${path}`, {
+    reply = await fetch(to.base + path, {
       method,
       cache: 'no-store',
       redirect: 'manual',

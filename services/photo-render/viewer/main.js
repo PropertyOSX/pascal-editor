@@ -44,7 +44,7 @@ async function start(){
   const tm=ren.toneMapping;ren.toneMapping=T.NoToneMapping;cc.update(ren,scene);ren.toneMapping=tm;
   const pm=new T.PMREMGenerator(ren);const env=pm.fromCubemap(rt.texture).texture;
   for(const o of lit){o.material.envMap=env;o.material.envMapIntensity=o.userData.shell?.22:1.5;o.material.needsUpdate=true}
-  size();go('house',true);document.body.classList.add('ready');ren.setAnimationLoop(window.TEST?null:frame);
+  size();go('house',true);document.body.classList.add('ready');if(framed)parent.postMessage({ready:true},'*');ren.setAnimationLoop(window.TEST?null:frame);
 }
 const cull=()=>{for(const w of walls){const v=mode==='inside'||cam.position.x*w.n[0]+cam.position.z*w.n[1]>w.p;w.o.forEach(o=>{o.visible=v})}for(const c of ceilings)c.visible=cam.position.y<H};
 const look=()=>{cam.rotation.set(pitch,yaw,0,'YXZ')};
@@ -76,5 +76,31 @@ const zoom=k=>{cam.fov=T.MathUtils.clamp(cam.fov*k,14,78);cam.updateProjectionMa
 c.addEventListener('wheel',e=>{if(mode==='house')return;e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
 document.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>go(b.dataset.m));addEventListener('resize',()=>{size()});
 function frame(n){if(anim)anim(n);else if(mode==='house')orbit.update();cull();ren.render(scene,cam)}
+// Pictures to keep. The studio asks for them by message; a downloaded copy of this page has its own button.
+const VIEWS=[['house','Whole room'],['inside','Inside'],['c0','Corner 1'],['c1','Corner 2'],['c2','Corner 3'],['c3','Corner 4']];
+const BIG=Math.min(matchMedia('(pointer:coarse)').matches?2560:3840,ren.capabilities.maxTextureSize);
+function photograph(w,h,quality){
+  const a=cam.aspect,r=ren.getPixelRatio();ren.setPixelRatio(1);ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();cull();ren.render(scene,cam);
+  const shot=new Promise((ok,no)=>ren.domElement.toBlob(b=>b?ok(b):no(Error('This device could not save the picture.')),'image/jpeg',quality));
+  ren.setPixelRatio(r);cam.aspect=a;size();cull();ren.render(scene,cam);return shot;
+}
+const thisView=()=>{const a=cam.aspect;return a>=1?photograph(BIG,Math.round(BIG/a),.93):photograph(Math.round(BIG*a),BIG,.93)};
+async function allViews(){
+  const was={m:mode,p:cam.position.clone(),q:cam.quaternion.clone(),f:cam.fov,t:orbit.target.clone(),yaw,pitch,spin:orbit.autoRotate},shots=[],a=cam.aspect;
+  ren.setAnimationLoop(null);
+  try{for(const[m,name]of VIEWS){cam.aspect=16/9;go(m,true);shots.push({name,blob:await photograph(BIG,Math.round(BIG*9/16),.92)})}}
+  finally{cam.aspect=a;go(was.m,true);cam.position.copy(was.p);cam.quaternion.copy(was.q);cam.fov=was.f;cam.updateProjectionMatrix();yaw=was.yaw;pitch=was.pitch;orbit.target.copy(was.t);orbit.autoRotate=was.spin;if(!window.TEST)ren.setAnimationLoop(frame)}
+  return shots;
+}
+const framed=window.parent!==window;
+addEventListener('message',async e=>{
+  if(!framed||e.source!==window.parent||!document.body.classList.contains('ready'))return;const ask=e.data&&e.data.picture;
+  try{
+    if(ask==='view')parent.postMessage({picture:ask,shots:[{name:'',blob:await thisView()}]},'*');
+    else if(ask==='all')parent.postMessage({picture:ask,shots:await allViews()},'*');
+    else if(ask==='thumb')parent.postMessage({picture:ask,shots:[{name:'',blob:await photograph(480,320,.8)}]},'*');
+  }catch(err){parent.postMessage({picture:ask,error:err.message},'*')}
+});
+if(!framed){const b=document.createElement('button');b.textContent='Save picture';b.onclick=async()=>{const u=URL.createObjectURL(await thisView()),l=document.createElement('a');l.href=u;l.download=document.title+'.jpg';l.click();setTimeout(()=>URL.revokeObjectURL(u),30000)};document.querySelector('nav').append(b)}
 window.SHOT=(m)=>{size();go(m,true);cull();ren.render(scene,cam);return ren.domElement.toDataURL('image/jpeg',.92)};
 start().catch(e=>{document.getElementById('hint').textContent='This browser could not open the 3D view: '+e.message;document.body.classList.add('ready');console.error(e)});

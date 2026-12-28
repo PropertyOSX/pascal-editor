@@ -40,6 +40,7 @@ import { Basket, ItemPriceLabels } from './basket'
 import { Brochure } from './brochure'
 import { OpenCatalogue } from './open-catalogue'
 import { BuildTab } from './build-tab'
+import { ClearWalls } from './clear-walls'
 import { CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { DesignMaker, OpenMaker } from './design-maker'
@@ -49,6 +50,8 @@ import { KitchenCommands } from './kitchen-browser'
 import { NavPanel } from './nav-panel'
 import { PaintPanel } from './paint-panel'
 import { PhotoBridge } from './photo-bridge'
+import { RenderGalleryButton } from './render-gallery'
+import { BAR_BUTTON } from './render-viewer'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
 import { VersionHistoryButton } from './version-history'
 import { Walkthrough } from './walkthrough'
@@ -512,6 +515,7 @@ function SceneEditor({
               <CustomerCamera room={room} />
               <ItemPriceLabels room={room} />
               <PhotoBridge />
+              <ClearWalls />
             </>
           ) : undefined
         }
@@ -562,9 +566,11 @@ function SceneEditor({
           )
         }
         viewerToolbarRight={
-          staffToken ? null : room ? (
+          staffToken ? (
+            <RenderGalleryButton className={BAR_BUTTON} sceneId={meta.id} staff />
+          ) : room ? (
             // The Curtain and Photo Curtain buttons (./curtain) are off: the walkthrough replaces them.
-            <Walkthrough sceneId={meta.id} />
+            <Walkthrough name={meta.name} sceneId={meta.id} />
           ) : (
             <EditorViewerToolbarRight
               vrButton={

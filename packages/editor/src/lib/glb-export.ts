@@ -981,6 +981,11 @@ function cloneSceneForExport(
       for (const slot of REFERENCE_MAP_SLOTS) {
         const texture = textured[slot]
         if (!(texture instanceof THREE.Texture)) continue
+        // A picture that never loaded (its file is gone) would stop the whole export: leave it off.
+        if (texture.image == null) {
+          textured[slot] = null
+          continue
+        }
         let textureClone = cache.textures.get(texture)
         if (!textureClone) {
           textureClone = texture.clone()

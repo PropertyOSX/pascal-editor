@@ -1,19 +1,11 @@
 import { designReaders } from '@/lib/design-access'
-import { designService } from '@/lib/design-service'
+import { designService, storageLink } from '@/lib/design-service'
 import { designStoreFor } from '@/lib/design-store'
 import { DESIGN_ID, json, problem } from '../../reply'
 
 export const dynamic = 'force-dynamic'
 const PICTURE = /^(picture|preview-(mural|wallprint|tiles|mosaic))\.jpg$/
 const FOR_PRODUCTION = new Set(['wall-print.jpg', 'mural-panels.zip', 'tiles.zip', 'mosaic.zip'])
-
-function storageLink(value: string | null) {
-  const link = value ? new URL(value) : null
-  const local = process.env.NODE_ENV === 'development' && link?.hostname === '127.0.0.1'
-  return link && (local || (link.protocol === 'https:' && link.hostname.endsWith('.amazonaws.com')))
-    ? link
-    : null
-}
 
 /** Pictures for the design's owner and the back office; the files to print from for the back office only. */
 export async function GET(

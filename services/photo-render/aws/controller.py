@@ -5,7 +5,8 @@ live in DynamoDB. Each render runs as its own Fargate task (worker.py), so nothi
 billed, between pictures. Contract: apps/editor/PHOTO_RENDER.md.
 
 Customers' wall designs live under designs/<customer>/<id>/ and are kept until the customer deletes them
-(original, spec.json, status.json and the finished files). Only the studio, holding the key, can ask for them.
+(original, spec.json, status.json and the finished files). Finished renders are kept the same way under
+renders/<customer>/<time>.<kind>.<room>.<job>/ (page.html or picture.png, and thumb.jpg). Only the studio, holding the key, can ask for them.
 """
 
 import base64
@@ -29,6 +30,12 @@ DESIGN_FILES = {
     'preview-tiles.jpg': 'image/jpeg', 'preview-mosaic.jpg': 'image/jpeg', 'wall-print.jpg': 'image/jpeg',
     'mural-panels.zip': 'application/zip', 'tiles.zip': 'application/zip', 'mosaic.zip': 'application/zip',
 }
+RENDER_PATH = re.compile(r'/renders/([a-f0-9]{64})(?:/([A-Za-z0-9._-]{8,200})(?:/([a-z]{1,10}))?)?')
+RENDER_NAME = re.compile(r'(\d{9,11})\.(walkthrough|photo)\.([A-Za-z0-9_-]{1,128})\.([A-Za-z0-9_-]{8,64})')
+RENDER_FILES = {
+    'page': ('page.html', 'text/html; charset=utf-8'), 'picture': ('picture.png', 'image/png'), 'thumb': ('thumb.jpg', 'image/jpeg'),
+}
+MAX_THUMB = 150_000
 PICTURE_TYPES = ('image/jpeg', 'image/png', 'image/webp')
 
 
@@ -289,6 +296,8 @@ def job_status(s, job_id, now):
     body = {'state': status['state']}
     if status.get('error'):
         body['error'] = status['error']
+    if status.get('render'):
+        body['render'] = status['render']
     if isinstance(status.get('progress'), (int, float)):
         body['progress'] = status['progress']
     return reply(200, body)
@@ -296,26 +305,17 @@ def job_status(s, job_id, now):
 
 def job_image(s, job_id):
     status = read_json(s, f'jobs/{job_id}/status.json')
-    if status is None or status['state'] != 'done':
+    if status is None or not status.get('render'):
         return reply(409, {'error': 'not_ready'})
-    page = status.get('file') == 'walkthrough.html'
-    url = aws.s3.generate_presigned_url(
-        'get_object',
-        Params={
-            'Bucket': s['bucket'],
-            'Key': f'jobs/{job_id}/' + ('walkthrough.html' if page else 'picture.png'),
-            'ResponseContentType': 'text/html; charset=utf-8' if page else 'image/png',
-        },
-        ExpiresIn=300,
-    )
-    return {'statusCode': 302, 'headers': {'location': url, 'cache-control': 'no-store'}, 'body': ''}
+    request = read_json(s, f'jobs/{job_id}/request.json')
+    return render_file(s, request['customer'], status['render'], 'page' if '.walkthrough.' in status['render'] else 'picture')
 
 
-def read_body(event):
+def read_body(event, limit=8192):
     raw = event.get('body') or ''
     if event.get('isBase64Encoded'):
         raw = base64.b64decode(raw).decode()
-    if len(raw) > 8192:
+    if len(raw) > limit:
         return None
     try:
         body = json.loads(raw)
@@ -391,8 +391,7 @@ def design_file(s, design, name):
     return {'statusCode': 302, 'headers': {'location': aws.s3.generate_presigned_url('get_object', Params=params, ExpiresIn=300), 'cache-control': 'no-store'}, 'body': ''}
 
 
-def delete_design(s, design):
-    prefix = f'designs/{design}/'
+def delete_folder(s, prefix):
     while True:
         found = aws.s3.list_objects_v2(Bucket=s['bucket'], Prefix=prefix).get('Contents', [])
         if not found:
@@ -414,7 +413,61 @@ def handle_design(s, method, match, event, now):
     if method == 'GET' and action == 'file' and name:
         return design_file(s, design, name)
     if method == 'DELETE' and action is None:
-        return delete_design(s, design)
+        return delete_folder(s, f'designs/{design}/')
+    return reply(404, {'error': 'not_found'})
+
+
+def list_renders(s, customer):
+    """Everything this customer has made, newest first, read from the folder names alone."""
+    prefix, found, more = f'renders/{customer}/', {}, {}
+    while True:
+        page = aws.s3.list_objects_v2(Bucket=s['bucket'], Prefix=prefix, **more)
+        for item in page.get('Contents', []):
+            name, _, file = item['Key'][len(prefix):].partition('/')
+            match = RENDER_NAME.fullmatch(name)
+            if match:
+                made, kind, scene, _ = match.groups()
+                found.setdefault(name, {'id': name, 'made': int(made), 'kind': kind, 'sceneId': scene, 'thumb': False})
+                found[name]['thumb'] |= file == 'thumb.jpg'
+        if not page.get('NextContinuationToken'):
+            return reply(200, {'renders': sorted(found.values(), key=lambda r: -r['made'])})
+        more = {'ContinuationToken': page['NextContinuationToken']}
+
+
+def render_file(s, customer, name, which, save_as=None):
+    file, kind = RENDER_FILES[which]
+    params = {'Bucket': s['bucket'], 'Key': f'renders/{customer}/{name}/{file}', 'ResponseContentType': kind}
+    if save_as:
+        safe = re.sub(r'[^A-Za-z0-9 _-]', '', save_as).strip()[:60] or 'My room'
+        params['ResponseContentDisposition'] = f'attachment; filename="{safe}{os.path.splitext(file)[1]}"'
+    url = aws.s3.generate_presigned_url('get_object', Params=params, ExpiresIn=300)
+    return {'statusCode': 302, 'headers': {'location': url, 'cache-control': 'no-store'}, 'body': ''}
+
+
+def save_thumb(s, customer, name, body):
+    try:
+        picture = base64.b64decode((body or {}).get('jpeg') or '', validate=True)
+    except (ValueError, TypeError):
+        picture = b''
+    folder = f'renders/{customer}/{name}/'
+    if not picture.startswith(b'\xff\xd8\xff') or not aws.s3.list_objects_v2(Bucket=s['bucket'], Prefix=folder).get('Contents'):
+        return reply(400, {'error': 'bad_request'})
+    aws.s3.put_object(Bucket=s['bucket'], Key=folder + 'thumb.jpg', Body=picture, ContentType='image/jpeg')
+    return reply(200, {})
+
+
+def handle_render(s, method, match, event):
+    customer, name, which = match.groups()
+    if name is None:
+        return list_renders(s, customer) if method == 'GET' else reply(404, {'error': 'not_found'})
+    if not RENDER_NAME.fullmatch(name):
+        return reply(404, {'error': 'not_found'})
+    if method == 'GET' and which in RENDER_FILES:
+        return render_file(s, customer, name, which, (event.get('queryStringParameters') or {}).get('save_as'))
+    if method == 'POST' and which == 'thumb':
+        return save_thumb(s, customer, name, read_body(event, MAX_THUMB * 4 // 3 + 100))
+    if method == 'DELETE' and which is None:
+        return delete_folder(s, f'renders/{customer}/{name}/')
     return reply(404, {'error': 'not_found'})
 
 
@@ -437,6 +490,9 @@ def handle_http(s, event, now):
     design = DESIGN_PATH.fullmatch(path)
     if design:
         return handle_design(s, method, design, event, now)
+    render = RENDER_PATH.fullmatch(path)
+    if render:
+        return handle_render(s, method, render, event)
     match = re.fullmatch(r'/jobs/([A-Za-z0-9_-]{8,64})(/image)?', path)
     if method == 'GET' and match:
         # The studio says who is asking; a finished room opens only for the customer who made it.

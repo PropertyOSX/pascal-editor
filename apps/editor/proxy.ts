@@ -22,7 +22,7 @@ const OPEN_PATHS = new Set([
   '/api/auth/decoratus-customer',
 ])
 const OPEN_PREFIXES = ['/embed/']
-const SELF_GUARDED_API_PREFIXES = ['/api/scenes', '/api/artifacts', '/api/designs']
+const SELF_GUARDED_API_PREFIXES = ['/api/scenes', '/api/artifacts', '/api/designs', '/api/renders']
 
 export function proxy(request: NextRequest) {
   const gated = gateRequest(request)

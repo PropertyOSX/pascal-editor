@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { PropertyCartButton } from '@/components/property-cart'
+import { RenderGalleryButton } from '@/components/render-gallery'
 import type { PropertySummary } from '@/lib/property-admin'
 import { MAX_PROPERTIES, MAX_ROOMS_PER_PROPERTY } from '@/lib/property-admin'
 import type { PropertyCart } from '@/lib/property-cart'
@@ -128,6 +129,7 @@ export default function Dashboard({
           <button type="submit">Return to sign-in</button>
         </form>
         {property && cart && <PropertyCartButton cart={cart} />}
+        {property && <RenderGalleryButton />}
         {property ? (
           <form
             className="propertyTitle"

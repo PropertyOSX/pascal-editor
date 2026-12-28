@@ -2,7 +2,7 @@
 
 Reads jobs/<JOB_ID>/room.glb and request.json from the bucket, draws it with render.py (picture.png) or
 turns it into a 3D page with walkthrough.py (walkthrough.html), writes status.json, and deletes the
-uploaded room.
+uploaded room. What it made goes to renders/<customer>/<name>/, where it is kept until the customer deletes it.
 
 With DESIGN set instead of JOB_ID it makes a customer's wall design with maker.py: reads original and
 spec.json from designs/<DESIGN>/ and writes the finished files beside them. Those are kept.
@@ -91,6 +91,12 @@ def make_design(env, s3, tool=run_tool):
         return 1
 
 
+def render_name(request, job_id, now):
+    """One folder per finished render, named so that listing the folders says when, what and of which room."""
+    kind = 'walkthrough' if request.get('kind') == 'walkthrough' else 'photo'
+    return f"{int(now)}.{kind}.{request['sceneId']}.{job_id}"
+
+
 def main(env=os.environ, s3=None, run=subprocess.run, walk=make_walkthrough):
     if env.get('DESIGN'):
         return make_design(env, s3 or boto3.client('s3'))
@@ -120,8 +126,9 @@ def main(env=os.environ, s3=None, run=subprocess.run, walk=make_walkthrough):
                 if code != 0 or not page.exists():
                     status('failed', 'Your 3D room could not be made.')
                     return 1
-                s3.upload_file(str(page), bucket, prefix + 'walkthrough.html', ExtraArgs={'ContentType': 'text/html; charset=utf-8'})
-                status('done', file='walkthrough.html')
+                name = render_name(request, job_id, time.time())
+                s3.upload_file(str(page), bucket, f"renders/{request['customer']}/{name}/page.html", ExtraArgs={'ContentType': 'text/html; charset=utf-8'})
+                status('done', render=name)
                 return 0
             done = run(
                 [
@@ -141,8 +148,9 @@ def main(env=os.environ, s3=None, run=subprocess.run, walk=make_walkthrough):
                 print(done.stderr[-2000:], file=sys.stderr)
                 status('failed', 'The render did not finish.')
                 return 1
-            s3.upload_file(str(picture), bucket, prefix + 'picture.png', ExtraArgs={'ContentType': 'image/png'})
-        status('done')
+            name = render_name(request, job_id, time.time())
+            s3.upload_file(str(picture), bucket, f"renders/{request['customer']}/{name}/picture.png", ExtraArgs={'ContentType': 'image/png'})
+        status('done', render=name)
         return 0
     except subprocess.TimeoutExpired:
         status('failed', 'The render took too long.')

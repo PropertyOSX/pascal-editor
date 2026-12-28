@@ -2,9 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { customerPrincipal } from './decoratus-customer-auth'
 import { validKey } from './decoratus-handoff'
 
-// Who may see a customer's designs: that customer, and the back office for as long as they have the
+// Who may see a customer's designs and finished 3D rooms: that customer, and the back office for as long as they have the
 // customer's room open. Pictures on walls load as plain images, which cannot carry the staff grant, so
-// opening a room leaves a short-lived cookie that works for that one customer's designs and nothing else.
+// opening a room leaves a short-lived cookie that works for that one customer's work and nothing else.
 
 export const STAFF_DESIGNS_COOKIE = 'propertyos_staff_designs'
 export const STAFF_DESIGNS_TTL = 3600
@@ -19,7 +19,7 @@ export function staffDesignsCookie(
 ) {
   if (!validKey(key) || !/^[a-f0-9]{64}$/.test(workspace)) throw Error('Invalid staff access')
   const payload = `${workspace}.${now + STAFF_DESIGNS_TTL}`
-  return `${STAFF_DESIGNS_COOKIE}=${payload}.${mac(payload, key)}; Path=/api/designs; HttpOnly; Secure; SameSite=Strict; Max-Age=${STAFF_DESIGNS_TTL}`
+  return `${STAFF_DESIGNS_COOKIE}=${payload}.${mac(payload, key)}; Path=/api; HttpOnly; Secure; SameSite=Strict; Max-Age=${STAFF_DESIGNS_TTL}`
 }
 
 export function staffDesignsWorkspace(

@@ -5,6 +5,8 @@ import { SQL } from 'bun'
 import { GET as file } from '../app/api/designs/[id]/[file]/route'
 import { DELETE, POST as make } from '../app/api/designs/[id]/route'
 import { POST as create, GET as list } from '../app/api/designs/route'
+import { GET as renderFile } from '../app/api/renders/[id]/[file]/route'
+import { DELETE as deleteRender } from '../app/api/renders/[id]/route'
 import { gateRequest } from '../proxy'
 import { customerDataDir, customerPrincipal, issueCustomerSession } from './decoratus-customer-auth'
 import { STAFF_DESIGNS_TTL, staffDesignsCookie, staffDesignsWorkspace } from './design-access'
@@ -43,7 +45,7 @@ beforeAll(() => {
     const url = new URL(String(input))
     asked.push(`${init?.method ?? 'GET'} ${url.pathname}`)
     if (url.hostname.endsWith('.amazonaws.com')) return new Response('jpeg')
-    if (url.pathname.includes('/file/'))
+    if (url.pathname.includes('/file/') || url.pathname.startsWith('/renders/'))
       return new Response(null, {
         status: 302,
         headers: { location: 'https://b.s3.eu-west-2.amazonaws.com/x' },
@@ -147,6 +149,28 @@ describe("a customer's designs", () => {
   })
 })
 
+test("finished 3D rooms are looked up in the reader's own folder only", async () => {
+  const id = `1800000000.walkthrough.room-1.${'j'.repeat(22)}`
+  const annaId = customerPrincipal(request('/', anna))!
+  const benId = customerPrincipal(request('/', ben))!
+  const staff = staffDesignsCookie(annaId, KEY).split(';')[0]!
+  const open = async (cookie: string, query = '') => {
+    asked = []
+    const reply = await renderFile(
+      request(`/api/renders/${id}/page${query}`, cookie),
+      params({ id, file: 'page' }),
+    )
+    return [reply.status, asked[0] ?? '']
+  }
+  expect(await open(anna)).toEqual([302, `GET /renders/${annaId}/${id}/page`])
+  expect(await open(ben)).toEqual([302, `GET /renders/${benId}/${id}/page`])
+  expect(await open(staff, '?staff=1')).toEqual([302, `GET /renders/${annaId}/${id}/page`])
+  expect(await open('')).toEqual([404, ''])
+  expect((await deleteRender(request(`/api/renders/${id}`, staff), params({ id }))).status).toBe(
+    401,
+  )
+})
+
 test('the staff cookie runs out and cannot be altered', () => {
   const workspace = 'a'.repeat(64)
   const now = 1_800_000_000
@@ -167,6 +191,8 @@ test('the gate lets a customer reach their designs and nothing beside them', () 
   expect(gate(`/api/designs/${id}/preview-mural.jpg`)).toBeUndefined()
   expect(gate(`/api/designs/${id}`, 'DELETE')).toBeUndefined()
   expect(gate(`/api/designs/${id}`, 'PUT')).toBe(403)
+  expect(gate('/api/renders')).toBeUndefined()
+  expect(gate('/api/renders', 'DELETE')).toBe(403)
 })
 
 const url = process.env.TEST_DATABASE_URL
