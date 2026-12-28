@@ -24,6 +24,8 @@ export function PhotoBridge() {
         try {
           // Instanced kinds swap their placeholder for real geometry while exporting.
           useViewer.getState().setExporting(true)
+          // Walls turned see-through for the camera are drawn without their pictures and patterns.
+          useViewer.getState().setWallMode('up')
           await nextFrames()
           const group = scene.getObjectByName('scene-renderer')
           if (!group) throw new Error('The room is not ready to export yet.')
@@ -36,6 +38,7 @@ export function PhotoBridge() {
           })
         } finally {
           useViewer.getState().setExporting(false)
+          useViewer.getState().setWallMode('cutaway')
         }
       },
       pose: () => {

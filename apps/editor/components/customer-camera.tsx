@@ -29,7 +29,8 @@ export function CustomerMode() {
       if (carried && isSettledHungItem(carried)) editor.setMovingNode(null)
       const viewer = useViewer.getState()
       if (viewer.cameraMode !== 'perspective') viewer.setCameraMode('perspective')
-      if (viewer.wallMode !== 'cutaway') viewer.setWallMode('cutaway')
+      // Exporting needs every wall solid (photo-bridge); the see-through ones come back after it.
+      if (viewer.wallMode !== 'cutaway' && !viewer.isExporting) viewer.setWallMode('cutaway')
       // The room is one level; the level list is hidden, so always stand on it.
       const levelId = roomLevelId(useScene.getState().nodes as never)
       if (levelId && viewer.selection.levelId !== levelId)

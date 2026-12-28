@@ -10,7 +10,7 @@ type Pool = {
   query(text: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>
 }
 
-const SCHEMA = `
+export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS customer_designs (
   workspace_id TEXT NOT NULL,
   id TEXT NOT NULL,
