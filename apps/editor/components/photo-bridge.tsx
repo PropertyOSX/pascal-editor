@@ -1,6 +1,6 @@
 'use client'
 
-import { sceneRegistry, useScene } from '@pascal-app/core'
+import { type AnyNodeId, sceneRegistry, useScene } from '@pascal-app/core'
 import { exportSceneToGlb } from '@pascal-app/editor'
 import { heldReasons, materialTextureLoadState, useViewer } from '@pascal-app/viewer'
 import { useThree } from '@react-three/fiber'
@@ -28,6 +28,9 @@ const partMissing = () =>
     return !drawn || !seen
   }) ||
   [...(sceneRegistry.byType.wall ?? [])].some((id) => {
+    const node = useScene.getState().nodes[id as AnyNodeId]
+    // Where a slope comes down to the floor there is no wall to draw.
+    if (node?.type === 'wall' && node.topProfile?.every(([, height]) => height <= 0)) return false
     const wall = sceneRegistry.nodes.get(id) as Mesh | undefined
     if (!wall) return true
     const corners = wall.geometry?.getAttribute('position')?.count ?? 0
