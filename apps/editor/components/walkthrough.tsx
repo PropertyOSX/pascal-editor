@@ -137,11 +137,10 @@ export function Walkthrough({ sceneId, name }: { sceneId: string; name: string }
         )
         failedChecks = 0
         if (status.state === 'failed') return stop(status.error || 'The 3D room could not be made.')
-        if (status.state === 'done' && status.render) {
-          const done = { ...job, render: status.render }
+        if (status.state === 'done') {
           writeJob(sceneId, null)
-          setJob(done)
-          setStage('ready')
+          setJob(status.render ? { ...job, render: status.render } : null)
+          setStage(status.render ? 'ready' : 'idle')
           return
         }
         setProgress(status.progress ?? 0)
