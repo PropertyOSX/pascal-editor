@@ -10,40 +10,90 @@ const el=document.getElementById('view');
 const ren=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:!!window.TEST});
 ren.toneMapping=T.AgXToneMapping;ren.toneMappingExposure=META.exposure;ren.setPixelRatio(Math.min(devicePixelRatio||1,2));el.appendChild(ren.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0xd9d6cf);
-const cam=new T.PerspectiveCamera(40,1,.05,60);
+const cam=new T.PerspectiveCamera(40,1,.05,60),mirror=new T.PerspectiveCamera();
 const orbit=new OrbitControls(cam,ren.domElement);Object.assign(orbit,{enableDamping:true,dampingFactor:.07,minDistance:2,maxDistance:22*SPAN,maxPolarAngle:Math.PI*.495,enablePan:false,autoRotate:!matchMedia('(prefers-reduced-motion: reduce)').matches,autoRotateSpeed:.7});
 let mode='house',yaw=0,pitch=0,anim=null;const walls=[],floors=[],ceilings=[];
-const size=()=>{const w=el.clientWidth,h=el.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()};
+const poolSize=(w,h)=>{if(poolTarget)poolTarget.setSize(Math.max(16,w>>1),Math.max(16,h>>1))};
+const size=()=>{const w=el.clientWidth,h=el.clientHeight,r=Math.min(ren.getPixelRatio(),1.5);ren.setSize(w,h);poolSize(Math.round(w*r),Math.round(h*r));cam.aspect=w/h;cam.updateProjectionMatrix()};
 const houseDist=()=>(cam.aspect<1?9.4/Math.max(cam.aspect,.45)*.98:9.8)*SPAN;
-function patch(m){
-  m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_maps>',T.ShaderChunk.lights_fragment_maps
-    .replace('iblIrradiance += getIBLIrradiance( geometryNormal );','')
-    +'\n#if defined( USE_LIGHTMAP ) && defined( RE_IndirectSpecular )\n radiance *= clamp( sqrt( dot( lightMapTexel.rgb, vec3( 0.333 ) ) * '+(SCALE*1.2).toFixed(2)+' ), 0.0, 1.0 );\n#endif\n')};
+// The floor's reflection: the room seen from below the floor, blurred by how matt the floor is.
+const pool={tex:{value:null},matrix:{value:new T.Matrix4()},blur:{value:0},on:{value:0}};
+let poolTarget=null;
+const HARD=META.floor!==undefined&&META.floor<META.soft;
+const FROM=new T.Vector3(...(META.from||[0,1,0]));
+// Reflections are looked up where they meet the room's walls, floor and ceiling, not at an endless distance.
+const BOX='vec3 boxed(vec3 at,vec3 r){vec3 s=max(abs(r),vec3(1e-4))*sign(r+vec3(1e-7));vec3 a=(uHigh-at)/s,b=(uLow-at)/s,m=max(a,b);float t=max(min(min(m.x,m.y),m.z),0.0);return at+r*t-uProbe;}';
+const low=new T.Vector3(-W/2,0,-D/2),high=new T.Vector3(W/2,H,D/2);
+function patch(m,kind,probe){
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{uLow:{value:low},uHigh:{value:high},uProbe:{value:probe},uFrom:{value:FROM},uPool:pool.tex,uPoolMatrix:pool.matrix,uPoolBlur:pool.blur,uPoolOn:pool.on});
+    let f=s.fragmentShader;
+    f=f.replace('#include <common>','#include <common>\nuniform vec3 uLow,uHigh,uProbe,uFrom;\n'+(kind==='floor'?'uniform sampler2D uPool;uniform mat4 uPoolMatrix;uniform float uPoolBlur,uPoolOn;\n':'')+BOX);
+    f=f.replace('#include <envmap_physical_pars_fragment>',T.ShaderChunk.envmap_physical_pars_fragment.replace(/(vec3 getIBLRadiance[\s\S]*?reflectVec = inverseTransformDirection\( reflectVec, viewMatrix \);)/,'$1\nreflectVec = normalize( boxed( cameraPosition - inverseTransformDirection( vViewPosition, viewMatrix ) * length( vViewPosition ), reflectVec ) );'));
+    let maps=T.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );','');
+    // The baked light knows the shape of a surface but not its stitching or grain: shade those by where the light comes from.
+    maps=maps.replace('irradiance += lightMapIrradiance;','#ifdef USE_NORMALMAP_TANGENTSPACE\n{ vec3 l=normalize((viewMatrix*vec4(uFrom,0.0)).xyz); float a=0.35+0.65*(dot(normal,l)*0.5+0.5), b=0.35+0.65*(dot(nonPerturbedNormal,l)*0.5+0.5); lightMapIrradiance*=clamp(a/b,0.55,1.5); }\n#endif\nirradiance += lightMapIrradiance;');
+    maps+='\n#if defined( USE_LIGHTMAP ) && defined( RE_IndirectSpecular )\n radiance *= clamp( sqrt( dot( lightMapTexel.rgb, vec3( 0.333 ) ) * '+(SCALE*1.2).toFixed(2)+' ), 0.0, 1.0 );\n#endif\n';
+    if(kind==='floor')maps+='if(uPoolOn>0.5){ vec3 wn=inverseTransformDirection(normal,viewMatrix); vec3 at=cameraPosition - inverseTransformDirection( vViewPosition, viewMatrix ) * length( vViewPosition ); vec4 q=uPoolMatrix*vec4(at,1.0); vec2 u=q.xy/q.w+wn.xz*0.045; float e=uPoolBlur*material.roughness; vec2 r=vec2(0.0045,0.0045)*e; vec3 c=textureLod(uPool,u,e).rgb*0.28; c+=(textureLod(uPool,u+r*vec2(1.0,0.4),e).rgb+textureLod(uPool,u+r*vec2(-1.0,-0.4),e).rgb+textureLod(uPool,u+r*vec2(0.4,-1.0),e).rgb+textureLod(uPool,u+r*vec2(-0.4,1.0),e).rgb)*0.12; c+=(textureLod(uPool,u+r*vec2(2.2,2.2),e).rgb+textureLod(uPool,u+r*vec2(-2.2,2.2),e).rgb+textureLod(uPool,u+r*vec2(2.2,-2.2),e).rgb+textureLod(uPool,u+r*vec2(-2.2,-2.2),e).rgb)*0.06; radiance=c; }\n';
+    s.fragmentShader=f.replace('#include <lights_fragment_maps>',maps);
+  };
+  m.customProgramCacheKey=()=>'room-'+kind;
+}
+const half=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
+/** Draw the room as the floor mirrors it. Costs a second, smaller drawing, so only while the floor can be seen from above. */
+function reflectFloor(){
+  if(!poolTarget||cam.position.y<=0.02)return;
+  const at=cam.position,up=new T.Vector3(0,1,0).applyQuaternion(cam.quaternion),ahead=new T.Vector3(0,0,-1).applyQuaternion(cam.quaternion);
+  mirror.position.set(at.x,-at.y,at.z);mirror.up.set(up.x,-up.y,up.z);mirror.lookAt(at.x+ahead.x,-(at.y+ahead.y),at.z+ahead.z);
+  mirror.near=cam.near;mirror.far=cam.far;mirror.updateMatrixWorld();mirror.projectionMatrix.copy(cam.projectionMatrix);mirror.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+  pool.matrix.value.copy(half).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
+  const shown=floors.map(f=>f.visible);floors.forEach(f=>{f.visible=false});ceilings.forEach(c=>{c.userData.was=c.visible;c.visible=mode==='inside'||c.visible});
+  pool.on.value=0;ren.setRenderTarget(poolTarget);ren.clear();ren.render(scene,mirror);ren.setRenderTarget(null);pool.on.value=1;
+  floors.forEach((f,i)=>{f.visible=shown[i]});ceilings.forEach(c=>{c.visible=c.userData.was});
+}
+const draw=()=>{reflectFloor();ren.render(scene,cam)};
+/** A soft view outside: pale sky down to hazy greenery, bright like a real window in a photograph. */
+function outside(){
+  const c=document.createElement('canvas');c.width=8;c.height=256;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,0,256);
+  g.addColorStop(0,'#dfeaf5');g.addColorStop(.5,'#f4f7f8');g.addColorStop(.68,'#eef1ea');g.addColorStop(.8,'#cdd6c0');g.addColorStop(1,'#b3c0a2');x.fillStyle=g;x.fillRect(0,0,8,256);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
 }
 async function start(){
   const cib=self.createImageBitmap;self.createImageBitmap=undefined;/* load textures through <img> so the page's security policy allows it */const gp=new GLTFLoader().parseAsync(bin(window.ROOM).buffer,'');self.createImageBitmap=cib;const gltf=await gp;const texs={};
   await Promise.all(Object.entries(window.LM).map(async([k,b])=>{const bmp=await createImageBitmap(new Blob([bin(b)],{type:'image/webp'}));const t=new T.Texture(bmp);t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.channel=1;t.needsUpdate=true;texs[k]=t}));
   const meshes=[],plain=new Set(META.plain),sky=new Set(META.sky),glass=new Set(META.glass),named={};gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse(o=>{if(o.isMesh)meshes.push(o);if(o.name)named[o.userData.name||o.name]=o});
-  const rimPaint=new T.MeshBasicMaterial({color:0xf3f1ec,toneMapped:false}),skyPaint=new T.MeshBasicMaterial({color:0xe6eff6,toneMapped:false,side:T.DoubleSide});
-  const lit=[];
+  const rimPaint=new T.MeshBasicMaterial({color:0xf3f1ec,toneMapped:false}),view=outside(),skyPaint=new T.ShaderMaterial({uniforms:{t:{value:view},low:{value:0},high:{value:H},glow:{value:1}},side:T.DoubleSide,vertexShader:'varying float y;void main(){vec4 p=modelMatrix*vec4(position,1.0);y=p.y;gl_Position=projectionMatrix*viewMatrix*p;}',fragmentShader:'uniform sampler2D t;uniform float low,high,glow;varying float y;void main(){gl_FragColor=vec4(texture2D(t,vec2(.5,clamp((y-low)/(high-low),0.,1.))).rgb*glow,1.0);\n#include <colorspace_fragment>\n}'});
+  const lit=[],middle=new T.Vector3(META.stand[0]*.3,H*.52,META.stand[1]*.3);
   for(const o of meshes){
     let k=o.name;const known=n=>texs[n]||plain.has(n)||sky.has(n)||glass.has(n);
     if(!known(k)&&o.parent&&known(o.parent.name))k=o.parent.name;
     if(plain.has(k)){o.material=rimPaint;continue}
-    if(sky.has(k)){o.material=skyPaint;continue}
+    if(sky.has(k)){o.material=skyPaint;const b=new T.Box3().setFromObject(o);skyPaint.uniforms.low.value=b.min.y-.15;skyPaint.uniforms.high.value=b.max.y+.3;continue}
     if(glass.has(k)){o.material=new T.MeshPhysicalMaterial({color:0xe8f1f2,roughness:.05,transparent:true,opacity:.22,side:T.DoubleSide});lit.push(o);continue}
     const shell=/^(wall|floor|ceiling)/.test(k);
     o.material=o.material.clone();const m=o.material;m.lightMap=texs[k]||null;m.lightMapIntensity=Math.PI*SCALE;m.side=shell?T.FrontSide:T.DoubleSide;m.emissiveIntensity=0;
-    if(m.map)m.map.anisotropy=8;if(k==='floor'){if(!m.roughnessMap)m.roughness=Math.min(m.roughness,.42);floors.push(o)}if(k==='ceiling')ceilings.push(o);patch(m);o.userData.shell=shell&&k!=='floor';lit.push(o);
+    for(const t of[m.map,m.normalMap,m.roughnessMap])if(t)t.anisotropy=ren.capabilities.getMaxAnisotropy();
+    if(k==='floor'){if(HARD)m.roughness*=Math.min(1,.44/Math.max(META.floor,.05));floors.push(o)}if(k==='ceiling')ceilings.push(o);
+    o.userData.shell=shell&&k!=='floor';o.userData.piece=/^item/.test(k)?k:null;
+    const probe=o.userData.piece?new T.Box3().setFromObject(o).getCenter(new T.Vector3()):middle;o.userData.probe=probe;
+    patch(m,k==='floor'&&HARD?'floor':'plain',probe);lit.push(o);
   }
   scene.add(gltf.scene);
   for(const w of META.walls)walls.push({n:w.n,p:w.p,o:w.o.map(n=>named[n]).filter(Boolean)});
   // reflections come from the room itself
-  const rt=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cc=new T.CubeCamera(.05,30,rt);cc.position.set(META.stand[0]*.3,H*.52,META.stand[1]*.3);
-  const tm=ren.toneMapping;ren.toneMapping=T.NoToneMapping;cc.update(ren,scene);ren.toneMapping=tm;
-  const pm=new T.PMREMGenerator(ren);const env=pm.fromCubemap(rt.texture).texture;
-  for(const o of lit){o.material.envMap=env;o.material.envMapIntensity=o.userData.shell?.22:1.5;o.material.needsUpdate=true}
+  // A window is far brighter than the room, and has to be in the reflections too.
+  const rt=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cc=new T.CubeCamera(.05,30,rt),pm=new T.PMREMGenerator(ren);
+  const tm=ren.toneMapping;ren.toneMapping=T.NoToneMapping;skyPaint.uniforms.glow.value=5/META.exposure;
+  const seen=(at,hidden)=>{cc.position.copy(at);hidden.forEach(o=>{o.visible=false});cc.update(ren,scene);hidden.forEach(o=>{o.visible=true});return pm.fromCubemap(rt.texture).texture};
+  const env=seen(middle,[]),pieces=new Map();
+  for(const o of lit)if(o.userData.piece){const p=pieces.get(o.userData.piece)||[];p.push(o);pieces.set(o.userData.piece,p)}
+  // The biggest pieces each get the reflections of their own spot in the room; the rest share the room's.
+  const bulk=p=>new T.Box3().setFromObject(p[0]).getSize(new T.Vector3()).length();
+  const own=new Map([...pieces].sort((a,b)=>bulk(b[1])-bulk(a[1])).slice(0,8).map(([k,p])=>[k,seen(p[0].userData.probe,p)]));
+  ren.toneMapping=tm;skyPaint.uniforms.glow.value=1;
+  for(const o of lit){const mine=own.get(o.userData.piece);if(!mine&&o.userData.probe)o.userData.probe.copy(middle);o.material.envMap=mine||env;o.material.envMapIntensity=o.userData.shell?.6:1;o.material.needsUpdate=true}
+  if(HARD&&floors.length){poolTarget=new T.WebGLRenderTarget(16,16,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,samples:0});pool.tex.value=poolTarget.texture;pool.blur.value=5.5}
   size();go('house',true);document.body.classList.add('ready');if(framed)parent.postMessage({ready:true},'*');ren.setAnimationLoop(window.TEST?null:frame);
 }
 const cull=()=>{for(const w of walls){const v=mode==='inside'||cam.position.x*w.n[0]+cam.position.z*w.n[1]>w.p;w.o.forEach(o=>{o.visible=v})}for(const c of ceilings)c.visible=cam.position.y<H};
@@ -75,14 +125,20 @@ const up=e=>{if(!pts.delete(e.pointerId))return;pinch=0;if(mode==='inside'&&move
 const zoom=k=>{cam.fov=T.MathUtils.clamp(cam.fov*k,14,78);cam.updateProjectionMatrix()};
 c.addEventListener('wheel',e=>{if(mode==='house')return;e.preventDefault();zoom(Math.exp(e.deltaY*.001))},{passive:false});
 document.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>go(b.dataset.m));addEventListener('resize',()=>{size()});
-function frame(n){if(anim)anim(n);else if(mode==='house')orbit.update();cull();ren.render(scene,cam)}
+// A device that cannot keep up gets fewer pixels, then no floor reflection, rather than a jerky room.
+let last=0,slow=0,eased=0;
+function pace(n){
+  const took=n-last;last=n;if(took>500||eased>1)return;slow=took>45?slow+1:Math.max(0,slow-1);
+  if(slow>40){slow=0;if(eased++===0)ren.setPixelRatio(1);else{poolTarget?.dispose();poolTarget=null;pool.on.value=0}size()}
+}
+function frame(n){pace(n);if(anim)anim(n);else if(mode==='house')orbit.update();cull();draw()}
 // Pictures to keep. The studio asks for them by message; a downloaded copy of this page has its own button.
 const VIEWS=[['house','Whole room'],['inside','Inside'],['c0','Corner 1'],['c1','Corner 2'],['c2','Corner 3'],['c3','Corner 4']];
 const BIG=Math.min(matchMedia('(pointer:coarse)').matches?2560:3840,ren.capabilities.maxTextureSize);
 function photograph(w,h,quality){
-  const a=cam.aspect,r=ren.getPixelRatio();ren.setPixelRatio(1);ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();cull();ren.render(scene,cam);
+  const a=cam.aspect,r=ren.getPixelRatio();ren.setPixelRatio(1);ren.setSize(w,h,false);poolSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();cull();draw();
   const shot=new Promise((ok,no)=>ren.domElement.toBlob(b=>b?ok(b):no(Error('This device could not save the picture.')),'image/jpeg',quality));
-  ren.setPixelRatio(r);cam.aspect=a;size();cull();ren.render(scene,cam);return shot;
+  ren.setPixelRatio(r);cam.aspect=a;size();cull();draw();return shot;
 }
 const thisView=()=>{const a=cam.aspect;return a>=1?photograph(BIG,Math.round(BIG/a),.93):photograph(Math.round(BIG*a),BIG,.93)};
 async function allViews(){
@@ -102,5 +158,5 @@ addEventListener('message',async e=>{
   }catch(err){parent.postMessage({picture:ask,error:err.message},'*')}
 });
 if(!framed){const b=document.createElement('button');b.textContent='Save picture';b.onclick=async()=>{const u=URL.createObjectURL(await thisView()),l=document.createElement('a');l.href=u;l.download=document.title+'.jpg';l.click();setTimeout(()=>URL.revokeObjectURL(u),30000)};document.querySelector('nav').append(b)}
-window.SHOT=(m)=>{size();go(m,true);cull();ren.render(scene,cam);return ren.domElement.toDataURL('image/jpeg',.92)};
+window.SHOT=(m)=>{size();go(m,true);cull();draw();return ren.domElement.toDataURL('image/jpeg',.92)};
 start().catch(e=>{document.getElementById('hint').textContent='This browser could not open the 3D view: '+e.message;document.body.classList.add('ready');console.error(e)});

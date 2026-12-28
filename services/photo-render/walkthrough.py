@@ -8,6 +8,7 @@ to show it. Everything the customer chose is kept as it is; the only additions a
 
 import argparse
 import base64
+import ctypes
 import io
 import json
 import math
@@ -28,13 +29,16 @@ from render import corners, kind_of, measure_room, remove_doubled_faces, switch_
 
 VIEWER = Path(__file__).parent / 'viewer'
 LIGHT_RANGE = 8.0  # brightest baked value the page can show
-# Lightmap pixels per metre and limits. Large flat surfaces are smooth, so they need few.
-SHELL_DENSITY, FITTING_DENSITY, ITEM_DENSITY = 48, 110, 200
-SHELL_SIZE, ITEM_SIZE = (112, 448), (96, 768)
-MAX_TEXTURE = 1024
-EXPOSURE_LEVEL = 0.40
-WARM = (1, 0.93, 0.84)
-DAYLIGHT = (0.86, 0.93, 1.0)
+# Lightmap pixels per metre, and limits. The floor has the most: that is where furniture's shadows are read.
+DENSITY = {'floor': (115, 1024), 'wall': (64, 640), 'ceiling': (32, 320), 'fitting': (130, 768), 'item': (260, 1024)}
+SMALLEST = 112
+MAX_TEXTURE = 2048
+TEXTURE_BUDGET = 32e6  # pixels in all; past this a phone may run out of memory, so every picture is halved
+EXPOSURE_LEVEL = 0.64
+WARM = (1, 0.95, 0.89)
+DAYLIGHT = (0.90, 0.95, 1.0)
+SUNLIGHT = (1.0, 0.90, 0.76)
+SOFT_FLOOR = 0.85  # floors rougher than this are carpet: they do not mirror the room
 
 
 def report(progress):
@@ -207,7 +211,7 @@ class Room:
                 bpy.data.objects.remove(obj)
 
     def _trim_to_walls(self, walls):
-        """Walls run past the corners and the floor runs into doorways. Those ends are never lit, so cut there."""
+        """Walls run past the corners, the ceiling over the walls and the floor into doorways. Those ends are never lit, so cut there."""
         limits = {}
         for wall in walls:
             facing = wall_facing(wall, Vector((0, 0, self.height / 2)))
@@ -219,7 +223,8 @@ class Room:
                     key = (axis, 1 if inward[axis] < 0 else -1)
                     limits[key] = max(limits.get(key, -1e9), -plane)
         self.limits = limits
-        for obj in (*walls, self.baked.get('floor')):
+        flat = (self.baked.get('floor'), self.baked.get('ceiling'))
+        for obj in (*walls, *flat):
             if obj is None:
                 continue
             mesh = bmesh.new()
@@ -228,7 +233,7 @@ class Room:
                 normal = Vector((sign if axis == 0 else 0, sign if axis == 1 else 0, 0))
                 bmesh.ops.bisect_plane(
                     mesh, geom=[*mesh.verts, *mesh.edges, *mesh.faces], plane_co=normal * limit, plane_no=normal,
-                    dist=0.0005, clear_outer=obj is self.baked.get('floor'),
+                    dist=0.0005, clear_outer=obj in flat,
                 )
             mesh.to_mesh(obj.data)
             mesh.free()
@@ -354,30 +359,10 @@ def add_area(name, place, target, size, watts, color, spread=180):
     return obj
 
 
-def light_room(room):
-    """Designed lighting: a soft ceiling fill, one main light, washers along the walls, daylight at real windows."""
-    w, d, h = room.width / 2, room.depth / 2, room.height
-    area = room.width * room.depth / 22.0
-    add_area('fill', (0, 0, h - 0.03), (0, 0, 0), (room.width * 0.7, room.depth * 0.7), 30 * area, (1, 0.97, 0.93))
-    spots = max(1, round(area))
-    for i in range(spots):
-        # Bigger rooms get more main lights along their longer side.
-        shift = (i + 0.5) / spots * 2 - 1
-        x, y = (-w * 0.52, -d * 0.6) if spots == 1 else ((w * shift * 0.8, -d * 0.6) if w > d else (-w * 0.52, d * shift * 0.8))
-        add_area(f'key{i}', (x, y, h * 0.86), (x * -0.5, y * -0.65, 0.25), (0.34, 0.34), 72 * max(area, 0.5) / spots, WARM, 84)
-    for i, wall in enumerate(room.walls):
-        inward = wall['axis']
-        along = Vector((-inward.y, inward.x, 0))
-        reach = wall['span']
-        length = reach[1] - reach[0]
-        if length < 0.3:
-            continue
-        at = inward * (wall['p'] + 0.38) + along * (max(reach) + min(reach)) / 2 + Vector((0, 0, h - 0.03))
-        light = add_area(f'wash{i}', at, at - inward * 0.25 - Vector((0, 0, 1)), (0.08, 0.08), 2.4 * length, WARM, 150)
-        turn = Matrix((along, along.cross(-Vector((0, 0, 1))), Vector((0, 0, 1)))).transposed()
-        light.rotation_euler = turn.to_euler()
-        light.data.size, light.data.size_y = length * 0.86, 0.08
-    for i, (pane, window) in enumerate(room.glass):
+def windows_of(room):
+    """Each real window: its middle, the way into the room, its width and height."""
+    found = []
+    for pane, window in room.glass:
         if not window:
             continue
         points = [v.co for v in pane.data.vertices]
@@ -389,9 +374,59 @@ def light_room(room):
         along = Vector((-inward.y, inward.x, 0))
         wide = max(p.dot(along) for p in points) - min(p.dot(along) for p in points)
         tall = max(p.z for p in points) - min(p.z for p in points)
-        if wide * tall < 0.05:
+        if wide * tall > 0.05:
+            found.append((middle, inward, along, wide, tall))
+    return found
+
+
+def add_sun(room, windows):
+    """Low sun through the biggest window, slanting towards the longer side of the room."""
+    middle, inward, along, _, _ = max(windows, key=lambda one: one[3] * one[4])
+    side = 1 if middle.dot(along) < 0 else -1
+    heading = (inward * math.cos(math.radians(38)) + along * side * math.sin(math.radians(38))).normalized()
+    direction = heading * math.cos(math.radians(36)) - Vector((0, 0, math.sin(math.radians(36))))
+    light = bpy.data.lights.new('sun', 'SUN')
+    light.energy, light.color, light.angle = 7.0, SUNLIGHT, math.radians(1.2)
+    obj = bpy.data.objects.new('sun', light)
+    obj.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
+    bpy.context.scene.collection.objects.link(obj)
+
+
+def light_room(room):
+    """Designed lighting. With a window, daylight and a little sun lead and the lamps only fill; without one, the lamps do it all."""
+    w, d, h = room.width / 2, room.depth / 2, room.height
+    area = room.width * room.depth / 22.0
+    windows = windows_of(room)
+    glazing = sum(one[3] * one[4] for one in windows) / (room.width * room.depth)
+    lamps = 1.0 if not windows else max(0.35, 0.75 - 4 * glazing)
+    room.light_from = Vector((0, 0, 1))
+    if windows:
+        add_sun(room, windows)
+        biggest = max(windows, key=lambda one: one[3] * one[4])
+        room.light_from = (-biggest[1] * 0.8 + Vector((0, 0, 0.6))).normalized()
+    add_area('fill', (0, 0, h - 0.03), (0, 0, 0), (room.width * 0.7, room.depth * 0.7), 42 * area * lamps, (1, 0.98, 0.95))
+    # Lamplight thrown on the ceiling, or it would hang over the room as a dark lid.
+    add_area('up', (0, 0, h * 0.62), (0, 0, h), (room.width * 0.6, room.depth * 0.6), 26 * area * lamps, (1, 0.98, 0.95))
+    spots = max(1, round(area))
+    for i in range(spots):
+        # Bigger rooms get more main lights along their longer side.
+        shift = (i + 0.5) / spots * 2 - 1
+        x, y = (-w * 0.52, -d * 0.6) if spots == 1 else ((w * shift * 0.8, -d * 0.6) if w > d else (-w * 0.52, d * shift * 0.8))
+        add_area(f'key{i}', (x, y, h * 0.86), (x * -0.5, y * -0.65, 0.25), (0.34, 0.34), 46 * max(area, 0.5) / spots * lamps, WARM, 150)
+    for i, wall in enumerate(room.walls):
+        inward = wall['axis']
+        along = Vector((-inward.y, inward.x, 0))
+        reach = wall['span']
+        length = reach[1] - reach[0]
+        if length < 0.3:
             continue
-        light = add_area(f'day{i}', middle + inward * 0.03, middle + inward + Vector((0, 0, -0.35)), (wide * 0.95, tall * 0.95), 26 * wide * tall, DAYLIGHT, 160)
+        at = inward * (wall['p'] + 0.38) + along * (max(reach) + min(reach)) / 2 + Vector((0, 0, h - 0.03))
+        light = add_area(f'wash{i}', at, at - inward * 0.25 - Vector((0, 0, 1)), (0.08, 0.08), 2.4 * length * lamps, WARM, 150)
+        turn = Matrix((along, along.cross(-Vector((0, 0, 1))), Vector((0, 0, 1)))).transposed()
+        light.rotation_euler = turn.to_euler()
+        light.data.size, light.data.size_y = length * 0.86, 0.08
+    for i, (middle, inward, _, wide, tall) in enumerate(windows):
+        light = add_area(f'day{i}', middle + inward * 0.03, middle + inward + Vector((0, 0, -0.2)), (wide * 0.95, tall * 0.95), 110 * wide * tall, DAYLIGHT, 170)
         light.visible_glossy = False
 
 
@@ -437,14 +472,25 @@ def surface_layout(obj, shell):
     data.uv_layers.active = data.uv_layers['LM']
 
 
-def map_size(key, obj, shell, quality):
+def map_size(key, obj, quality):
     area = sum(f.area for f in obj.data.polygons)
-    density, (low, high) = (SHELL_DENSITY, SHELL_SIZE) if shell else (FITTING_DENSITY if key.startswith('fitting') else ITEM_DENSITY, ITEM_SIZE)
-    size = math.sqrt(area) * density * (1.15 if shell else 1.0) * quality
-    return int(min(high * quality, max(low * quality, size)) // 16 * 16) or 16
+    density, high = DENSITY[key.rstrip('0123456789')]
+    size = math.sqrt(area) * density * quality
+    return int(min(high * quality, max(SMALLEST * quality, size)) // 16 * 16) or 16
 
 
-def bake(room, samples, quality, denoise=True):
+def smooth_normals(material):
+    """Stitching and grain are finer than the light picture and would only speckle it; the page shades them itself."""
+    shader = shader_of(material)
+    if shader is None:
+        return None
+    links = [(link.from_socket, link.to_socket) for link in shader.inputs['Normal'].links]
+    for link in list(shader.inputs['Normal'].links):
+        material.node_tree.links.remove(link)
+    return lambda: [material.node_tree.links.new(a, b) for a, b in links]
+
+
+def bake(room, samples, quality):
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
     world = bpy.data.worlds.new('dark')
@@ -456,7 +502,7 @@ def bake(room, samples, quality, denoise=True):
     cycles.max_bounces, cycles.diffuse_bounces = 6, 5
     cycles.sample_clamp_indirect = 8
     cycles.caustics_reflective = cycles.caustics_refractive = False
-    cycles.use_denoising, cycles.denoiser = denoise, 'OPENIMAGEDENOISE'
+    cycles.use_denoising = False  # it does nothing for baked light; encode() cleans it instead
     cycles.use_adaptive_sampling = False
     scene.render.bake.margin = 6
     scene.render.threads_mode, scene.render.threads = 'FIXED', os.cpu_count() or 1
@@ -479,13 +525,14 @@ def bake(room, samples, quality, denoise=True):
             material.use_nodes = True
             obj.data.materials.append(material)
             shared.add(material.name)
-        size = map_size(key, obj, shell, quality)
+        size = map_size(key, obj, quality)
         jobs.append((key, obj, shell, size, size * size * (2 if shell else 1)))
     for pane, _ in room.glass:
         pane.hide_render = True
     for rim in room.plain:
         rim.hide_render = False
 
+    restore = [again for name in shared if (again := smooth_normals(bpy.data.materials[name]))]
     total, done, light = sum(j[4] for j in jobs), 0, {}
     report(0.05)
     for key, obj, shell, size, cost in jobs:
@@ -513,6 +560,8 @@ def bake(room, samples, quality, denoise=True):
         done += cost
         print(f'BAKED {key} {size}px faces={len(obj.data.polygons)}', flush=True)
         report(0.05 + 0.88 * done / total)
+    for again in restore:
+        again()
     return light
 
 
@@ -537,29 +586,63 @@ def brightness(room, light):
     return round(min(2.4, max(0.45, EXPOSURE_LEVEL / max(level, 1e-3))), 3)
 
 
-def encode(pixels, shell, ceiling):
+def denoiser():
+    """Intel's Open Image Denoise, which comes inside Blender. (Its special filter for baked light is left out of Blender's copy.) None if it cannot be loaded."""
+    try:
+        library = ctypes.CDLL(str(next(Path(bpy.utils.resource_path('LOCAL')).parent.joinpath('lib').glob('libOpenImageDenoise.so*'))))
+    except (OSError, StopIteration):
+        return None
+    pointer, size, text = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p
+    for name, result, arguments in (
+        ('oidnNewDevice', pointer, [ctypes.c_int]), ('oidnCommitDevice', None, [pointer]), ('oidnNewFilter', pointer, [pointer, text]),
+        ('oidnSetSharedFilterImage', None, [pointer, text, pointer, ctypes.c_int, size, size, size, size, size]),
+        ('oidnSetFilterBool', None, [pointer, text, ctypes.c_bool]), ('oidnCommitFilter', None, [pointer]), ('oidnExecuteFilter', None, [pointer]), ('oidnReleaseFilter', None, [pointer]),
+        ('oidnGetDeviceError', ctypes.c_int, [pointer, ctypes.POINTER(text)]),
+    ):
+        function = getattr(library, name)
+        function.restype, function.argtypes = result, arguments
+    device = library.oidnNewDevice(1)  # the processor
+    library.oidnCommitDevice(device)
+
+    def clean(pixels):
+        source, out = np.ascontiguousarray(pixels, 'f4'), np.empty_like(pixels, 'f4')
+        height, width = source.shape[:2]
+        task = library.oidnNewFilter(device, b'RT')
+        library.oidnSetFilterBool(task, b'hdr', True)
+        for name, image in ((b'color', source), (b'output', out)):
+            library.oidnSetSharedFilterImage(task, name, image.ctypes.data, 3, width, height, 0, 0, 0)
+        library.oidnCommitFilter(task)
+        library.oidnExecuteFilter(task)
+        library.oidnReleaseFilter(task)
+        message = text()
+        if library.oidnGetDeviceError(device, ctypes.byref(message)):
+            print(f'DENOISE failed: {message.value}', file=sys.stderr, flush=True)
+            return pixels
+        return out
+
+    return clean
+
+
+def encode(pixels, shell, clean):
     """Clean the light image and store it as a small picture."""
     a = pixels.astype('f4')[::-1].copy()
     hole = a.sum(2) <= 1e-7
-    v = np.log1p(np.minimum(a, LIGHT_RANGE))
+    v = a
     if hole.any() and not hole.all():
         fill, weight = v.copy(), 1 - hole.astype('f4')
-        for _ in range(12):
+        for _ in range(24):
             near, count = cv2.blur(fill * weight[..., None], (3, 3)), cv2.blur(weight, (3, 3))
             edge = (weight == 0) & (count > 0)
             fill[edge] = near[edge] / count[edge][:, None]
             weight[edge] = 1
         v = fill
-    middle = cv2.medianBlur(v, 3)
-    speck = np.abs(v - middle).max(2) > 0.12
-    v[speck] = middle[speck]
-    if ceiling:
-        v = cv2.GaussianBlur(cv2.medianBlur(v, 5), (0, 0), 5, borderType=cv2.BORDER_REPLICATE)
-    if shell:
-        v = cv2.GaussianBlur(cv2.bilateralFilter(v, 9, 0.12, 3), (0, 0), 0.9)
+    if clean:
+        v = np.maximum(clean(v), 0)
+    v = np.log1p(np.minimum(v, LIGHT_RANGE))
+    if not clean:
+        v = cv2.bilateralFilter(v, 9, 0.12, 3)
+    if shell and max(v.shape) <= 384:
         v = cv2.resize(v, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-    else:
-        v = cv2.bilateralFilter(v, 5, 0.10, 1.6)
     x = np.clip(np.expm1(v) / LIGHT_RANGE, 0, 1)
     x = np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
     x = x * 255 + np.random.default_rng(1).random(x.shape) - 0.5
@@ -568,11 +651,40 @@ def encode(pixels, shell, ceiling):
     return base64.b64encode(out.getvalue()).decode()
 
 
+def floor_roughness(room):
+    """How matt the floor is on average, from its number and its picture together."""
+    obj = room.baked.get('floor')
+    shader = shader_of(obj.material_slots[0].material) if obj and obj.material_slots else None
+    if shader is None:
+        return 1.0
+    rough = shader.inputs['Roughness']
+    if not rough.is_linked:
+        return rough.default_value
+    # glTF keeps roughness in the green channel, multiplied by a plain number.
+    nodes, queue, value, factor = set(), [rough.links[0].from_node], None, 1.0
+    while queue:
+        node = queue.pop()
+        if node in nodes:
+            continue
+        nodes.add(node)
+        if node.type == 'TEX_IMAGE' and node.image:
+            pixels = np.empty(len(node.image.pixels), np.float32)
+            node.image.pixels.foreach_get(pixels)
+            value = float(pixels[1::4].mean())
+        if node.type == 'MATH' and node.operation == 'MULTIPLY':
+            factor *= next((s.default_value for s in node.inputs[:2] if not s.is_linked), 1.0)
+        queue += [link.from_node for s in node.inputs for link in s.links]
+    return factor * (1.0 if value is None else value)
+
+
 def export(room, light, out):
     used = {n.image for m in bpy.data.materials if m.use_nodes for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image}
+    limit = MAX_TEXTURE
+    while limit > 512 and sum(math.prod(min(limit / max(i.size), 1) * n for n in i.size) for i in used) > TEXTURE_BUDGET:
+        limit //= 2
     for image in used:
-        if max(image.size) > MAX_TEXTURE:
-            k = MAX_TEXTURE / max(image.size)
+        if max(image.size) > limit:
+            k = limit / max(image.size)
             image.scale(max(1, round(image.size[0] * k)), max(1, round(image.size[1] * k)))
     for obj in bpy.data.objects:
         obj.hide_render = False
@@ -592,8 +704,11 @@ def export(room, light, out):
         'glass': [pane.name for pane, window in room.glass if not window],
         'plain': [rim.name for rim in room.plain],
         'stand': stand, 'look': look,
+        'floor': round(floor_roughness(room), 3), 'soft': SOFT_FLOOR,
+        'from': [room.light_from.x, room.light_from.z, -room.light_from.y],
     }
-    maps = {key: encode(pixels, shell, key == 'ceiling') for key, (pixels, shell) in light.items()}
+    clean = denoiser()
+    maps = {key: encode(pixels, shell, clean) for key, (pixels, shell) in light.items()}
     page = (VIEWER / 'shell.html').read_text() + '<script>window.META=%s;window.LM=%s;window.ROOM="%s"</script><script>%s</script></body></html>' % (
         json.dumps(meta), json.dumps(maps), glb, (VIEWER / 'viewer.js').read_text().replace('</script', '<\\/script'),
     )
