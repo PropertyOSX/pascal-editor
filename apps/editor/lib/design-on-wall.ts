@@ -26,7 +26,10 @@ export type RoomWall = {
   floor: number
 }
 
-export function roomWalls(nodes: Nodes, roomHeight: number, floor: number): RoomWall[] {
+export function roomWalls(nodes: Nodes, roomHeight: number): RoomWall[] {
+  // Walls stand on the level itself; the room's own floor is the top of its slab, a little higher.
+  const slab = Object.values(nodes).find((node) => node?.type === 'slab')
+  const floor = slab?.type === 'slab' ? slab.elevation : 0
   const walls = Object.values(nodes).filter(
     (node): node is WallNode => node?.type === 'wall' && !node.curveOffset,
   )
@@ -55,12 +58,13 @@ export function roomWalls(nodes: Nodes, roomHeight: number, floor: number): Room
       const child = nodes[id]
       if (child?.type !== 'door' && child?.type !== 'window') return []
       const centre = (child.position[0] - start) * along
+      const bottom = child.position[1] - child.height / 2 - floor
       return [
         {
           x: centre - child.width / 2,
-          y: child.position[1] - child.height / 2,
+          y: Math.max(0, bottom),
           w: child.width,
-          h: child.height,
+          h: child.height + Math.min(0, bottom),
         },
       ]
     })
@@ -106,12 +110,7 @@ const EDGE = 0.0005
  * One picture laid once across the area. Wall surfaces carry map coordinates in metres of the room itself
  * (see applyWorldPlanarWallUVs), which run backwards on two of the walls and downwards on all of them.
  */
-export function designMaterial(
-  wall: RoomWall,
-  area: Area,
-  id: string,
-  style: DesignStyle,
-) {
+export function designMaterial(wall: RoomWall, area: Area, id: string, style: DesignStyle) {
   const across = (distance: number) => {
     const x = wall.corner.x + wall.right.x * distance
     const z = wall.corner.z + wall.right.z * distance

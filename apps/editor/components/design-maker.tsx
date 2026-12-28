@@ -1,0 +1,953 @@
+'use client'
+
+import { ImagePlus, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { type Area, holesIn, type RoomWall } from '@/lib/design-on-wall'
+import { drawWall, wallDrawing } from '@/lib/maker-draw'
+import {
+  cropFor,
+  DESIGN_STYLES,
+  type Design,
+  type DesignSpec,
+  type DesignStyle,
+  previewUrl,
+  QUALITY_TEXT,
+  quality,
+  styleFacts,
+  TILE_SIZES,
+  tooMuch,
+} from '@/lib/maker-layout'
+import { maker, useMakerOpen } from '@/lib/maker-state'
+import type { RoomInfo } from '@/lib/property-rooms'
+import { currentWalls, putDesignOnWall, takeDesignOffWalls } from '@/lib/put-design-on-wall'
+
+const POLL_MS = 4000
+const WORKING_SIZE = 1600
+const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const GROUTS = [
+  { value: '#f3f1ec', label: 'White' },
+  { value: '#c9c5bc', label: 'Light grey' },
+  { value: '#8a8781', label: 'Grey' },
+  { value: '#3b3a38', label: 'Charcoal' },
+]
+const PRIMARY =
+  'rounded-lg bg-[#20211f] px-4 py-2 font-medium text-[#f5f1e8] text-sm hover:bg-black disabled:opacity-50'
+const PLAIN =
+  'rounded-lg border border-[#20211f]/25 bg-white px-3 py-1.5 text-[#20211f] text-sm hover:bg-[#f5f1e8] disabled:opacity-50'
+const FIELD =
+  'w-full rounded-md border border-[#20211f]/25 bg-white px-2 py-1.5 text-[#20211f] text-sm'
+
+type Picture = {
+  image: HTMLCanvasElement
+  /** The original's own size, which decides how sharp the result can be. */
+  width: number
+  height: number
+  source: { file: File } | { from: string }
+  name: string
+}
+const DEFAULT_LOOK: Pick<DesignSpec, 'tile' | 'mosaic'> = {
+  tile: { w: 300, h: 300, grout: 3, colour: GROUTS[0]!.value },
+  mosaic: { size: 20, grout: 2, colours: 24, colour: GROUTS[1]!.value },
+}
+
+async function ask<T>(path: string, init?: RequestInit): Promise<T> {
+  const reply = await fetch(path, { cache: 'no-store', ...init })
+  const body = (await reply.json().catch(() => null)) as (T & { error?: string }) | null
+  if (!reply.ok)
+    throw Object.assign(new Error(body?.error || 'That did not work. Please try again.'), { body })
+  return body as T
+}
+const send = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+function toCanvas(image: ImageBitmap | HTMLImageElement) {
+  const scale = Math.min(1, WORKING_SIZE / Math.max(image.width, image.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(image.width * scale))
+  canvas.height = Math.max(1, Math.round(image.height * scale))
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+/** The way in, from the Paint tab. */
+export function OpenMaker() {
+  return (
+    <button
+      className="mx-3 mt-2 mb-2 flex shrink-0 items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 font-medium text-xs hover:bg-raised"
+      onClick={maker.open}
+      type="button"
+    >
+      <ImagePlus className="h-4 w-4" /> Make your own
+    </button>
+  )
+}
+
+/**
+ * One picture of the customer's own, on one wall at its real size, as a mural, a wall print, a tile mural
+ * and a mosaic. What they make is kept in their private catalogue.
+ */
+export function DesignMaker(props: { room: RoomInfo; sceneId: string; staff: boolean }) {
+  return useMakerOpen() ? <Maker {...props} /> : null
+}
+
+function Maker({ room, sceneId, staff }: { room: RoomInfo; sceneId: string; staff: boolean }) {
+  const [tab, setTab] = useState<'new' | 'catalogue'>(staff ? 'catalogue' : 'new')
+  const [designs, setDesigns] = useState<Design[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [again, setAgain] = useState<Design | null>(null)
+  const [walls] = useState(() => currentWalls(room.height))
+  const dialog = useRef<HTMLDivElement>(null)
+
+  const load = useCallback(async () => {
+    try {
+      setDesigns(
+        (await ask<{ designs: Design[] }>(`/api/designs${staff ? '?staff=1' : ''}`)).designs,
+      )
+      setError(null)
+    } catch (problem) {
+      setError((problem as Error).message)
+    }
+  }, [staff])
+  useEffect(() => void load(), [load])
+  const making = designs?.some((design) => design.state === 'making')
+  useEffect(() => {
+    if (!making) return
+    const timer = setInterval(() => void load(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [making, load])
+  useEffect(() => {
+    dialog.current?.focus()
+    // The editor listens for keys on the page: typing a size here must not move furniture.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') maker.close()
+      event.stopPropagation()
+    }
+    const node = dialog.current
+    node?.addEventListener('keydown', onKey)
+    return () => node?.removeEventListener('keydown', onKey)
+  }, [])
+
+  return createPortal(
+    <div className="pointer-events-auto fixed inset-0 z-[60] flex bg-black/55 sm:p-4">
+      <div
+        aria-label="Make your own"
+        aria-modal="true"
+        className="m-auto flex h-full max-h-[860px] w-full max-w-[1280px] flex-col overflow-hidden bg-[#f5f1e8] text-[#20211f] shadow-2xl outline-none sm:rounded-xl"
+        ref={dialog}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <header className="flex shrink-0 items-center gap-2 border-[#20211f]/15 border-b px-4 py-3">
+          <h2 className="mr-3 font-semibold text-lg">
+            {staff ? "Customer's designs" : 'Make your own'}
+          </h2>
+          {!staff && (
+            <nav className="flex gap-1">
+              {(
+                [
+                  ['new', 'New design'],
+                  ['catalogue', 'My catalogue'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  aria-pressed={tab === id}
+                  className="rounded-lg px-3 py-1.5 text-sm hover:bg-white aria-pressed:bg-white aria-pressed:font-medium"
+                  key={id}
+                  onClick={() => setTab(id)}
+                  type="button"
+                >
+                  {label}
+                  {id === 'catalogue' && designs?.length ? ` (${designs.length})` : ''}
+                </button>
+              ))}
+            </nav>
+          )}
+          <button
+            aria-label="Close"
+            className="ml-auto rounded-lg p-2 hover:bg-white"
+            onClick={maker.close}
+            type="button"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+        {tab === 'new' && walls.length > 0 && (
+          <NewDesign
+            again={again}
+            key={again?.id ?? 'new'}
+            onMade={async () => {
+              await load()
+              setAgain(null)
+              setTab('catalogue')
+            }}
+            sceneId={sceneId}
+            walls={walls}
+          />
+        )}
+        {tab === 'catalogue' && (
+          <Catalogue
+            designs={designs}
+            error={error}
+            onAgain={(design) => {
+              setAgain(design)
+              setTab('new')
+            }}
+            onChanged={load}
+            sceneId={sceneId}
+            staff={staff}
+            walls={walls}
+          />
+        )}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+const centimetres = (metres: number) => Math.round(metres * 1000) / 10
+
+function Size({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  onChange: (metres: number) => void
+}) {
+  const [text, setText] = useState<string | null>(null)
+  const commit = () => {
+    const typed = Number.parseFloat(text ?? '')
+    if (Number.isFinite(typed)) onChange(Math.min(max, Math.max(min, typed / 100)))
+    setText(null)
+  }
+  return (
+    <label className="block text-xs">
+      {label} (cm)
+      <input
+        className={FIELD}
+        inputMode="decimal"
+        onBlur={commit}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => event.key === 'Enter' && commit()}
+        value={text ?? centimetres(value)}
+      />
+    </label>
+  )
+}
+
+function Choice<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: readonly { value: T; label: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <label className="block text-xs">
+      {label}
+      <select
+        className={FIELD}
+        onChange={(event) => {
+          const chosen = options.find((option) => String(option.value) === event.target.value)
+          if (chosen) onChange(chosen.value)
+        }}
+        value={String(value)}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={String(option.value)}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function NewDesign({
+  walls,
+  sceneId,
+  again,
+  onMade,
+}: {
+  walls: RoomWall[]
+  sceneId: string
+  again: Design | null
+  onMade: () => Promise<void>
+}) {
+  const [picture, setPicture] = useState<Picture | null>(null)
+  const [name, setName] = useState(again?.name ?? '')
+  const [wallIndex, setWallIndex] = useState(walls[0]!.index)
+  const wall = walls.find((candidate) => candidate.index === wallIndex) ?? walls[0]!
+  const [area, setArea] = useState<Area>({ x: 0, y: 0, w: wall.width, h: wall.height })
+  const [view, setView] = useState({ zoom: 1, x: 0.5, y: 0.5 })
+  const [style, setStyle] = useState<DesignStyle>('mural')
+  const [styles, setStyles] = useState<DesignStyle[]>(DESIGN_STYLES.map((s) => s.id))
+  const [look, setLook] = useState(
+    again?.spec ? { tile: again.spec.tile, mosaic: again.spec.mosaic } : DEFAULT_LOOK,
+  )
+  const [confirmed, setConfirmed] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 800, height: 500 })
+
+  // Reuse the picture of an earlier design.
+  useEffect(() => {
+    if (!again) return
+    let current = true
+    const image = new Image()
+    image.onload = () => {
+      if (!current) return
+      const small = toCanvas(image)
+      setPicture({
+        image: small,
+        width: small.width,
+        height: small.height,
+        source: { from: again.id },
+        name: again.name,
+      })
+    }
+    image.onerror = () => current && setError('That picture could not be opened.')
+    image.src = `/api/designs/${again.id}/picture.jpg`
+    return () => {
+      current = false
+    }
+  }, [again])
+
+  useEffect(() => {
+    const node = frame.current
+    if (!node) return
+    const measure = () => {
+      const { width, height } = node.getBoundingClientRect()
+      if (width > 0 && height > 0) setSize({ width, height })
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(node)
+    return () => watch.disconnect()
+  }, [])
+
+  const holes = useMemo(() => holesIn(wall, area), [wall, area])
+  const crop = useMemo(
+    () => cropFor(picture ?? { width: area.w, height: area.h }, area, view),
+    [picture, area, view],
+  )
+  const ratio = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1)
+  useEffect(() => {
+    const node = canvas.current
+    if (!node) return
+    const request = requestAnimationFrame(() => {
+      node.width = Math.round(size.width * ratio)
+      node.height = Math.round(size.height * ratio)
+      if (tooMuch({ styles: [style], area, ...look })) return
+      drawWall(node, wall, area, picture?.image ?? null, crop, style, { ...look, holes })
+    })
+    return () => cancelAnimationFrame(request)
+  }, [size, ratio, wall, area, picture, crop, style, look, holes])
+
+  const choose = async (file: File | undefined) => {
+    if (!file) return
+    setError(null)
+    if (!PICTURE_TYPES.includes(file.type)) return setError('Use a JPG, PNG or WebP picture.')
+    if (file.size > 40 * 1024 * 1024) return setError('Use a picture under 40 MB.')
+    try {
+      const image = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      setPicture({
+        image: toCanvas(image),
+        width: image.width,
+        height: image.height,
+        source: { file },
+        name: file.name,
+      })
+      setName((old) => old || file.name.replace(/\.[^.]+$/, '').slice(0, 80))
+      setView({ zoom: 1, x: 0.5, y: 0.5 })
+      image.close()
+    } catch {
+      setError('That picture could not be opened. Try a JPG or PNG.')
+    }
+  }
+  const chooseWall = (index: number) => {
+    const next = walls.find((candidate) => candidate.index === index)!
+    setWallIndex(index)
+    setArea({ x: 0, y: 0, w: next.width, h: next.height })
+  }
+  const place = (change: Partial<Area>) =>
+    setArea((old) => {
+      const next = { ...old, ...change }
+      const w = Math.min(next.w, wall.width)
+      const h = Math.min(next.h, wall.height)
+      return {
+        w,
+        h,
+        x: Math.min(next.x, wall.width - w),
+        y: Math.min(next.y, wall.height - h),
+      }
+    })
+
+  const drag = useRef<{ x: number; y: number; view: typeof view } | null>(null)
+  const move = (event: React.PointerEvent) => {
+    if (!drag.current || !picture) return
+    const { scale } = wallDrawing(size, wall)
+    setView({
+      zoom: view.zoom,
+      x: Math.min(
+        1 - crop.w / 2,
+        Math.max(
+          crop.w / 2,
+          drag.current.view.x - ((event.clientX - drag.current.x) / (area.w * scale)) * crop.w,
+        ),
+      ),
+      y: Math.min(
+        1 - crop.h / 2,
+        Math.max(
+          crop.h / 2,
+          drag.current.view.y - ((event.clientY - drag.current.y) / (area.h * scale)) * crop.h,
+        ),
+      ),
+    })
+  }
+
+  // A reused picture is only held here as a small copy; the service checks the original's real size.
+  const sharpness =
+    picture && 'file' in picture.source ? quality(crop.w * picture.width, area.w) : null
+  const problem = tooMuch({ styles, area, ...look })
+  const reusing = picture !== null && 'from' in picture.source
+  const ready = picture && name.trim() && styles.length > 0 && !problem && (confirmed || reusing)
+
+  const make = async () => {
+    if (!picture) return
+    setError(null)
+    setBusy('Sending your picture…')
+    try {
+      const { source } = picture
+      const started = await ask<{ id: string; uploadUrl?: string }>(
+        '/api/designs',
+        send(
+          'from' in source
+            ? { name: name.trim(), from: source.from }
+            : {
+                name: name.trim(),
+                type: source.file.type,
+                bytes: source.file.size,
+                confirmed: true,
+              },
+        ),
+      )
+      if ('file' in source && started.uploadUrl) {
+        const uploaded = await fetch(started.uploadUrl, {
+          method: 'PUT',
+          headers: { 'content-type': source.file.type },
+          body: source.file,
+        })
+        if (!uploaded.ok) throw new Error('Your picture could not be sent. Please try again.')
+      }
+      const spec: DesignSpec = {
+        sceneId,
+        wall: wall.index,
+        place: { x: area.x, y: area.y },
+        area: { w: area.w, h: area.h },
+        holes,
+        crop,
+        styles,
+        ...look,
+      }
+      await ask(`/api/designs/${started.id}`, send(spec))
+      await onMade()
+    } catch (failure) {
+      setError((failure as Error).message)
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <section className="flex min-h-[280px] flex-1 flex-col">
+        <div className="flex shrink-0 flex-wrap gap-2 px-4 pt-3">
+          {DESIGN_STYLES.map((option) => (
+            <button
+              aria-pressed={style === option.id}
+              className="rounded-lg border border-transparent px-3 py-1.5 text-left hover:bg-white aria-pressed:border-[#20211f]/30 aria-pressed:bg-white"
+              key={option.id}
+              onClick={() => setStyle(option.id)}
+              type="button"
+            >
+              <span className="block font-medium text-sm">{option.label}</span>
+              <span className="block text-[#20211f]/65 text-xs">{option.note}</span>
+            </button>
+          ))}
+        </div>
+        <div className="relative min-h-0 flex-1" ref={frame}>
+          <canvas
+            aria-label={`Wall ${wall.index + 1} with your picture as a ${style}`}
+            className="absolute inset-0 h-full w-full touch-none"
+            onPointerDown={(event) => {
+              if (!picture) return
+              event.currentTarget.setPointerCapture(event.pointerId)
+              drag.current = {
+                x: event.clientX,
+                y: event.clientY,
+                view: { ...view, x: crop.x + crop.w / 2, y: crop.y + crop.h / 2 },
+              }
+            }}
+            onPointerMove={move}
+            onPointerUp={() => {
+              drag.current = null
+            }}
+            ref={canvas}
+            style={{ cursor: picture ? 'move' : 'default' }}
+          />
+          {!picture && !again && (
+            <label className="absolute inset-0 m-auto flex h-fit w-fit cursor-pointer items-center gap-2 rounded-lg bg-[#20211f] px-5 py-3 font-medium text-[#f5f1e8] text-sm shadow-lg hover:bg-black">
+              <ImagePlus className="h-5 w-5" /> Choose a picture
+              <input
+                accept={PICTURE_TYPES.join(',')}
+                className="sr-only"
+                onChange={(event) => void choose(event.target.files?.[0])}
+                type="file"
+              />
+            </label>
+          )}
+        </div>
+        {picture && (
+          <div className="flex shrink-0 items-center gap-3 px-4 pb-3 text-xs">
+            <label className="flex flex-1 items-center gap-2">
+              Zoom
+              <input
+                className="flex-1"
+                max={4}
+                min={1}
+                onChange={(event) =>
+                  setView({
+                    x: crop.x + crop.w / 2,
+                    y: crop.y + crop.h / 2,
+                    zoom: Number(event.target.value),
+                  })
+                }
+                step={0.02}
+                type="range"
+                value={view.zoom}
+              />
+            </label>
+            <span className="text-[#20211f]/65">Drag the picture to move it</span>
+            {!again && (
+              <label className="cursor-pointer underline">
+                Change picture
+                <input
+                  accept={PICTURE_TYPES.join(',')}
+                  className="sr-only"
+                  onChange={(event) => void choose(event.target.files?.[0])}
+                  type="file"
+                />
+              </label>
+            )}
+          </div>
+        )}
+      </section>
+      <aside className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-[#20211f]/15 border-t p-4 lg:w-[320px] lg:border-t-0 lg:border-l">
+        <div>
+          <h3 className="mb-1.5 font-medium text-sm">Wall</h3>
+          <div className="mb-2 grid grid-cols-4 gap-1">
+            {walls.map((candidate) => (
+              <button
+                aria-pressed={candidate.index === wall.index}
+                className="rounded-md border border-[#20211f]/20 py-1.5 text-sm hover:bg-white aria-pressed:bg-[#20211f] aria-pressed:text-[#f5f1e8]"
+                key={candidate.id}
+                onClick={() => chooseWall(candidate.index)}
+                type="button"
+              >
+                {candidate.index + 1}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Size
+              label="Width"
+              max={wall.width}
+              min={0.1}
+              onChange={(w) => place({ w })}
+              value={area.w}
+            />
+            <Size
+              label="Height"
+              max={wall.height}
+              min={0.1}
+              onChange={(h) => place({ h })}
+              value={area.h}
+            />
+            <Size
+              label="From the left"
+              max={wall.width - area.w}
+              min={0}
+              onChange={(x) => place({ x })}
+              value={area.x}
+            />
+            <Size
+              label="Up from the floor"
+              max={wall.height - area.h}
+              min={0}
+              onChange={(y) => place({ y })}
+              value={area.y}
+            />
+          </div>
+          {(area.w < wall.width || area.h < wall.height) && (
+            <button
+              className="mt-1.5 text-xs underline"
+              onClick={() => setArea({ x: 0, y: 0, w: wall.width, h: wall.height })}
+              type="button"
+            >
+              Use the whole wall
+            </button>
+          )}
+        </div>
+        {style === 'tiles' && (
+          <div className="grid grid-cols-2 gap-2">
+            <Choice
+              label="Tile size"
+              onChange={(value) => {
+                const [w, h] = value.split('x').map(Number)
+                setLook({ ...look, tile: { ...look.tile, w: w!, h: h! } })
+              }}
+              options={TILE_SIZES.map(([w, h]) => ({
+                value: `${w}x${h}`,
+                label: `${w / 10} × ${h / 10} cm`,
+              }))}
+              value={`${look.tile.w}x${look.tile.h}`}
+            />
+            <Choice
+              label="Grout"
+              onChange={(tileColour) =>
+                setLook({ ...look, tile: { ...look.tile, colour: tileColour } })
+              }
+              options={GROUTS}
+              value={look.tile.colour}
+            />
+          </div>
+        )}
+        {style === 'mosaic' && (
+          <div className="grid grid-cols-2 gap-2">
+            <Choice
+              label="Piece size"
+              onChange={(piece) => setLook({ ...look, mosaic: { ...look.mosaic, size: piece } })}
+              options={[10, 15, 20, 25, 48].map((mm) => ({ value: mm, label: `${mm} mm` }))}
+              value={look.mosaic.size}
+            />
+            <Choice
+              label="Grout"
+              onChange={(grout) => setLook({ ...look, mosaic: { ...look.mosaic, colour: grout } })}
+              options={GROUTS}
+              value={look.mosaic.colour}
+            />
+            <Choice
+              label="Colours"
+              onChange={(colours) => setLook({ ...look, mosaic: { ...look.mosaic, colours } })}
+              options={[8, 12, 16, 24, 32, 40].map((n) => ({ value: n, label: String(n) }))}
+              value={look.mosaic.colours}
+            />
+          </div>
+        )}
+        <fieldset>
+          <legend className="mb-1.5 font-medium text-sm">Make these</legend>
+          {DESIGN_STYLES.map((option) => (
+            <label className="flex items-center gap-2 py-1 text-sm" key={option.id}>
+              <input
+                checked={styles.includes(option.id)}
+                onChange={(event) =>
+                  setStyles(
+                    DESIGN_STYLES.map((s) => s.id).filter((id) =>
+                      id === option.id ? event.target.checked : styles.includes(id),
+                    ),
+                  )
+                }
+                type="checkbox"
+              />
+              {option.label}
+            </label>
+          ))}
+        </fieldset>
+        <label className="block text-xs">
+          Name
+          <input
+            className={FIELD}
+            maxLength={80}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="For example, Bathroom sea view"
+            value={name}
+          />
+        </label>
+        {sharpness && (
+          <p
+            className={`rounded-md p-2 text-xs ${sharpness === 'too_small' || sharpness === 'soft' ? 'bg-amber-100' : 'bg-white'}`}
+          >
+            {QUALITY_TEXT[sharpness]}
+          </p>
+        )}
+        {!reusing && (
+          <label className="flex gap-2 text-xs">
+            <input
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+              type="checkbox"
+            />
+            This picture is mine, or I have permission to use it.
+          </label>
+        )}
+        {(error || problem) && (
+          <p className="text-red-700 text-xs" role="alert">
+            {error ?? problem}
+          </p>
+        )}
+        <button
+          className={PRIMARY}
+          disabled={!ready || busy !== null}
+          onClick={() => void make()}
+          type="button"
+        >
+          {busy ?? 'Make my designs'}
+        </button>
+        <p className="text-[#20211f]/65 text-xs">
+          Saved in your private catalogue. Only you and our team can see it.
+        </p>
+      </aside>
+    </div>
+  )
+}
+
+function Catalogue({
+  designs,
+  error,
+  walls,
+  sceneId,
+  staff,
+  onAgain,
+  onChanged,
+}: {
+  designs: Design[] | null
+  error: string | null
+  walls: RoomWall[]
+  sceneId: string
+  staff: boolean
+  onAgain: (design: Design) => void
+  onChanged: () => Promise<void>
+}) {
+  if (error && !designs)
+    return (
+      <p className="m-auto text-sm" role="alert">
+        {error}
+      </p>
+    )
+  if (!designs) return <p className="m-auto text-sm">Opening the catalogue…</p>
+  if (designs.length === 0)
+    return (
+      <p className="m-auto max-w-sm p-6 text-center text-sm">
+        {staff
+          ? 'This customer has not made any designs.'
+          : 'Nothing here yet. Choose New design, add a picture, and what you make is kept here.'}
+      </p>
+    )
+  return (
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      {designs.map((design) => (
+        <DesignCard
+          design={design}
+          key={design.id}
+          onAgain={onAgain}
+          onChanged={onChanged}
+          sceneId={sceneId}
+          staff={staff}
+          walls={walls}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** The wall of this room a design was made to fit, or null when it was made for somewhere else. */
+function wallFor(design: Design, walls: RoomWall[], sceneId: string): RoomWall | null {
+  const { spec } = design
+  if (!spec || spec.sceneId !== sceneId) return null
+  const wall = walls.find((candidate) => candidate.index === spec.wall)
+  const fits =
+    wall &&
+    spec.place.x + spec.area.w <= wall.width + 0.01 &&
+    spec.place.y + spec.area.h <= wall.height + 0.01
+  return fits ? wall : null
+}
+
+function DesignCard({
+  design,
+  walls,
+  sceneId,
+  staff,
+  onAgain,
+  onChanged,
+}: {
+  design: Design
+  walls: RoomWall[]
+  sceneId: string
+  staff: boolean
+  onAgain: (design: Design) => void
+  onChanged: () => Promise<void>
+}) {
+  const [asking, setAsking] = useState<string[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const { spec, result } = design
+  const wall = wallFor(design, walls, sceneId)
+
+  const show = (style: DesignStyle) => {
+    if (!wall || !spec) return
+    putDesignOnWall(wall, { ...spec.place, ...spec.area }, design, style)
+    maker.close()
+  }
+  const remove = async (force: boolean) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await ask(`/api/designs/${design.id}${force ? '?force=1' : ''}`, { method: 'DELETE' })
+      takeDesignOffWalls(design.id)
+      await onChanged()
+    } catch (failure) {
+      const rooms = (failure as { body?: { rooms?: string[] } }).body?.rooms
+      if (rooms) setAsking(rooms)
+      else setError((failure as Error).message)
+      setBusy(false)
+      return
+    }
+  }
+
+  return (
+    <article className="rounded-xl bg-white p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h3 className="font-medium">{design.name}</h3>
+        {spec && (
+          <span className="text-[#20211f]/65 text-xs">
+            {centimetres(spec.area.w)} × {centimetres(spec.area.h)} cm
+          </span>
+        )}
+        {!staff && (
+          <span className="ml-auto flex gap-2">
+            {design.state === 'ready' && (
+              <button className={PLAIN} onClick={() => onAgain(design)} type="button">
+                Use this picture again
+              </button>
+            )}
+            <button
+              className={PLAIN}
+              disabled={busy}
+              onClick={() => (asking ? void remove(true) : setAsking([]))}
+              type="button"
+            >
+              {asking ? 'Yes, delete it' : 'Delete'}
+            </button>
+            {asking && (
+              <button
+                className={PLAIN}
+                disabled={busy}
+                onClick={() => setAsking(null)}
+                type="button"
+              >
+                Keep it
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      {asking && (
+        <p className="mb-3 rounded-md bg-amber-100 p-2 text-sm" role="alert">
+          {asking.length > 0
+            ? `This is on a wall in ${asking.join(', ')}. Deleting it takes it off that wall for good.`
+            : 'Deleting this cannot be undone.'}
+        </p>
+      )}
+      {error && (
+        <p className="mb-3 text-red-700 text-sm" role="alert">
+          {error}
+        </p>
+      )}
+      {design.state === 'making' && (
+        <div role="status">
+          <p className="mb-2 text-sm">
+            Making your designs. This takes a few minutes; you can close this and carry on.
+          </p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[#e9e5dc]">
+            <div
+              className="h-full bg-[#20211f] transition-all"
+              style={{ width: `${Math.max(4, (design.progress ?? 0) * 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+      {design.state === 'failed' && (
+        <p className="text-red-700 text-sm">{design.error ?? 'This could not be made.'}</p>
+      )}
+      {design.state === 'ready' && result && (
+        <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {DESIGN_STYLES.flatMap(({ id, label }) => {
+              const made = result.styles[id]
+              if (!made) return []
+              return [
+                <figure className="flex flex-col gap-2" key={id}>
+                  <img
+                    alt={`${design.name} as a ${label.toLowerCase()}`}
+                    className="aspect-[3/2] w-full rounded-lg bg-[#e9e5dc] object-contain"
+                    loading="lazy"
+                    src={previewUrl(design.id, id)}
+                  />
+                  <figcaption className="text-xs">
+                    <span className="block font-medium text-sm">{label}</span>
+                    {styleFacts(id, made)}
+                  </figcaption>
+                  {wall && (
+                    <button className={PLAIN} onClick={() => show(id)} type="button">
+                      Put on Wall {wall.index + 1}
+                    </button>
+                  )}
+                  {staff && (
+                    <a
+                      className="text-xs underline"
+                      href={`/api/designs/${design.id}/${made.file}?staff=1`}
+                    >
+                      Download for production
+                    </a>
+                  )}
+                </figure>,
+              ]
+            })}
+          </div>
+          {!wall && (
+            <p className="mt-3 text-[#20211f]/65 text-xs">
+              Made for another wall. Choose Use this picture again to fit it to a wall in this room.
+            </p>
+          )}
+          {(result.quality === 'soft' || result.quality === 'too_small') && (
+            <p className="mt-3 rounded-md bg-amber-100 p-2 text-xs">
+              {QUALITY_TEXT[result.quality]}
+            </p>
+          )}
+          {result.styles.mosaic && (
+            <p className="mt-2 text-[#20211f]/65 text-xs">Mosaic colours are a guide.</p>
+          )}
+        </>
+      )}
+    </article>
+  )
+}

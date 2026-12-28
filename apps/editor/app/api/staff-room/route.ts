@@ -1,9 +1,10 @@
 import { timingSafeEqual } from 'node:crypto'
 import { countGraphNodes, isEmptyGraphOverwrite } from '@/lib/empty-graph-guard'
 import { apiGraphSchema } from '@/lib/graph-schema'
-import { PROPERTY_ID, propertySummaries } from '@/lib/property-admin'
+import { propertySummaries } from '@/lib/property-admin'
 import { roomInfo } from '@/lib/property-rooms'
 import { customerOperationsFor } from '@/lib/scene-store-server'
+import { staffGrant } from '@/lib/staff-grant'
 import { GET as catalogue } from '../studio-catalogue/route'
 
 export const dynamic = 'force-dynamic'
@@ -42,20 +43,10 @@ function dimensions(graph: { nodes: Record<string, unknown>, rootNodeIds: readon
 }
 
 async function handle(request: Request) {
-  const origin = process.env.COCOON_ADMIN_ORIGIN
-  const secret = process.env.COCOON_STUDIO_KEY
-  const header = request.headers.get('authorization')
-  if (!secret || secret.length < 32 || !origin?.startsWith('https://') || !header?.startsWith('Room ')) return denied()
   try {
-    if (new URL(origin).origin !== origin) return denied()
-    const result = await fetch(origin + '/api/admin/crm/rooms', {
-      method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(12000),
-      headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: header.slice(5) }),
-    })
-    if (!result.ok) return result.status === 403 ? denied() : unavailable()
-    const { workspace, property, room } = await result.json()
-    if (typeof workspace !== 'string' || !PROPERTY_ID.test(property) || !/^[a-z0-9-]{1,64}$/.test(room)) return denied()
+    const grant = await staffGrant(request)
+    if (typeof grant === 'number') return grant === 403 ? denied() : unavailable()
+    const { workspace, property, room } = grant
     if (request.method === 'GET' && new URL(request.url).searchParams.has('catalogue')) return catalogue()
     const ops = await customerOperationsFor(workspace)
     const scene = await ops.loadStoredScene(room)

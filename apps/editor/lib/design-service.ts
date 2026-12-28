@@ -1,0 +1,99 @@
+import type { Design, DesignResult, DesignSpec } from './maker-layout'
+
+// The studio's side of the render service's /designs endpoints: private storage for customers' pictures and
+// the machine that makes the finished files. Server only; the key never reaches the browser.
+
+const WAIT_MS = 15_000
+
+function target(env = process.env) {
+  const url = env.PHOTO_RENDER_URL
+  const key = env.PHOTO_RENDER_KEY
+  if (!url || !key) return null
+  // The service itself is always https; plain http is only for a copy running on this machine in development.
+  const local = env.NODE_ENV === 'development' && url.startsWith('http://127.0.0.1:')
+  return url.startsWith('https://') || local ? { base: url.replace(/\/+$/, ''), key } : null
+}
+
+export class DesignServiceError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const MESSAGES: Record<string, string> = {
+  daily_limit_for_this_customer: 'You have made 10 designs today. Try again tomorrow.',
+  daily_limit_reached: 'The maker is very busy today. Please try again tomorrow.',
+  monthly_limit_reached: 'The maker is paused for now. Please try again later.',
+  no_picture: 'Your picture did not arrive. Please try again.',
+  too_large: 'That picture file is too large. Use one under 40 MB.',
+}
+
+async function call(customer: string, path: string, method: string, body?: unknown) {
+  const to = target()
+  if (!to) throw new DesignServiceError(503, 'The maker is not connected yet.')
+  let reply: Response
+  try {
+    reply = await fetch(`${to.base}/designs/${customer}/${path}`, {
+      method,
+      cache: 'no-store',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(WAIT_MS),
+      headers: {
+        authorization: `Bearer ${to.key}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+  } catch {
+    throw new DesignServiceError(502, 'The maker could not be reached. Please try again.')
+  }
+  if (reply.status === 302 || reply.ok) return reply
+  const refused = (await reply.json().catch(() => null)) as { error?: string } | null
+  const message = MESSAGES[refused?.error ?? '']
+  if (message) throw new DesignServiceError(reply.status, message)
+  throw new DesignServiceError(
+    reply.status === 404 ? 404 : 502,
+    reply.status === 404 ? 'Not found.' : 'The maker refused that. Please try again.',
+  )
+}
+
+export const designService = {
+  async uploadUrl(customer: string, id: string, type: string, bytes: number) {
+    const reply = await call(customer, id, 'POST', { type, bytes })
+    return ((await reply.json()) as { uploadUrl: string }).uploadUrl
+  },
+  async copyPicture(customer: string, id: string, from: string) {
+    await call(customer, id, 'POST', { from })
+  },
+  async make(customer: string, id: string, spec: DesignSpec) {
+    await call(customer, `${id}/make`, 'POST', spec)
+  },
+  async status(customer: string, id: string) {
+    return (await (await call(customer, id, 'GET')).json()) as {
+      state: 'queued' | 'making' | 'ready' | 'failed'
+      progress?: number
+      error?: string
+      result?: DesignResult
+    }
+  },
+  /** A link to one finished file that stops working after a few minutes. */
+  async fileUrl(customer: string, id: string, name: string) {
+    return (await call(customer, `${id}/file/${name}`, 'GET')).headers.get('location')
+  },
+  async remove(customer: string, id: string) {
+    await call(customer, id, 'DELETE')
+  },
+}
+
+/** A design's record brought up to date with the service. */
+export async function refreshed(customer: string, design: Design): Promise<Design> {
+  if (design.state !== 'making') return design
+  const now = await designService.status(customer, design.id)
+  const { progress: _progress, error: _error, ...rest } = design
+  if (now.state === 'ready' && now.result) return { ...rest, state: 'ready', result: now.result }
+  if (now.state === 'failed') return { ...rest, state: 'failed', error: now.error }
+  return { ...rest, ...(now.progress === undefined ? {} : { progress: now.progress }) }
+}

@@ -42,6 +42,7 @@ import { OpenCatalogue } from './open-catalogue'
 import { BuildTab } from './build-tab'
 import { CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
+import { DesignMaker, OpenMaker } from './design-maker'
 import { EditorNavbar } from './editor-navbar'
 import { FloorKeeper } from './floor-keeper'
 import { KitchenCommands } from './kitchen-browser'
@@ -218,6 +219,17 @@ export function SceneLoader(props: SceneLoaderProps) {
   )
 }
 
+function CustomerPaintTab() {
+  return (
+    <div className="flex h-full flex-col">
+      <OpenMaker />
+      <div className="min-h-0 flex-1">
+        <PaintPanel />
+      </div>
+    </div>
+  )
+}
+
 function CustomerBuildTab() {
   return <BuildTab hideRoomDrawing />
 }
@@ -248,7 +260,9 @@ function SceneEditor({
         (tab) => !isCustomerRoom || ['build', 'paint', 'items'].includes(tab.id),
       ).map((tab) => ({
         ...tab,
-        component: isCustomerRoom && tab.id === 'build' ? CustomerBuildTab : tab.component,
+        component:
+          (isCustomerRoom && { build: CustomerBuildTab, paint: CustomerPaintTab }[tab.id]) ||
+          tab.component,
         label: i18n._(tab.label),
       })),
     [i18n, catalogVersion, isCustomerRoom],
@@ -530,6 +544,7 @@ function SceneEditor({
               </CurtainFreeze>
               <Basket room={room} />
               <Brochure />
+              <DesignMaker room={room} sceneId={meta.id} staff={Boolean(staffToken)} />
             </>
           ) : undefined
         }

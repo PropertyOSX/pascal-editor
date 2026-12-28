@@ -106,12 +106,14 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const target = service()
   if (!target) return notConnected()
+  const customer = customerPrincipal(request)
+  if (!customer) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
   const params = new URL(request.url).searchParams
   const job = params.get('job') ?? ''
   if (!JOB_ID.test(job)) return NextResponse.json({ error: 'Bad request.' }, { status: 400 })
   try {
     if (params.get('image') === '1') {
-      const first = await call(target.base, target.key, `/jobs/${job}/image`)
+      const first = await call(target.base, target.key, `/jobs/${job}/image?customer=${customer}`)
       // The service answers with a short-lived link to the picture in its own storage.
       const where = first.status === 302 ? first.headers.get('location') : null
       const link = where ? new URL(where) : null
@@ -131,7 +133,7 @@ export async function GET(request: Request) {
       })
     }
     if (params.get('walkthrough') === '1') {
-      const first = await call(target.base, target.key, `/jobs/${job}/image`)
+      const first = await call(target.base, target.key, `/jobs/${job}/image?customer=${customer}`)
       const where = first.status === 302 ? first.headers.get('location') : null
       const link = where ? new URL(where) : null
       if (!(link?.protocol === 'https:' && link.hostname.endsWith('.amazonaws.com'))) {
@@ -143,7 +145,7 @@ export async function GET(request: Request) {
         headers: { location: link.href, 'cache-control': 'no-store' },
       })
     }
-    const reply = await call(target.base, target.key, `/jobs/${job}`)
+    const reply = await call(target.base, target.key, `/jobs/${job}?customer=${customer}`)
     if (!reply.ok)
       return NextResponse.json({ error: 'Could not check the render.' }, { status: 502 })
     const status = (await reply.json()) as {
