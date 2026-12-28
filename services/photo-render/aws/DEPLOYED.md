@@ -17,6 +17,12 @@ No secrets here. Created 2026-12-20 for the customer; nothing runs between pictu
 (three at once fit in the account's 30 vCPUs) and writes `walkthrough.html`, which the studio opens in a frame.
 They share the photo limits below and are deleted after 1 day like everything in `jobs/`.
 
+Customers' wall designs (Make your own) use the same service and bucket: `designs/<customer>/<design>/` holds the
+original picture, `spec.json`, `status.json`, previews and the files to print from. No expiry rule covers `designs/`;
+only the customer deleting a design removes them. `maker.py` runs on 8 vCPU / 16 GB. Inline policy `designs` on the
+task and controller roles gives access to that prefix. Separate limits: 10 designs per customer per day, 100 per day,
+1,000 per month (`DESIGNS_PER_CUSTOMER`, `DESIGNS_DAILY`, `DESIGNS_MONTHLY`; defaults in `controller.py`).
+
 Limits (Lambda environment): 5 renders per customer per day, 100 per day overall, 1,000 per month overall.
 Change them with `aws lambda update-function-configuration` (`DAILY_PER_CUSTOMER`, `DAILY_TOTAL`, `MONTHLY_TOTAL`).
 
