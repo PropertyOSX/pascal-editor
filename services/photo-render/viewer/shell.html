@@ -5,9 +5,14 @@ body{background:#d9d6cf;color:#23303f;font:15px/1.4 "Avenir Next",Avenir,"Segoe 
 #view{position:fixed;inset:0;cursor:grab}#view:active{cursor:grabbing}canvas{display:block}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#d9d6cf;font-size:17px}.ready #load{display:none}
 #hint{position:fixed;top:calc(14px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:14px;color:#23303f;pointer-events:none;padding:0 16px;text-shadow:0 0 8px #fff,0 0 3px #fff}
-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:4px;width:max-content;max-width:calc(100vw - 20px);background:#fbfaf7;border-radius:10px;padding:5px;box-shadow:0 2px 14px #23303f33}
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:4px;width:max-content;max-width:calc(100vw - 20px);background:#fbfaf7;border-radius:10px;padding:5px;box-shadow:0 2px 14px #23303f33;transition:transform .25s,opacity .25s,visibility .25s}
+.tucked nav{transform:translate(-50%,calc(100% + 24px));opacity:0;visibility:hidden}
+#more{position:fixed;left:50%;transform:translateX(-50%);bottom:env(safe-area-inset-bottom);padding:0 20px;font-size:14px;background:#fbfaf7;border-radius:10px 10px 0 0;box-shadow:0 2px 14px #23303f33;visibility:hidden;opacity:0;transition:opacity .25s}
+.tucked #more{visibility:visible;opacity:1}
+@media(prefers-reduced-motion:reduce){nav,#more{transition:none}}
 button{font:inherit;color:inherit;border:0;background:none;border-radius:7px;min-height:44px;padding:0 14px;cursor:pointer;white-space:nowrap}
 button:hover{background:#ebe8e0}button[aria-pressed=true]{background:#1d2f48;color:#fff}button:focus-visible{outline:3px solid #7d8d6a;outline-offset:1px}
 @media(max-width:560px){button{padding:0 11px;font-size:14px}}
 </style></head><body><div id="view"></div><div id="hint" role="status"></div><div id="load">Loading the room…</div>
-<nav aria-label="Views"><button data-m="house">Whole room</button><button data-m="inside">Step inside</button><button data-m="c0">Corner 1</button><button data-m="c1">Corner 2</button><button data-m="c2">Corner 3</button><button data-m="c3">Corner 4</button></nav>
+<button id="more" type="button" aria-expanded="true" aria-controls="views">Navigation</button>
+<nav id="views" aria-label="Views"><button data-m="house">Whole room</button><button data-m="inside">Step inside</button><button data-m="c0">Corner 1</button><button data-m="c1">Corner 2</button><button data-m="c2">Corner 3</button><button data-m="c3">Corner 4</button></nav>

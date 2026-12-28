@@ -94,7 +94,7 @@ async function start(){
   ren.toneMapping=tm;skyPaint.uniforms.glow.value=1;
   for(const o of lit){const mine=own.get(o.userData.piece);if(!mine&&o.userData.probe)o.userData.probe.copy(middle);o.material.envMap=mine||env;o.material.envMapIntensity=o.userData.shell?.6:1;o.material.needsUpdate=true}
   if(HARD&&floors.length){poolTarget=new T.WebGLRenderTarget(16,16,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,samples:0});pool.tex.value=poolTarget.texture;pool.blur.value=5.5}
-  size();go('house',true);document.body.classList.add('ready');if(framed)parent.postMessage({ready:true},'*');ren.setAnimationLoop(window.TEST?null:frame);
+  size();go('house',true);document.body.classList.add('ready');later(5000);if(framed)parent.postMessage({ready:true},'*');ren.setAnimationLoop(window.TEST?null:frame);
 }
 const cull=()=>{for(const w of walls){const v=mode==='inside'||cam.position.x*w.n[0]+cam.position.z*w.n[1]>w.p;w.o.forEach(o=>{o.visible=v})}for(const c of ceilings)c.visible=cam.position.y<H};
 const look=()=>{cam.rotation.set(pitch,yaw,0,'YXZ')};
@@ -132,6 +132,16 @@ function pace(n){
   if(slow>40){slow=0;if(eased++===0)ren.setPixelRatio(1);else{poolTarget?.dispose();poolTarget=null;pool.on.value=0}size()}
 }
 function frame(n){pace(n);if(anim)anim(n);else if(mode==='house')orbit.update();cull();draw()}
+// The bar of views tucks itself away, leaving its label; pointing at, tapping or tabbing to the label brings it back.
+const bar=document.getElementById('views'),label=document.getElementById('more');let tuck=0,opened=0;
+const later=(wait=3000)=>{clearTimeout(tuck);tuck=setTimeout(()=>bar.matches(':hover')||bar.querySelector(':focus-visible')?later():tucked(true),wait)};
+function tucked(on){if(!on&&document.body.classList.contains('tucked'))opened=performance.now();const inside=bar.contains(document.activeElement);document.body.classList.toggle('tucked',on);if(on&&inside)label.focus({preventScroll:true});label.setAttribute('aria-expanded',String(!on));if(!on)later()}
+label.onclick=e=>{tucked(false);if(!e.detail)bar.querySelector('button').focus()};
+label.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')tucked(false)});
+c.addEventListener('pointerdown',()=>tucked(true));
+// The bar opens under the pointer, so a click meant for the label must not also choose a view.
+bar.addEventListener('click',e=>{if(e.detail&&performance.now()-opened<400)e.stopPropagation();later()},true);
+
 // Pictures to keep. The studio asks for them by message; a downloaded copy of this page has its own button.
 const VIEWS=[['house','Whole room'],['inside','Inside'],['c0','Corner 1'],['c1','Corner 2'],['c2','Corner 3'],['c3','Corner 4']];
 const BIG=Math.min(matchMedia('(pointer:coarse)').matches?2560:3840,ren.capabilities.maxTextureSize);

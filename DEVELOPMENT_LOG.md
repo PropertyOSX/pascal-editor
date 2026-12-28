@@ -900,3 +900,8 @@ Still weak: faint mottling under the window, weak shadow where table legs meet t
 Licences for paid pictures (`ASSETS.md`): Poly Haven pieces are CC0 and fine. Pascal's floor and wall pictures, including the starter floor `wood-hungarianparquet10`, have no recorded licence, so they need replacing or written permission before pictures are sold. Cocoon's supplier pieces were not checked.
 To go back: in ECR, put the `latest` tag on the image tagged `previous`.
 Next: look at a customer's own room made on the live site; fix the weak points above; replace the unlicensed floor before pictures are sold.
+
+## 2026-12-28 - 3D rooms: the bar of views hides itself
+
+Branch `propertyos/customer-mode`. Customer request. In `services/photo-render/viewer`, the bar (Whole room, Step inside, Corner 1 to 4) tucks away 5 seconds after opening, 3 seconds after use, or as soon as the room is touched, and leaves a "Navigation" label; pointing at, tapping or tabbing to the label brings it back. It stays while pointed at or while used by keyboard, and a click meant for the label never also picks a view. Part of each page, so rooms made earlier keep the fixed bar. Ships in the render service image only.
+Checks: in Chrome at computer and phone size: hides, opens by hover, tap and keyboard, stays while pointed at, picks a view, hides on touching the room. NOT checked: a real phone, the live site signed in.
