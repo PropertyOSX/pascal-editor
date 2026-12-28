@@ -76,8 +76,9 @@ export function screenMove(azimuth: number, right: number, forward: number, metr
 }
 
 export type FloorItemPose = { x: number; z: number; spin: number }
-export type Footprint = { width: number; depth: number }
-export type RoomBox = ShapedRoom
+/** `height` keeps it out from under a slope that is too low for it. */
+export type Footprint = { width: number; depth: number; height?: number }
+export type RoomBox = ShapedRoom & { height?: number }
 
 const WALL_GAP = 0.02
 
@@ -110,8 +111,9 @@ export function fitFloorItem(
   if (room.shape) {
     const half = turnedHalfExtent(footprint, pose.spin)
     const box = { x: half.x + WALL_GAP, z: half.z + WALL_GAP }
-    // A piece too big to stand anywhere clear of the walls is at least kept in the room.
-    const put = nearestFit(room, box, pose) ??
+    // A piece too tall or too big to stand clear anywhere is at least kept in the room.
+    const put = nearestFit(room, box, pose, footprint.height) ??
+      nearestFit(room, box, pose) ??
       nearestFit(room, { x: 0, z: 0 }, pose) ?? { x: 0, z: 0 }
     return { spin: pose.spin, x: put.x, z: put.z }
   }
@@ -137,7 +139,12 @@ export function movingLabel(selected: { type: string; name?: string | null } | u
   return { kind: 'item' as const, text: `Moving: ${selected.name?.trim() || 'Item'}` }
 }
 
-export type WallBox = { length: number; height: number }
+export type WallBox = {
+  length: number
+  height: number
+  /** The height left under a sloping ceiling between two places along the wall. */
+  topOver?: (from: number, to: number) => number
+}
 export type WallItemSize = { width: number; height: number }
 
 const EYE_LEVEL = 1.5
@@ -191,7 +198,8 @@ export function placeWallItem(
   const reachX = (c * size.width + s * size.height) / 2
   const reachY = (s * size.width + c * size.height) / 2
   const nextX = clamp(centreX + change.along, reachX, Math.max(reachX, wall.length - reachX))
-  const nextY = clamp(centreY + change.up, reachY, Math.max(reachY, wall.height - reachY))
+  const top = Math.min(wall.height, wall.topOver?.(nextX - reachX, nextX + reachX) ?? wall.height)
+  const nextY = clamp(centreY + change.up, reachY, Math.max(reachY, top - reachY))
   const x = nextX - k * Math.sin(roll) * half
   return {
     x,

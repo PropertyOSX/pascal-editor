@@ -1341,8 +1341,16 @@ export function generateExtrudedWall(
     baseProfileCutouts.push(new Brush(cutoutGeometry))
   }
 
+  // A wall trimmed to nothing (the foot of a slope that meets the floor) has no body.
+  if (wallNode.topProfile?.every(([, y]) => y <= 1e-3)) {
+    geometry.dispose()
+    for (const brush of baseProfileCutouts) csgGeometry(brush).dispose()
+    return new THREE.BufferGeometry()
+  }
+
   const cutoutBrushes = [
     ...baseProfileCutouts,
+    ...topProfileCutout(wallNode, thickness, wallTop),
     ...collectCutoutBrushes(
       wallNode,
       childrenNodes,
@@ -1466,6 +1474,28 @@ function withWallFinishData(
  * body centre so it overshoots both faces. Null when the mesh has no depth to
  * stretch (a flat cutter), so the caller falls back to its bounding box.
  */
+/** Everything above the wall's authored top outline, as one solid to take away. */
+function topProfileCutout(wall: WallNode, thickness: number, wallTop: WallTopLine): Brush[] {
+  const profile = wall.topProfile
+  if (!profile || profile.length < 2 || isCurvedWall(wall)) return []
+  const [first, last] = [profile[0]!, profile.at(-1)!]
+  // Mitred corners stand past the wall's own ends.
+  const reach = CORNER_CUT_REACH * thickness
+  const above = Math.max(wallTop.height, ...profile.map(([, y]) => y)) + 1
+  const shape = new THREE.Shape()
+  shape.moveTo(first[0] - reach, above)
+  shape.lineTo(first[0] - reach, first[1])
+  for (const [u, y] of profile) shape.lineTo(u, y)
+  shape.lineTo(last[0] + reach, last[1])
+  shape.lineTo(last[0] + reach, above)
+  shape.closePath()
+  const depth = thickness * 4
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
+  geometry.translate(0, 0, getWallBodyCenterOffset(wall) - depth / 2)
+  computeGeometryBoundsTree(geometry)
+  return [new Brush(geometry)]
+}
+
 function authoredCutoutBrush(
   cutoutMesh: THREE.Mesh,
   wallMatrixInverse: THREE.Matrix4,

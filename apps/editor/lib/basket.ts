@@ -1,3 +1,5 @@
+import { faceArea, flatCeilingArea, loftAreas } from './room-loft'
+import { BARE_PLASTER, partKeyOf } from './room-parts'
 import { STARTER_FLOOR } from './room-reset'
 import { faceKeyOf } from './room-resize'
 import { roomOutline, type ShapedRoom } from './room-shape'
@@ -77,6 +79,21 @@ export function serviceLines(
   const all = Object.values(nodes)
   const outline = room.shape ? roomOutline(room) : null
   const floorArea = outline?.area ?? room.width * room.length
+  const measured = (key: string | null) => {
+    const face = outline?.faces.find((one) => one.key === key)
+    return face ? faceArea(room, face) : 0
+  }
+  // Slopes and the ceilings of dormers are charged as ceiling, the sides of a dormer as wall.
+  const roof = { walls: 0, ceiling: 0 }
+  const sizes = room.shape?.slopes?.length ? loftAreas(room) : null
+  for (const node of sizes ? all : []) {
+    const key = partKeyOf(node)
+    if (!key || node.type !== 'block') continue
+    const painted = (slot: string) => set(node.slots?.[slot]) && node.slots?.[slot] !== BARE_PLASTER
+    if (painted('body'))
+      roof[key.startsWith('dormer') ? 'walls' : 'ceiling'] += sizes?.get(`${key}:body`) ?? 0
+    if (painted('ceiling')) roof.ceiling += sizes?.get(`${key}:ceiling`) ?? 0
+  }
   const zones = all.filter((node) => node.type === 'zone')
   const everyWall = zones.some((zone) => set(zone.wallMaterial))
   const single = new Set(
@@ -103,7 +120,7 @@ export function serviceLines(
         // A room with corners standing in is measured on the plaster: the lines the walls stand on are
         // longer than some of its faces and shorter than others.
         (outline
-          ? (outline.faces.find((face) => face.key === faceKeyOf(wall))?.length ?? 0) * room.height
+          ? measured(faceKeyOf(wall))
           : Math.hypot(wall.end![0] - wall.start![0], wall.end![1] - wall.start![1]) *
             (wall.height ?? room.height)),
       0,
@@ -126,8 +143,9 @@ export function serviceLines(
   const add = (id: ServiceLine['id'], name: string, area: number) => {
     if (area > 0) lines.push({ id, name, area, pence: Math.round(area * rates[id]) })
   }
-  add('walls', 'Supply and fit wall finish', wallArea)
-  add('ceiling', 'Supply and fit ceiling finish', ceilingDone ? floorArea : 0)
+  add('walls', 'Supply and fit wall finish', wallArea + roof.walls)
+  const flat = sizes ? flatCeilingArea(room) : floorArea
+  add('ceiling', 'Supply and fit ceiling finish', (ceilingDone ? flat : 0) + roof.ceiling)
   add('floor', 'Supply and fit floor finish', floorDone ? floorArea : 0)
   return lines
 }

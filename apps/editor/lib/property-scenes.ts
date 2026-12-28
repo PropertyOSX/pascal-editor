@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import {
   type AnyNode,
   type AnyNodeId,
+  BlockNode,
   BuildingNode,
+  FloorOpeningNode,
   generateId,
   LevelNode,
   SiteNode,
@@ -13,13 +15,17 @@ import { reconcileLevelStructure } from '@pascal-app/core/structure-kernel'
 import type { SceneOperations } from '@pascal-app/mcp/operations'
 import { apiGraphSchema } from './graph-schema'
 import { propertyInput, type RoomInfo, roomInfo } from './property-rooms'
+import { loftProblem } from './room-loft'
+import { planParts, wallTopProfile } from './room-parts'
 import { STARTER_FLOOR } from './room-reset'
-import { wallLines } from './room-shape'
+import { shapeProblem, wallLines } from './room-shape'
 
 const WALL_THICKNESS = 0.1
 
 export function blankRoom(input: RoomInfo) {
   const info = roomInfo.parse(input)
+  const problem = shapeProblem(info) ?? loftProblem(info)
+  if (problem) throw Error(problem)
   const site = SiteNode.parse({ metadata: { propertyRoom: info } })
   const building = BuildingNode.parse({ parentId: site.id })
   // Storey plane = clear height + walking surface + Pascal's 10 mm ceiling clearance.
@@ -37,11 +43,15 @@ export function blankRoom(input: RoomInfo) {
       end,
       thickness: WALL_THICKNESS,
       height: plane,
+      topProfile: wallTopProfile(info, face, start, end),
     }),
   )
-  level.children = walls.map((w) => w.id)
+  const parts = planParts({}, level.id, info, generateId).create.map((part) =>
+    part.type === 'block' ? BlockNode.parse(part) : FloorOpeningNode.parse(part),
+  )
+  level.children = [...walls, ...parts].map((one) => one.id) as typeof level.children
   const nodes: Record<AnyNodeId, AnyNode> = Object.fromEntries(
-    [site, building, level, ...walls].map((n) => [n.id, n]),
+    [site, building, level, ...walls, ...parts].map((n) => [n.id, n]),
   )
 
   const result = reconcileLevelStructure({ nodes, levelId: level.id, mintId: generateId })
@@ -60,7 +70,11 @@ export function blankRoom(input: RoomInfo) {
   }
   const graph = { nodes, rootNodeIds: [site.id] }
   const kinds = new Set(Object.values(graph.nodes).map((node) => node.type))
-  if (!kinds.has('zone') || !kinds.has('slab') || !kinds.has('ceiling'))
+  if (
+    !kinds.has('zone') ||
+    !kinds.has('slab') ||
+    !(kinds.has('ceiling') || info.shape?.slopes?.length)
+  )
     throw Error('Pascal could not enclose that room. Check dimensions.')
   apiGraphSchema.parse(graph)
   return graph

@@ -4,6 +4,7 @@ import {
   BLOCK_BODY_SLOT_ID,
   type BlockNode,
   blockMaterialSlotIds,
+  isNodeFieldLocked,
   type MaterialRef,
   type PaintCapability,
   type PaintPatchArgs,
@@ -35,7 +36,7 @@ function blockFaceRanges(mesh: Mesh): BlockFaceRange[] {
 
 function resolveBlockPaintRole(args: PaintResolveArgs): string | null {
   const mesh = args.hitObject as Mesh | undefined
-  if (!(mesh?.isMesh && args.ray)) return null
+  if (!(mesh?.isMesh && args.ray) || isNodeFieldLocked(args.node, 'slots')) return null
   mesh.updateWorldMatrix(true, false)
   blockPaintRaycaster.ray.copy(args.ray)
   const hit = blockPaintRaycaster.intersectObject(mesh, false)[0]

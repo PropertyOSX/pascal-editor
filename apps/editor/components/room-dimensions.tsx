@@ -3,6 +3,8 @@
 import {
   type AnyNode,
   type AnyNodeId,
+  BlockNode,
+  FloorOpeningNode,
   generateId,
   runAsSingleSceneHistoryStep,
   runWithoutNodeWriteLock,
@@ -15,6 +17,7 @@ import { createPortal } from 'react-dom'
 import { VIEW_EVENT } from '@/components/customer-camera'
 import { type RoomInfo, roomInfo } from '@/lib/property-rooms'
 import { roomLevelId } from '@/lib/room-level'
+import { ceilingAlong, fromSide, type LoftRoom, loftProblem, openingHole } from '@/lib/room-loft'
 import {
   parseRoomDims,
   planRoomResize,
@@ -25,10 +28,15 @@ import {
 import {
   type Corner,
   type Feature,
+  insideRoom,
   MAX_FEATURES,
+  MAX_ROOF_OPENINGS,
   type MainWall,
+  type Point,
+  type RoofOpening,
   type RoomShape,
   roomOutline,
+  type SlopeWall,
   shapeProblem,
 } from '@/lib/room-shape'
 
@@ -45,6 +53,8 @@ export function useLiveRoom(initial: RoomInfo | undefined): RoomInfo | undefined
     return room.success ? { ...room.data, number: initial.number } : initial
   }, [stored, initial])
 }
+
+const PARSERS = { wall: WallNode, block: BlockNode, 'floor-opening': FloorOpeningNode }
 
 function movePicture(finish: string, by: number) {
   const id = finish.replace(/^scene:/, '') as SceneMaterialId
@@ -67,14 +77,14 @@ function applyResize(current: RoomDims, next: RoomDims) {
     levelId,
     current,
     next,
-    newId: () => generateId('wall'),
+    newId: generateId,
   })
   runAsSingleSceneHistoryStep(useScene, () => {
     // All in one: with old and new walls standing together Pascal would see two rooms.
     runWithoutNodeWriteLock(() =>
       useScene.getState().applyNodeChanges({
-        create: create.map((wall) => ({
-          node: WallNode.parse(wall),
+        create: create.map((node) => ({
+          node: PARSERS[node.type as keyof typeof PARSERS].parse(node),
           parentId: levelId as AnyNodeId,
         })),
         update: update as { id: AnyNodeId; data: Partial<AnyNode> }[],
@@ -109,26 +119,72 @@ const PLAN_CORNERS = ['nw', 'ne', 'sw', 'se'] as const
 type Draft = Record<keyof RoomSize, string> & {
   cut: { corner: Corner; width: string; length: string } | null
   features: (Pick<Feature, 'id' | 'kind' | 'wall'> & Record<'from' | 'width' | 'depth', string>)[]
+  roof: Roof
+  /** One for each side the ceiling comes down to. */
+  slopes: { wall: SlopeWall; low: string; run: string }[]
+  openings: (Pick<RoofOpening, 'id' | 'kind' | 'wall'> &
+    Record<'from' | 'width' | 'height' | 'sill', string>)[]
 }
 
-const draftOf = ({ width, length, height, shape }: RoomInfo): Draft => ({
-  width: String(width),
-  length: String(length),
-  height: String(height),
-  cut: shape?.cut
-    ? {
-        corner: shape.cut.corner,
-        width: String(shape.cut.width),
-        length: String(shape.cut.length),
-      }
-    : null,
-  features: (shape?.features ?? []).map((one) => ({
-    ...one,
-    from: String(one.from),
-    width: String(one.width),
-    depth: String(one.depth),
-  })),
-})
+type Roof = 'flat' | 'dormer' | 'both' | 'one'
+const ROOFS: { id: Roof; name: string; about: string }[] = [
+  { id: 'flat', name: 'Flat', about: '' },
+  {
+    id: 'dormer',
+    name: 'Dormer loft',
+    about: 'Slopes on one side, with a flat ceiling and a straight wall on the other.',
+  },
+  {
+    id: 'both',
+    name: 'Roof window loft',
+    about: 'Slopes on both sides, with a flat strip along the middle if there is one.',
+  },
+  { id: 'one', name: 'One slope', about: 'Runs from a low wall all the way up to the high one.' },
+]
+const FACING = { n: 's', s: 'n', e: 'w', w: 'e' } as const
+const depthOf = (room: { width: number; length: number }, wall: SlopeWall) =>
+  wall === 'n' || wall === 's' ? room.length : room.width
+const roofOf = (room: RoomInfo): Roof => {
+  const slopes = room.shape?.slopes ?? []
+  if (!slopes.length) return 'flat'
+  if (slopes.length === 2) return 'both'
+  return slopes[0]!.run > depthOf(room, slopes[0]!.wall) - 0.005 ? 'one' : 'dormer'
+}
+
+const draftOf = (room: RoomInfo): Draft => {
+  const { width, length, height, shape } = room
+  return {
+    width: String(width),
+    length: String(length),
+    height: String(height),
+    cut: shape?.cut
+      ? {
+          corner: shape.cut.corner,
+          width: String(shape.cut.width),
+          length: String(shape.cut.length),
+        }
+      : null,
+    features: (shape?.features ?? []).map((one) => ({
+      ...one,
+      from: String(one.from),
+      width: String(one.width),
+      depth: String(one.depth),
+    })),
+    roof: roofOf(room),
+    slopes: (shape?.slopes ?? []).map((one) => ({
+      wall: one.wall,
+      low: String(one.low),
+      run: String(one.run),
+    })),
+    openings: (shape?.openings ?? []).map((one) => ({
+      ...one,
+      from: String(one.from),
+      width: String(one.width),
+      height: String(one.height),
+      sill: String(one.sill),
+    })),
+  }
+}
 
 function readDraft(draft: Draft): { ok: true; dims: RoomDims } | { ok: false; error: string } {
   const size = parseRoomDims(draft)
@@ -161,9 +217,114 @@ function readDraft(draft: Draft): { ok: true; dims: RoomDims } | { ok: false; er
         return { ok: false, error: `Say how far the ${what} is from the left end of its wall.` }
     }
   }
-  const dims: RoomDims = { ...size.dims, ...(shape.cut || shape.features ? { shape } : {}) }
-  const problem = shapeProblem(dims)
+  if (draft.roof !== 'flat') {
+    shape.slopes = draft.slopes.map((one) => ({
+      wall: one.wall,
+      low: number(one.low),
+      run: draft.roof === 'one' ? depthOf(size.dims, one.wall) : number(one.run),
+    }))
+    for (const one of shape.slopes) {
+      if (!(one.low >= 0))
+        return { ok: false, error: 'Give the low wall a height in metres, or 0 if there is none.' }
+      if (!(one.run > 0))
+        return { ok: false, error: 'Say how far in the ceiling reaches its full height.' }
+    }
+    if (draft.openings.length) {
+      shape.openings = draft.openings.map((one) => ({
+        ...one,
+        from: number(one.from),
+        width: number(one.width),
+        height: number(one.height),
+        sill: number(one.sill),
+      }))
+      for (const one of shape.openings)
+        if (!(one.width > 0 && one.height > 0 && one.sill >= 0 && one.from >= 0))
+          return {
+            ok: false,
+            error: `Fill in all the sizes of the ${one.kind === 'window' ? 'roof window' : 'dormer'}.`,
+          }
+    }
+  }
+  const dims: RoomDims = {
+    ...size.dims,
+    ...(shape.cut || shape.features || shape.slopes ? { shape } : {}),
+  }
+  const problem = shapeProblem(dims) ?? loftProblem(dims)
   return problem ? { ok: false, error: problem } : { ok: true, dims }
+}
+
+/** The part of the floor under a slope, as far as the room goes. */
+function under(dims: RoomDims, wall: SlopeWall, run: number): Point[] {
+  const across = wall === 'n' || wall === 's' ? dims.width : dims.length
+  const spots: Point[] = [
+    [0, 0],
+    [across, 0],
+    [across, run],
+    [0, run],
+  ]
+  return spots.map((p) => fromSide(dims, wall, p))
+}
+
+/** The room cut through from one low wall to the wall facing it. */
+function SideView({ dims }: { dims: LoftRoom }) {
+  const slope = dims.shape?.slopes?.[0]
+  if (!slope) return null
+  const depth = depthOf(dims, slope.wall)
+  const across = slope.wall === 'n' || slope.wall === 's' ? dims.width : dims.length
+  // Through a place that is in the room at both ends, so a missing corner does not hide it.
+  const outline = roomOutline(dims)
+  const u = [0.5, 0.25, 0.75]
+    .map((part) => part * across)
+    .find((at) =>
+      [0.05, depth - 0.05].every((d) =>
+        insideRoom(outline, ...fromSide(dims, slope.wall, [at, d])),
+      ),
+    )
+  const line = [0, depth].map((d) => fromSide(dims, slope.wall, [u ?? across / 2, d])) as [
+    Point,
+    Point,
+  ]
+  const top = ceilingAlong(dims, ...line)
+  const unit = Math.max(depth, dims.height) / 100
+  const edge = unit * 11
+  const name = (wall: SlopeWall) => outline.sides.find((one) => one.id === wall)?.name ?? ''
+  return (
+    <>
+      <svg
+        aria-label="The room from the side"
+        className="mt-3 h-36 w-full"
+        role="img"
+        viewBox={`${-edge} ${-edge} ${depth + edge * 2} ${dims.height + edge * 2}`}
+      >
+        <polygon
+          className="fill-background stroke-foreground"
+          points={[
+            [0, dims.height],
+            ...top.map(({ t, y }) => [t * depth, dims.height - y]),
+            [depth, dims.height],
+          ]
+            .map((p) => p.join(','))
+            .join(' ')}
+          strokeLinejoin="round"
+          strokeWidth={unit * 1.6}
+        />
+        {([slope.wall, FACING[slope.wall]] as const).map((wall, i) => (
+          <text
+            className="fill-muted-foreground"
+            dominantBaseline="middle"
+            fontSize={unit * 6}
+            key={wall}
+            textAnchor="middle"
+            x={i ? depth + unit * 6 : -unit * 6}
+            y={dims.height - unit * 4}
+          >
+            {name(wall).replace('Wall ', '')}
+          </text>
+        ))}
+      </svg>
+      <figcaption className="text-center text-muted-foreground text-xs">From the side.</figcaption>
+    </>
+  )
 }
 
 /** The room from above, with its walls numbered, redrawn as the sizes are typed. */
@@ -187,6 +348,36 @@ function Plan({ dims }: { dims: RoomDims }) {
           strokeLinejoin="miter"
           strokeWidth={unit * 1.6}
         />
+        {(dims.shape?.slopes ?? []).map((slope) => {
+          const corners = under(dims, slope.wall, slope.run)
+          return (
+            <g key={slope.wall}>
+              <polygon
+                className="fill-foreground/10"
+                points={corners.map((p) => p.join(',')).join(' ')}
+              />
+              {(dims.shape?.openings ?? [])
+                .filter((one) => one.wall === slope.wall)
+                .map((one) => {
+                  const { u0, u1, d0, d1 } = openingHole(dims, slope, one)
+                  const spots: Point[] = [
+                    [u0, d0],
+                    [u1, d0],
+                    [u1, d1],
+                    [u0, d1],
+                  ]
+                  return (
+                    <polygon
+                      className="fill-sky-300/60 stroke-foreground"
+                      key={one.id}
+                      points={spots.map((p) => fromSide(dims, slope.wall, p).join(',')).join(' ')}
+                      strokeWidth={unit * 0.6}
+                    />
+                  )
+                })}
+            </g>
+          )
+        })}
         {sides.map(({ id, name, from, to, inward }) => {
           const behind = (dims.shape?.features ?? [])
             .filter((one) => one.wall === id && one.kind === 'alcove')
@@ -210,6 +401,7 @@ function Plan({ dims }: { dims: RoomDims }) {
       <figcaption className="text-center text-muted-foreground text-xs">
         From above. Floor {area.toFixed(1)} m².
       </figcaption>
+      <SideView dims={dims} />
     </figure>
   )
 }
@@ -236,6 +428,50 @@ function Metres({
         />
         <span className="w-3 text-muted-foreground">m</span>
       </span>
+    </label>
+  )
+}
+
+function PartTitle({ children, onRemove }: { children: string; onRemove: () => void }) {
+  return (
+    <div className="flex items-center justify-between">
+      <h3 className="font-medium text-xs">{children}</h3>
+      <button
+        className="rounded px-1.5 py-0.5 text-muted-foreground text-xs hover:bg-accent hover:text-foreground"
+        onClick={onRemove}
+        type="button"
+      >
+        Remove
+      </button>
+    </div>
+  )
+}
+
+function WallChoice({
+  label,
+  sides,
+  value,
+  onChange,
+}: {
+  label: string
+  sides: { id: MainWall; name: string }[]
+  value: MainWall
+  onChange: (wall: MainWall) => void
+}) {
+  return (
+    <label className="flex items-center justify-between gap-3 text-xs">
+      <span>{label}</span>
+      <select
+        className="w-28 rounded-lg border border-input bg-background px-2 py-1.5 text-sm"
+        onChange={(event) => onChange(event.target.value as MainWall)}
+        value={value}
+      >
+        {sides.map((side) => (
+          <option key={side.id} value={side.id}>
+            {side.name}
+          </option>
+        ))}
+      </select>
     </label>
   )
 }
@@ -298,6 +534,60 @@ function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => vo
       ],
     })
   }
+  const setRoof = (roof: Roof, wall: SlopeWall = draft.slopes[0]?.wall ?? 'n') => {
+    if (roof === 'flat') return change({ roof, slopes: [], openings: [] })
+    const depth = depthOf(shown, wall)
+    const low = Math.min(1, shown.height / 2)
+    // As steep as most roofs, and never past the far wall or the slope coming the other way.
+    const run = Math.min(shown.height - low, roof === 'both' ? depth / 2 : depth * 0.8)
+    const start = { low: low.toFixed(2), run: run.toFixed(2) }
+    const walls = roof === 'both' ? [wall, FACING[wall]] : [wall]
+    const slopes = walls.map((one, i) => {
+      const old = draft.slopes[i]
+      const keep = old && (roof !== 'both' || draft.roof === 'both') && draft.roof !== 'one'
+      return { ...start, ...(keep ? { low: old.low, run: old.run } : {}), wall: one }
+    })
+    change({
+      roof,
+      slopes,
+      openings: draft.openings.filter((one) => walls.includes(one.wall)),
+    })
+  }
+  const editSlope = (wall: SlopeWall, next: { low?: string; run?: string }) =>
+    change({ slopes: draft.slopes.map((one) => (one.wall === wall ? { ...one, ...next } : one)) })
+  const addOpening = (kind: RoofOpening['kind']) => {
+    const slope = shown.shape?.slopes?.[0]
+    if (!slope) return
+    const ids = new Set(draft.openings.map((one) => one.id))
+    let number = 1
+    while (ids.has(`o${number}`)) number++
+    const rise = shown.height - slope.low
+    const across = slope.wall === 'n' || slope.wall === 's' ? shown.width : shown.length
+    const steep = Math.hypot(rise, slope.run)
+    const width = Math.min(kind === 'window' ? 0.78 : 1.4, across * 0.5)
+    // Halfway up the slope for a window; a dormer starts just above the low wall.
+    const height = kind === 'window' ? Math.min(1.18, steep * 0.7) : slope.low + Math.min(rise, 1.4)
+    const sill =
+      kind === 'window'
+        ? slope.low + ((steep - height) / 2 / steep) * rise
+        : Math.min(Math.max(slope.low, 0.8), height - 0.7)
+    change({
+      openings: [
+        ...draft.openings,
+        {
+          id: `o${number}`,
+          kind,
+          wall: slope.wall,
+          from: ((across - width) / 2).toFixed(2),
+          width: width.toFixed(2),
+          height: (Math.floor(height * 100) / 100).toFixed(2),
+          sill: (Math.ceil(Math.max(slope.low, sill) * 100) / 100).toFixed(2),
+        },
+      ],
+    })
+  }
+  const editOpening = (id: string, next: Partial<Draft['openings'][number]>) =>
+    change({ openings: draft.openings.map((one) => (one.id === id ? { ...one, ...next } : one)) })
   const edit = (id: string, next: Partial<Draft['features'][number]>) =>
     change({ features: draft.features.map((one) => (one.id === id ? { ...one, ...next } : one)) })
 
@@ -409,36 +699,19 @@ function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => vo
                 className="flex flex-col gap-2"
                 key={one.id}
               >
-                <div className="flex items-center justify-between">
-                  <h3 className="font-medium text-xs">
-                    {one.kind === 'chimney' ? 'Chimney breast' : 'Alcove'}
-                  </h3>
-                  <button
-                    className="rounded px-1.5 py-0.5 text-muted-foreground text-xs hover:bg-accent hover:text-foreground"
-                    onClick={() =>
-                      change({ features: draft.features.filter((other) => other.id !== one.id) })
-                    }
-                    type="button"
-                  >
-                    Remove
-                  </button>
-                </div>
-                <label className="flex items-center justify-between gap-3 text-xs">
-                  <span>On</span>
-                  <select
-                    className="w-28 rounded-lg border border-input bg-background px-2 py-1.5 text-sm"
-                    onChange={(event) =>
-                      edit(one.id, middleOf(event.target.value as MainWall, Number(one.width) || 1))
-                    }
-                    value={one.wall}
-                  >
-                    {sides.map((side) => (
-                      <option key={side.id} value={side.id}>
-                        {side.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <PartTitle
+                  onRemove={() =>
+                    change({ features: draft.features.filter((other) => other.id !== one.id) })
+                  }
+                >
+                  {one.kind === 'chimney' ? 'Chimney breast' : 'Alcove'}
+                </PartTitle>
+                <WallChoice
+                  label="On"
+                  onChange={(wall) => edit(one.id, middleOf(wall, Number(one.width) || 1))}
+                  sides={sides}
+                  value={one.wall}
+                />
                 <Metres
                   label="Width"
                   onChange={(width) => edit(one.id, { width })}
@@ -463,6 +736,108 @@ function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => vo
                 </button>
                 <button className={CHOICE} onClick={() => add('alcove')} type="button">
                   Add alcove
+                </button>
+              </div>
+            )}
+            <section className="flex flex-col gap-2 border-border border-t pt-4">
+              <h3 className="font-medium text-xs">Ceiling</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {ROOFS.map((one) => (
+                  <button
+                    aria-pressed={draft.roof === one.id}
+                    className={CHOICE}
+                    key={one.id}
+                    onClick={() => draft.roof !== one.id && setRoof(one.id)}
+                    type="button"
+                  >
+                    {one.name}
+                  </button>
+                ))}
+              </div>
+              {draft.roof !== 'flat' && (
+                <>
+                  <p className="text-muted-foreground text-xs">
+                    {ROOFS.find((one) => one.id === draft.roof)?.about}
+                  </p>
+                  <WallChoice
+                    label="Slopes down to"
+                    onChange={(wall) => setRoof(draft.roof, wall as SlopeWall)}
+                    sides={sides.filter((side) => side.id.length === 1)}
+                    value={draft.slopes[0]!.wall}
+                  />
+                </>
+              )}
+              {draft.slopes.map((one) => {
+                const wall = sides.find((side) => side.id === one.wall)?.name ?? 'the wall'
+                return (
+                  <div className="flex flex-col gap-2" key={one.wall}>
+                    <Metres
+                      label={`Height of ${wall}`}
+                      onChange={(low) => editSlope(one.wall, { low })}
+                      value={one.low}
+                    />
+                    {draft.roof !== 'one' && (
+                      <Metres
+                        label={`Full height, in from ${wall}`}
+                        onChange={(run) => editSlope(one.wall, { run })}
+                        value={one.run}
+                      />
+                    )}
+                  </div>
+                )
+              })}
+            </section>
+            {draft.openings.map((one) => {
+              const what = one.kind === 'window' ? 'Roof window' : 'Dormer'
+              return (
+                <section aria-label={what} className="flex flex-col gap-2" key={one.id}>
+                  <PartTitle
+                    onRemove={() =>
+                      change({ openings: draft.openings.filter((other) => other.id !== one.id) })
+                    }
+                  >
+                    {what}
+                  </PartTitle>
+                  {draft.slopes.length > 1 && (
+                    <WallChoice
+                      label="In the slope above"
+                      onChange={(wall) => editOpening(one.id, { wall: wall as SlopeWall })}
+                      sides={sides.filter((side) =>
+                        draft.slopes.some((slope) => slope.wall === side.id),
+                      )}
+                      value={one.wall}
+                    />
+                  )}
+                  <Metres
+                    label="Width"
+                    onChange={(width) => editOpening(one.id, { width })}
+                    value={one.width}
+                  />
+                  <Metres
+                    label={one.kind === 'window' ? 'Length up the slope' : 'Ceiling height in it'}
+                    onChange={(height) => editOpening(one.id, { height })}
+                    value={one.height}
+                  />
+                  <Metres
+                    label="Starts above the floor"
+                    onChange={(sill) => editOpening(one.id, { sill })}
+                    value={one.sill}
+                  />
+                  <Metres
+                    label="From the left end, facing it"
+                    onChange={(from) => editOpening(one.id, { from })}
+                    value={one.from}
+                  />
+                </section>
+              )
+            })}
+            {draft.roof !== 'flat' && draft.openings.length < MAX_ROOF_OPENINGS && (
+              <div className="flex flex-wrap gap-2">
+                <button className={CHOICE} onClick={() => addOpening('window')} type="button">
+                  Add roof window
+                </button>
+                <button className={CHOICE} onClick={() => addOpening('dormer')} type="button">
+                  Add small dormer
                 </button>
               </div>
             )}

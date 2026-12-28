@@ -38,7 +38,6 @@ import { usePublishedCatalogue, useRoomCatalogue } from '@/lib/use-published-cat
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
 import { Basket, ItemPriceLabels } from './basket'
 import { Brochure } from './brochure'
-import { OpenCatalogue } from './open-catalogue'
 import { BuildTab } from './build-tab'
 import { ClearWalls } from './clear-walls'
 import { CurtainFreeze } from './curtain'
@@ -48,14 +47,15 @@ import { EditorNavbar } from './editor-navbar'
 import { FloorKeeper } from './floor-keeper'
 import { KitchenCommands } from './kitchen-browser'
 import { NavPanel } from './nav-panel'
+import { OpenCatalogue } from './open-catalogue'
 import { PaintPanel } from './paint-panel'
 import { PhotoBridge } from './photo-bridge'
 import { RenderGalleryButton } from './render-gallery'
 import { BAR_BUTTON } from './render-viewer'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
 import { VersionHistoryButton } from './version-history'
-import { Walkthrough } from './walkthrough'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
+import { Walkthrough } from './walkthrough'
 import { useWebXRFeature, useWebXRInstalled, WebXRFeatureRuntime } from './webxr-feature-gate'
 
 export interface SceneMeta {
@@ -515,7 +515,7 @@ function SceneEditor({
               <CustomerCamera room={room} />
               <ItemPriceLabels room={room} />
               <PhotoBridge />
-              <ClearWalls />
+              <ClearWalls room={room} />
             </>
           ) : undefined
         }

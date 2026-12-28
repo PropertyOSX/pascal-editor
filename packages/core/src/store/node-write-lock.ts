@@ -37,6 +37,10 @@ export function runWithoutNodeWriteLock<T>(write: () => T): T {
   }
 }
 
+/** Whether the host lets this field of a node change, for a tool that should not offer what it cannot do. */
+export const isNodeFieldLocked = (node: AnyNode, field: string) =>
+  installed?.lockedFields?.(node).includes(field) ?? false
+
 export function filterLockedNodeWrites<T extends LockableChanges>(
   nodes: Readonly<Record<string, AnyNode>>,
   changes: T,

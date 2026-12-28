@@ -12,6 +12,11 @@ export type MainWall = (typeof WALL_IDS)[number]
 export const CORNERS = ['nw', 'ne', 'se', 'sw'] as const
 export type Corner = (typeof CORNERS)[number]
 export const MAX_FEATURES = 6
+const SLOPE_WALLS = ['n', 'e', 's', 'w'] as const
+export type SlopeWall = (typeof SLOPE_WALLS)[number]
+export const MAX_ROOF_OPENINGS = 8
+const id = z.string().regex(/^[a-z0-9]{1,12}$/)
+const height = z.number().finite().min(0).max(20)
 
 export const roomShape = z.object({
   /** The corner taken out of the room, making it an L. */
@@ -19,7 +24,7 @@ export const roomShape = z.object({
   features: z
     .array(
       z.object({
-        id: z.string().regex(/^[a-z0-9]{1,12}$/),
+        id,
         kind: z.enum(['chimney', 'alcove']),
         wall: z.enum(WALL_IDS),
         /** Distance from the left end of that wall, facing it from inside. */
@@ -30,9 +35,42 @@ export const roomShape = z.object({
     )
     .max(MAX_FEATURES)
     .optional(),
+  /** Under a roof: the ceiling comes down to the wall on one side, or on two facing sides. */
+  slopes: z
+    .array(
+      z.object({
+        wall: z.enum(SLOPE_WALLS),
+        /** Height of the wall it comes down to; 0 when it meets the floor. */
+        low: height,
+        /** How far into the room it reaches full height, measured along the floor. */
+        run: metres,
+      }),
+    )
+    .max(2)
+    .optional(),
+  /** Roof windows, and dormers small enough to stand in the middle of a slope. */
+  openings: z
+    .array(
+      z.object({
+        id,
+        kind: z.enum(['window', 'dormer']),
+        wall: z.enum(SLOPE_WALLS),
+        /** Distance from the left end of that side of the room, facing it from inside. */
+        from: z.number().finite().min(0).max(50),
+        width: metres,
+        /** Of the window, up the slope; of a dormer, from the floor to its own ceiling. */
+        height: metres,
+        /** Height above the floor where it starts. */
+        sill: height,
+      }),
+    )
+    .max(MAX_ROOF_OPENINGS)
+    .optional(),
 })
 export type RoomShape = z.infer<typeof roomShape>
 export type Feature = NonNullable<RoomShape['features']>[number]
+export type Slope = NonNullable<RoomShape['slopes']>[number]
+export type RoofOpening = NonNullable<RoomShape['openings']>[number]
 export type ShapedRoom = { width: number; length: number; shape?: RoomShape }
 
 export type Point = [number, number]
@@ -112,7 +150,8 @@ function mainWalls({ width, length, shape }: ShapedRoom): Omit<RoomSide, 'name' 
 const outlines = new Map<string, RoomOutline>()
 
 export function roomOutline(room: ShapedRoom): RoomOutline {
-  const memo = JSON.stringify([room.width, room.length, room.shape ?? null])
+  const { cut, features } = room.shape ?? {}
+  const memo = JSON.stringify([room.width, room.length, cut, features])
   const known = outlines.get(memo)
   if (known) return known
 
@@ -236,14 +275,40 @@ export function insideRoom({ polygon }: Pick<RoomOutline, 'polygon'>, x: number,
   return inside
 }
 
-/** Where an upright box of this half size may stand: the nearest place to `at` that is wholly in the room. */
+/** How far from its low wall something this tall has to stand to fit under a slope. */
+const standClear = (slope: Slope, top: number, tall: number) =>
+  tall <= slope.low ? 0 : (Math.min(1, (tall - slope.low) / (top - slope.low)) || 0) * slope.run
+
+/**
+ * Where an upright box of this half size may stand: the nearest place to `at` that is wholly in the room, and
+ * for one of a known height, wholly under the ceiling.
+ */
 export function nearestFit(
-  room: ShapedRoom,
+  room: ShapedRoom & { height?: number },
   half: { x: number; z: number },
   at: { x: number; z: number },
+  tall = 0,
 ) {
   const outline = roomOutline(room)
+  const [w, l] = [room.width / 2, room.length / 2]
+  // The furthest its middle may go towards each low wall.
+  const [low, high] = [
+    { x: Number.NEGATIVE_INFINITY, z: Number.NEGATIVE_INFINITY },
+    { x: Number.POSITIVE_INFINITY, z: Number.POSITIVE_INFINITY },
+  ]
+  for (const slope of room.shape?.slopes ?? []) {
+    const off = room.height && tall ? standClear(slope, room.height, tall) : 0
+    if (!off) continue
+    if (slope.wall === 'n') low.z = off - l + half.z
+    if (slope.wall === 's') high.z = l - off - half.z
+    if (slope.wall === 'w') low.x = off - w + half.x
+    if (slope.wall === 'e') high.x = w - off - half.x
+  }
   const fits = (x: number, z: number) =>
+    x >= low.x - EPS &&
+    x <= high.x + EPS &&
+    z >= low.z - EPS &&
+    z <= high.z + EPS &&
     insideRoom(outline, x, z) &&
     outline.faces.every(({ from, to }) => {
       const [lowX, highX] = [Math.min(from[0], to[0]), Math.max(from[0], to[0])]
@@ -256,9 +321,17 @@ export function nearestFit(
       )
     })
   if (fits(at.x, at.z)) return at
-  // The nearest allowed place is always level with a wall, one way or both.
-  const xs = [at.x, ...outline.polygon.flatMap((p) => [p[0] - half.x, p[0] + half.x])]
-  const zs = [at.z, ...outline.polygon.flatMap((p) => [p[1] - half.z, p[1] + half.z])]
+  // The nearest allowed place is always level with a wall or as far under a slope as it goes, one way or both.
+  const xs = [
+    at.x,
+    ...[low.x, high.x].filter(Number.isFinite),
+    ...outline.polygon.flatMap((p) => [p[0] - half.x, p[0] + half.x]),
+  ]
+  const zs = [
+    at.z,
+    ...[low.z, high.z].filter(Number.isFinite),
+    ...outline.polygon.flatMap((p) => [p[1] - half.z, p[1] + half.z]),
+  ]
   let best: { x: number; z: number } | null = null
   let least = Number.POSITIVE_INFINITY
   for (const x of new Set(xs))

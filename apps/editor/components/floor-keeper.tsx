@@ -39,10 +39,10 @@ export function FloorKeeper({ room }: { room: RoomInfo }) {
         if (node.type !== 'item' || node.asset?.attachTo || node.metadata?.isTransient) continue
         if ((nodes[node.parentId as AnyNodeId] as { type?: string } | undefined)?.type !== 'level')
           continue
-        const [width, , depth] = node.asset?.dimensions ?? [1, 1, 1]
+        const [width, height, depth] = node.asset?.dimensions ?? [1, 1, 1]
         const fitted = fitFloorItem(
           room,
-          { width, depth },
+          { width, height, depth },
           {
             x: node.position[0],
             z: node.position[2],

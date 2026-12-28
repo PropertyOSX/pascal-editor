@@ -155,6 +155,7 @@ function wallQualifiesForDocumentGeometry(
     (wall.wallType && wall.wallType !== 'standard') ||
     isCurvedWall(wall) ||
     wall.endHeightOffset ||
+    wall.topProfile ||
     wall.fillToTerrain ||
     wall.underpinning ||
     wall.finishScripts ||

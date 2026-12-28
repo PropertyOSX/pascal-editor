@@ -2,7 +2,7 @@
 
 import { sceneRegistry, useScene } from '@pascal-app/core'
 import { exportSceneToGlb } from '@pascal-app/editor'
-import { materialTextureLoadState, useViewer } from '@pascal-app/viewer'
+import { heldReasons, materialTextureLoadState, useViewer } from '@pascal-app/viewer'
 import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 import type { Mesh, PerspectiveCamera } from 'three'
@@ -14,10 +14,19 @@ const nextFrames = () =>
   )
 
 /**
- * A wall the export would leave out: still the three-corner stand-in it has until a frame builds it, or
+ * A wall or part of the roof the export would leave out: still the three-corner stand-in it has until a frame builds it, or
  * taken out of view (`clear-walls`) until a frame puts it back. Frames can be slow, or stop.
  */
-const wallMissing = () =>
+const partMissing = () =>
+  [...(sceneRegistry.byType.block ?? [])].some((id) => {
+    let [drawn, seen] = [false, true]
+    sceneRegistry.nodes.get(id)?.traverse((one) => {
+      if (!(one as Mesh).isMesh) return
+      drawn = true
+      if (heldReasons(one)?.has('cutaway')) seen = false
+    })
+    return !drawn || !seen
+  }) ||
   [...(sceneRegistry.byType.wall ?? [])].some((id) => {
     const wall = sceneRegistry.nodes.get(id) as Mesh | undefined
     if (!wall) return true
@@ -40,11 +49,11 @@ export function PhotoBridge() {
           // Walls turned see-through for the camera are drawn without their pictures and patterns.
           useViewer.getState().setWallMode('up')
           await nextFrames()
-          for (let i = 0; i < 100 && wallMissing(); i++) {
+          for (let i = 0; i < 100 && partMissing(); i++) {
             invalidate()
             await new Promise((resolve) => setTimeout(resolve, 100))
           }
-          if (wallMissing()) throw new Error('The room is still drawing. Please try again.')
+          if (partMissing()) throw new Error('The room is still drawing. Please try again.')
           // A picture still on its way would be missing from the result.
           for (let i = 0; i < 80 && materialTextureLoadState().pending > 0; i++)
             await new Promise((resolve) => setTimeout(resolve, 250))

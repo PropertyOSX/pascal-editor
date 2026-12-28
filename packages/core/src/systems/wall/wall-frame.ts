@@ -176,6 +176,16 @@ export function reverseWallDirection(wall: WallNode): Partial<WallNode> {
           ...(wall.height === undefined ? {} : { height: wall.height + wall.endHeightOffset }),
         }
       : {}),
+    ...(wall.topProfile === undefined
+      ? {}
+      : {
+          topProfile: wall.topProfile
+            .map(([u, y]): [number, number] => [
+              Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]) - u,
+              y,
+            ])
+            .reverse(),
+        }),
     ...(wall.slots === undefined
       ? {}
       : {

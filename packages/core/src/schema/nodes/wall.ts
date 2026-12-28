@@ -339,6 +339,13 @@ export const WallNode = BaseNode.extend({
   // the other — e.g. a knee wall following a single-pitch roof slope.
   /** Height offset at the end point (default 0). */
   endHeightOffset: z.number().optional(),
+  // The outline of the wall's top as [metres from `start`, metres above the base], in order along the
+  // wall: whatever stands above it is cut away, as a gable end is to its roof. Beyond the first and
+  // last points it runs level. Absent = the whole height.
+  topProfile: z
+    .array(z.tuple([z.number().finite(), z.number().finite()]))
+    .min(2)
+    .optional(),
   curveOffset: z.number().optional(),
   // Persisted slab-support host — see ItemNode.supportSlabId for the rules.
   supportSlabId: z.string().optional(),
@@ -374,6 +381,7 @@ export const WallNode = BaseNode.extend({
     source of truth and thickness is re-derived from it on every edit
   - height: height in meters
   - endHeightOffset: added to the top only at the wall's end point, tilting the top edge so one side is taller than the other
+  - topProfile: [[u, height], ...] outline the wall's top is cut down to, as a gable end to its roof (straight walls)
   - fillToTerrain: extends the wall downward to the terrain without changing its authored height
   - underpinning: { rim, stem } — the finish carried rim metres below the base over the floor
     platform's edge, then stem metres of concrete stemwall to the ground (the foundation slot)

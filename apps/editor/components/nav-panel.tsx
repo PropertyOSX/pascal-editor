@@ -47,6 +47,7 @@ import {
   spinDegrees,
 } from '@/lib/customer-nav'
 import type { RoomInfo } from '@/lib/property-rooms'
+import { topOver } from '@/lib/room-parts'
 
 const HOLD_DELAY_MS = 380
 const HOLD_REPEAT_MS = 90
@@ -279,6 +280,7 @@ type WallLike = AnyNode & {
   start: [number, number]
   end: [number, number]
   height?: number
+  topProfile?: [number, number][]
 }
 
 /** Buttons for a picture, shelf or light: along and up a wall, or across a ceiling. */
@@ -316,7 +318,7 @@ function HungItemControls({
           const { dx, dz } = screenMove(azimuth, right, other, metres)
           const fitted = fitFloorItem(
             room,
-            { width: size.width, depth: item.asset.dimensions[2] },
+            { width: size.width, depth: item.asset.dimensions[2], height: room.height },
             { x: live.position[0] + dx, z: live.position[2] + dz, spin: live.rotation[1] },
           )
           return apply({ position: [fitted.x, live.position[1], fitted.z] })
@@ -328,7 +330,11 @@ function HungItemControls({
         const run = { x: wall.end[0] - wall.start[0], z: wall.end[1] - wall.start[1] }
         const length = Math.hypot(run.x, run.z)
         const moved = placeWallItem(
-          { length, height: wall.height ?? room.height },
+          {
+            length,
+            height: wall.height ?? room.height,
+            topOver: (from, to) => topOver(wall, from, to),
+          },
           size,
           {
             x: live.position[0],
@@ -362,7 +368,7 @@ function HungItemControls({
       if (!live) return setProblem('This item is no longer in the room.')
       const fitted = fitFloorItem(
         room,
-        { width: size.width, depth: item.asset.dimensions[2] },
+        { width: size.width, depth: item.asset.dimensions[2], height: room.height },
         {
           x: live.position[0],
           z: live.position[2],
@@ -440,7 +446,8 @@ function ItemControls({
   const latest = useRef(0)
   if (!item) return null
   if (item.asset.attachTo) return <HungItemControls item={item} room={room} step={step} />
-  const footprint = { width: item.asset.dimensions[0], depth: item.asset.dimensions[2] }
+  const [width, height, depth] = item.asset.dimensions
+  const footprint = { width, height, depth }
   const metres = inchesToMetres(step)
   const radians = degreesToRadians(step)
   // Moves are as the viewer sees them, and read the item as it is at the click.

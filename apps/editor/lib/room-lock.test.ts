@@ -10,6 +10,7 @@ describe('the customer room lock', () => {
       'end',
       'curveOffset',
       'height',
+      'topProfile',
     ])
     expect(CUSTOMER_ROOM_LOCK.lockedFields?.(node('level'))).toEqual(['height'])
   })
@@ -48,5 +49,14 @@ describe('the customer room lock', () => {
       expect(CUSTOMER_ROOM_LOCK.canCreate?.(node(type))).toBe(true)
       expect(CUSTOMER_ROOM_LOCK.canDelete?.(node(type))).toBe(true)
     }
+  })
+
+  test('slopes and dormers keep their shape but take paint; the glass in them does not', () => {
+    const part = (key: string) =>
+      ({ type: 'block', id: key, metadata: { roomPart: key }, slots: {} }) as never
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(part('slope-n'))).toContain('topology')
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(part('slope-n'))).not.toContain('slots')
+    expect(CUSTOMER_ROOM_LOCK.lockedFields?.(part('window-a'))).toContain('slots')
+    expect(CUSTOMER_ROOM_LOCK.canDelete?.(part('slope-n'))).toBe(false)
   })
 })

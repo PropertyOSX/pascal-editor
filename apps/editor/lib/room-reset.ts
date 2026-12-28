@@ -1,3 +1,5 @@
+import { BARE_PLASTER } from './room-parts'
+
 type Json = Record<string, unknown>
 type Graph = { nodes: Record<string, Json>; rootNodeIds: string[] } & Json
 
@@ -54,7 +56,15 @@ export function resetRoomGraph<G extends { nodes: object }>(scene: G): G {
     else if (node.type === 'slab')
       next = { ...without(node, SURFACE_FINISH_FIELDS), slots: { surface: STARTER_FLOOR } }
     else if (node.type === 'ceiling') next = without(node, SURFACE_FINISH_FIELDS)
-    else if (node.type === 'zone') next = clearZone(node)
+    else if (node.type === 'block') {
+      // The frames and glass of its windows are not paint anyone chose.
+      const slots = (node.slots ?? {}) as Json
+      const bare = Object.keys(slots).filter((slot) => slot === 'body' || slot === 'ceiling')
+      next = {
+        ...node,
+        slots: { ...slots, ...Object.fromEntries(bare.map((slot) => [slot, BARE_PLASTER])) },
+      }
+    } else if (node.type === 'zone') next = clearZone(node)
     if (Array.isArray(next.children))
       next = { ...next, children: next.children.filter((child) => !removed.has(String(child))) }
     nodes[id] = next

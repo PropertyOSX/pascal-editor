@@ -15,6 +15,7 @@ export const roomFields: Record<string, { relevant: string[]; cosmetic: string[]
       'height',
       'top',
       'endHeightOffset',
+      'topProfile',
       'curveOffset',
       'supportSlabId',
       'supportOffset',

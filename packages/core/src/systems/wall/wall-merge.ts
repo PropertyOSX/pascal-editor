@@ -59,6 +59,7 @@ export function wallStyleMismatch(
   if ((a.parentId ?? null) !== (b.parentId ?? null)) return 'floor'
   if (Math.abs((a.curveOffset ?? 0) - (b.curveOffset ?? 0)) > 1e-6) return 'curve'
   if (Math.abs((a.thickness ?? 0.2) - (b.thickness ?? 0.2)) > 1e-6) return 'thickness'
+  if (a.topProfile || b.topProfile) return 'height'
   const opposite =
     (a.end[0] - a.start[0]) * (b.end[0] - b.start[0]) +
       (a.end[1] - a.start[1]) * (b.end[1] - b.start[1]) <

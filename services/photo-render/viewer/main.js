@@ -69,9 +69,9 @@ async function start(){
     let k=o.name;const known=n=>texs[n]||plain.has(n)||sky.has(n)||glass.has(n);
     if(!known(k)&&o.parent&&known(o.parent.name))k=o.parent.name;
     if(plain.has(k)){o.material=rimPaint;continue}
-    if(sky.has(k)){o.material=skyPaint;const b=new T.Box3().setFromObject(o);skyPaint.uniforms.low.value=b.min.y-.15;skyPaint.uniforms.high.value=b.max.y+.3;continue}
+    if(sky.has(k)){const b=new T.Box3().setFromObject(o),u=skyPaint.uniforms;o.material=skyPaint.clone();/* a window in a slope looks up: sky only */const up=(META.up||[]).includes(k)?b.max.y-b.min.y:0;Object.assign(o.material.uniforms,{t:u.t,glow:u.glow,low:{value:b.min.y-.15-up*1.6},high:{value:b.max.y+.3}});continue}
     if(glass.has(k)){o.material=new T.MeshPhysicalMaterial({color:0xe8f1f2,roughness:.05,transparent:true,opacity:.22,side:T.DoubleSide});lit.push(o);continue}
-    const shell=/^(wall|floor|ceiling)/.test(k);
+    const shell=/^(wall|floor|ceiling|slope)/.test(k);
     o.material=o.material.clone();const m=o.material;m.lightMap=texs[k]||null;m.lightMapIntensity=Math.PI*SCALE;m.side=shell?T.FrontSide:T.DoubleSide;m.emissiveIntensity=0;
     for(const t of[m.map,m.normalMap,m.roughnessMap])if(t)t.anisotropy=ren.capabilities.getMaxAnisotropy();
     if(k==='floor'){if(HARD)m.roughness*=Math.min(1,.44/Math.max(META.floor,.05));floors.push(o)}if(k==='ceiling')ceilings.push(o);
@@ -80,7 +80,8 @@ async function start(){
     patch(m,k==='floor'&&HARD?'floor':'plain',probe);lit.push(o);
   }
   scene.add(gltf.scene);
-  for(const w of META.walls)walls.push({n:w.n,p:w.p,o:w.o.map(n=>named[n]).filter(Boolean)});
+  for(const w of META.walls)walls.push({n:[w.n[0],0,w.n[1]],p:w.p,o:w.o.map(n=>named[n]).filter(Boolean)});
+  for(const w of META.roof||[])walls.push({n:w.n,p:w.p,o:w.o.map(n=>named[n]).filter(Boolean)});
   // reflections come from the room itself
   // A window is far brighter than the room, and has to be in the reflections too.
   const rt=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cc=new T.CubeCamera(.05,30,rt),pm=new T.PMREMGenerator(ren);
@@ -96,7 +97,7 @@ async function start(){
   if(HARD&&floors.length){poolTarget=new T.WebGLRenderTarget(16,16,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,samples:0});pool.tex.value=poolTarget.texture;pool.blur.value=5.5}
   size();go('house',true);document.body.classList.add('ready');later(5000);if(framed)parent.postMessage({ready:true},'*');ren.setAnimationLoop(window.TEST?null:frame);
 }
-const cull=()=>{for(const w of walls){const v=mode==='inside'||cam.position.x*w.n[0]+cam.position.z*w.n[1]>w.p;w.o.forEach(o=>{o.visible=v})}for(const c of ceilings)c.visible=cam.position.y<H};
+const cull=()=>{for(const w of walls){const v=mode==='inside'||cam.position.x*w.n[0]+cam.position.y*w.n[1]+cam.position.z*w.n[2]>w.p;w.o.forEach(o=>{o.visible=v})}for(const c of ceilings)c.visible=cam.position.y<H};
 const look=()=>{cam.rotation.set(pitch,yaw,0,'YXZ')};
 const corner=i=>{const sx=[1,-1,-1,1][i],sz=[1,1,-1,-1][i],L=Math.hypot(W,D),b=cam.aspect<1?3.4:1.95;return{p:new T.Vector3(sx*(W/2+b*W/L),Math.min(1.28,H*.55),sz*(D/2+b*D/L)),t:new T.Vector3(0,1.22,0)}};
 function go(m,now){

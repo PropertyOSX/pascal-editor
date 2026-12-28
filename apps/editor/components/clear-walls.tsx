@@ -1,10 +1,13 @@
 'use client'
 
-import { sceneRegistry } from '@pascal-app/core'
-import { hideFromScene, showInScene } from '@pascal-app/viewer'
+import { type AnyNodeId, sceneRegistry, useScene } from '@pascal-app/core'
+import { hideFromScene, showInScene, useViewer } from '@pascal-app/viewer'
 import { useFrame } from '@react-three/fiber'
 import { useRef, useSyncExternalStore } from 'react'
 import type { Object3D } from 'three'
+import type { RoomInfo } from '@/lib/property-rooms'
+import { overPart } from '@/lib/room-loft'
+import { FLOOR_BUILD_UP, partKeyOf } from '@/lib/room-parts'
 
 // The cutaway decides which walls stand in the way at frame priority 0; the picture is drawn at 1.
 const AFTER_CUTAWAY = 0.5
@@ -27,11 +30,13 @@ export const useGoneWalls = () =>
 /**
  * Takes the walls between the camera and the room out of view completely, with the doors, windows and
  * pictures on them, instead of leaving Pascal's dotted veil. They cannot be clicked while they are gone.
+ * Seen from over the roof, a slope goes the same way with its windows and dormers.
  */
-export function ClearWalls() {
+export function ClearWalls({ room }: { room: RoomInfo }) {
   const hidden = useRef(new Map<string, Object3D>())
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const now = new Map<string, Object3D>()
+    const roof = new Set<string>()
     for (const id of sceneRegistry.byType.wall ?? []) {
       const wall = sceneRegistry.nodes.get(id)
       if (wall?.userData.wallHidden !== true) continue
@@ -39,11 +44,26 @@ export function ClearWalls() {
       // Every frame, so a part that finishes loading behind a hidden wall is hidden too.
       wall.traverse((part) => hideFromScene(part, 'cutaway'))
     }
+    // A room being sent for its 3D page is sent whole.
+    if (room.shape?.slopes?.length && !useViewer.getState().isExporting) {
+      const { nodes } = useScene.getState()
+      const { x, y, z } = camera.position
+      for (const id of sceneRegistry.byType.block ?? []) {
+        const node = nodes[id as AnyNodeId]
+        const key = node && partKeyOf(node)
+        const part = sceneRegistry.nodes.get(id)
+        if (!key || !part || !overPart(room, key, [x, y - FLOOR_BUILD_UP, z])) continue
+        now.set(id, part)
+        roof.add(id)
+        part.traverse((one) => hideFromScene(one, 'cutaway'))
+      }
+    }
     for (const [id, wall] of hidden.current)
       if (now.get(id) !== wall) wall.traverse((part) => showInScene(part, 'cutaway'))
     hidden.current = now
-    if (now.size === gone.size && [...now.keys()].every((id) => gone.has(id))) return
-    gone = new Set(now.keys())
+    const walls = [...now.keys()].filter((id) => !roof.has(id))
+    if (walls.length === gone.size && walls.every((id) => gone.has(id))) return
+    gone = new Set(walls)
     for (const listener of listeners) listener()
   }, AFTER_CUTAWAY)
   return null

@@ -1147,6 +1147,7 @@ export {
   operateItem,
 } from './store/item-interaction'
 export {
+  isNodeFieldLocked,
   type NodeWriteLock,
   runWithoutNodeWriteLock,
   setNodeWriteLock,

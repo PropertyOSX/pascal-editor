@@ -3,6 +3,8 @@
 // the walls through Pascal's own reconciler.
 
 import { fitFloorItem } from './customer-nav'
+import { headroomOver, loftProblem } from './room-loft'
+import { planParts, wallTopProfile } from './room-parts'
 import {
   type MainWall,
   type RoomFace,
@@ -103,12 +105,12 @@ export function planRoomResize({
   levelId: string
   current: RoomDims
   next: RoomDims
-  newId: () => string
+  newId: (type: 'wall' | 'block' | 'floor-opening') => string
 }): RoomPlan {
   const level = nodes[levelId]
   const site = nodes[siteId]
   if (!level || !site) throw new Error('The room is not loaded.')
-  const problem = shapeProblem(next)
+  const problem = shapeProblem(next) ?? loftProblem(next)
   if (problem) throw new Error(problem)
 
   // The storey plane is the clear height plus the floor build-up the room was made with.
@@ -137,7 +139,8 @@ export function planRoomResize({
     oldLines.set(face.key, { face, start, end, forward: runsWith(start, end, face), id: wall.id })
   }
 
-  const split = JSON.stringify(current.shape ?? null) !== JSON.stringify(next.shape ?? null)
+  const cutUp = ({ shape }: RoomDims) => JSON.stringify([shape?.cut, shape?.features])
+  const split = cutUp(current) !== cutUp(next)
   const newLines = new Map<string, Line>()
   const donors = new Map<string, string>()
   const thicknessOf = (wall: Node) => (wall.thickness as number | undefined) ?? 0.1
@@ -148,9 +151,14 @@ export function planRoomResize({
     // Keep each wall's own direction, whichever way it was drawn.
     const forward = oldLines.get(faceKeyOf(from)!)!.forward
     const line = { start: forward ? start : end, end: forward ? end : start }
-    const place = { ...line, height: plane, name: face.name }
+    const place = {
+      ...line,
+      height: plane,
+      name: face.name,
+      topProfile: wallTopProfile(next, face, line.start, line.end),
+    }
     const metadata = { ...((from.metadata as object | undefined) ?? {}), roomFace: face.key }
-    const id = own?.id ?? newId()
+    const id = own?.id ?? newId('wall')
     if (own) {
       const moved = split && Math.abs(oldLines.get(face.key)!.face.length - face.length) > 1e-6
       const regions = own.faceRegions as { finish: string }[] | undefined
@@ -241,6 +249,41 @@ export function planRoomResize({
     }
   }
 
+  // Nothing on a wall may stick up through the roof: pictures come down, a door or window has to be moved first.
+  const moved = new Map(update.map((one) => [one.id, one.data]))
+  if (next.shape?.slopes?.length)
+    for (const line of newLines.values())
+      for (const child of [...standing.values()].flatMap((wall) => childrenOf(nodes, wall))) {
+        const data = moved.get(child.id)
+        const position = (data?.position ?? child.position) as Position | undefined
+        if (!position || ((data?.parentId ?? child.parentId) as string) !== line.id) continue
+        const opening = child.type === 'door' || child.type === 'window'
+        const [wide, tall] = opening
+          ? [(child.width as number | undefined) ?? 0.9, (child.height as number | undefined) ?? 2]
+          : ((child.asset as { dimensions?: Position } | undefined)?.dimensions ?? [0, 0])
+        const at = pointOn(line, position[0])
+        const along = dot(less(at, line.face.from), [
+          (line.face.to[0] - line.face.from[0]) / line.face.length,
+          (line.face.to[1] - line.face.from[1]) / line.face.length,
+        ])
+        const room = headroomOver(
+          next,
+          line.face.from,
+          line.face.to,
+          along - wide / 2,
+          along + wide / 2,
+        )
+        const top = position[1] + (opening ? tall / 2 : tall)
+        if (top <= room + 1e-3) continue
+        if (opening)
+          throw new Error(
+            `There is a ${child.type} on ${line.face.name} that would stand higher than the sloping ceiling there. Move or remove it first.`,
+          )
+        const lower: Position = [position[0], Math.max(0, position[1] - (top - room)), position[2]]
+        if (data) data.position = lower
+        else update.push({ id: child.id, data: { position: lower } })
+      }
+
   // Furniture stays where it is unless it would stand outside the new walls.
   const insideX = next.width / 2 - MARGIN
   const insideZ = next.length / 2 - MARGIN
@@ -253,10 +296,15 @@ export function planRoomResize({
     const hung = asset?.attachTo === 'ceiling'
     if (!hung && (node.parentId !== levelId || asset?.attachTo)) continue
     if (hung && !next.shape) continue
-    const [wide = 1, , deep = 1] = asset?.dimensions ?? []
+    const [wide = 1, tall = 1, deep = 1] = asset?.dimensions ?? []
     const spin = (node.rotation as Position | undefined)?.[1] ?? 0
     const put = next.shape
-      ? fitFloorItem(next, { width: wide, depth: deep }, { x: position[0], z: position[2], spin })
+      ? fitFloorItem(
+          next,
+          // Something on the ceiling has to stay where it is flat.
+          { width: wide, depth: deep, height: hung ? next.height : tall },
+          { x: position[0], z: position[2], spin },
+        )
       : { x: clamp(position[0], -insideX, insideX), z: clamp(position[2], -insideZ, insideZ) }
     if (put.x !== position[0] || put.z !== position[2])
       update.push({ id: node.id, data: { position: [put.x, position[1], put.z] } })
@@ -265,21 +313,26 @@ export function planRoomResize({
   // Paint on one wall is kept with the room, by wall: a new piece takes the paint of the wall it came from.
   for (const node of Object.values(nodes)) {
     const painted = node.wallOverrides as { wallId: string }[] | undefined
-    if (node.type !== 'zone' || !painted?.length || (!create.length && !remove.length)) continue
+    if (node.type !== 'zone' || !painted?.length || (!donors.size && !remove.length)) continue
     update.push({
       id: node.id,
       data: {
         wallOverrides: [
           ...painted.filter((one) => !remove.includes(one.wallId)),
-          ...create.flatMap((wall) =>
+          ...[...donors.keys()].flatMap((id) =>
             painted
-              .filter((one) => one.wallId === donors.get(wall.id))
-              .map((one) => ({ ...one, wallId: wall.id })),
+              .filter((one) => one.wallId === donors.get(id))
+              .map((one) => ({ ...one, wallId: id })),
           ),
         ],
       },
     })
   }
+
+  const parts = planParts(nodes, levelId, next, newId)
+  update.push(...parts.update)
+  create.push(...parts.create)
+  remove.push(...parts.remove)
 
   const info = (site.metadata as { propertyRoom?: Record<string, unknown> } | undefined)
     ?.propertyRoom

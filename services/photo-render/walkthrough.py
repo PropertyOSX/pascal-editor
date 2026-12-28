@@ -30,8 +30,10 @@ from render import corners, kind_of, measure_room, remove_doubled_faces, switch_
 VIEWER = Path(__file__).parent / 'viewer'
 LIGHT_RANGE = 8.0  # brightest baked value the page can show
 # Lightmap pixels per metre, and limits. The floor has the most: that is where furniture's shadows are read.
-DENSITY = {'floor': (115, 1024), 'wall': (64, 640), 'ceiling': (32, 320), 'fitting': (130, 768), 'item': (260, 1024)}
+DENSITY = {'floor': (115, 1024), 'wall': (64, 640), 'ceiling': (32, 320), 'slope': (64, 640), 'fitting': (130, 768), 'item': (260, 1024)}
 SMALLEST = 112
+SHELL = ('wall', 'floor', 'ceiling', 'slope')
+STANDING = 1.75  # headroom somebody needs to walk about in a loft
 MAX_TEXTURE = 2048
 TEXTURE_BUDGET = 32e6  # pixels in all; past this a phone may run out of memory, so every picture is halved
 EXPOSURE_LEVEL = 0.64
@@ -142,6 +144,13 @@ def take_faces(obj, chosen, name):
     return part
 
 
+def node_of(obj):
+    """The Pascal node a mesh belongs to."""
+    while obj is not None and not obj.get('kind'):
+        obj = obj.parent
+    return obj
+
+
 def wall_facing(obj, inside):
     """The wall's inward direction, taken from its largest upright side, and its inner plane.
 
@@ -186,12 +195,15 @@ class Room:
         offset = Matrix.Translation((-(low.x + high.x) / 2, -(low.y + high.y) / 2, -level))
         sources = [o for o in bpy.data.objects if o.type == 'MESH' and o.data.polygons]
         self.baked, self.plain, self.glass, self.walls, self.boxes = {}, [], [], [], []
+        self.roof, self.roof_glass = [], {}
+        roof = [o for o in sources if kind_of(o) == 'block']
+        sources = [o for o in sources if o not in roof]
 
         groups = {'floor': rooms, 'ceiling': [o for o in sources if kind_of(o) == 'ceiling']}
         for key, objects in groups.items():
             if objects:
                 self.baked[key] = flatten(objects, key, offset)
-        if 'ceiling' not in self.baked:
+        if 'ceiling' not in self.baked and not roof:
             self.baked['ceiling'] = self._lid()
 
         walls = [(f'wall{i}', flatten([o], f'wall{i}', offset)) for i, o in enumerate(o for o in sources if kind_of(o) == 'wall')]
@@ -201,6 +213,7 @@ class Room:
         self._keep_facing('ceiling', -1)
         for key, obj in walls:
             self._add_wall(key, obj)
+        self._add_roof(roof, offset)
         fittings = {}
         for obj in sources:
             if kind_of(obj) in ('door', 'window'):
@@ -227,6 +240,55 @@ class Room:
         for obj in list(bpy.data.objects):
             if obj not in keep:
                 bpy.data.objects.remove(obj)
+
+    def _add_roof(self, objects, offset):
+        """Slopes, dormers and the windows in them. Each is seen only from under its own slope."""
+        parts = {}
+        for obj in objects:
+            node = node_of(obj)
+            parts.setdefault((not str(node.get('label', '')).startswith('Slope'), node.name), []).append(obj)
+        for i, ((inset, _), meshes) in enumerate(sorted(parts.items(), key=lambda one: one[0])):
+            names = []
+            panes = [o for o in meshes if o.get('slotId') == 'pane']
+            trims = [o for o in meshes if o.get('slotId') == 'trim']
+            shell = [o for o in meshes if o not in panes and o not in trims]
+            middle = offset @ (sum((sum(corners(o), Vector()) / 8 for o in meshes), Vector()) / len(meshes))
+            if shell:
+                piece = flatten(shell, f'slope{i}', offset)
+                self.baked[f'slope{i}'] = piece
+                names.append(piece.name)
+                if not inset:
+                    face = max(piece.data.polygons, key=lambda f: f.area)
+                    self.roof.append({'n': face.normal.copy(), 'at': piece.data.vertices[face.vertices[0]].co.copy(), 'o': names})
+                weld(piece)
+            slope = min(self.roof, key=lambda one: abs((middle - one['at']).dot(one['n']))) if self.roof else None
+            if trims:
+                piece = flatten(trims, f'fitting{900 + i}', offset)
+                self.baked[piece.name] = piece
+                names.append(piece.name)
+            if panes:
+                piece = flatten(panes, f'glass_roof{i}', offset)
+                inward = piece.data.polygons[0].normal.copy()
+                across = Vector((-inward.y, inward.x, 0)).normalized()
+                self.glass.append((piece, True))
+                self.roof_glass[piece.name] = (inward, across)
+                names.append(piece.name)
+            if inset and slope:
+                slope['o'] += names
+
+    def ceiling_over(self, x, y):
+        """The height of the ceiling over a place on the floor."""
+        return min([self.height, *(one['at'].z - ((x - one['at'].x) * one['n'].x + (y - one['at'].y) * one['n'].y) / one['n'].z for one in self.roof)])
+
+    def under(self, box, need):
+        """The part of a box on the floor with this much height over it, or None. Slopes run square to the walls, so it is a box too."""
+        (a, c, b, e), steps = box, 40
+        spots = [(a + (b - a) * i / steps, c + (e - c) * j / steps) for i in range(steps + 1) for j in range(steps + 1)]
+        free = [p for p in spots if self.ceiling_over(*p) >= need - 0.001]
+        if not free:
+            return None
+        low, high = [min(p[k] for p in free) for k in (0, 1)], [max(p[k] for p in free) for k in (0, 1)]
+        return (*low, *high) if high[0] - low[0] > 0.05 and high[1] - low[1] > 0.05 else None
 
     def _measure_walls(self, walls):
         """Which way each wall faces and the space it fills, then the clear room between them, as a grid of boxes."""
@@ -365,6 +427,7 @@ class Room:
             # Past a corner a face looks into the next wall, not into the room.
             or (f.normal.dot(inward) > 0.9 and abs(f.calc_center_median().dot(inward) - plane) < 0.01 and not self.clear(*(f.calc_center_median() + inward * 0.004).xy))
             or 0.1 < abs(f.normal.dot(inward)) < 0.9  # the slanted end where two walls join
+            or 0.05 < f.normal.z < 0.95  # the top of a gable, under the roof
             or (f.normal.dot(inward) <= 0.9 and self._in_wall(*(f.calc_center_median() - f.normal * 0.004).xy, but=key))
             or (abs(f.normal.dot(inward)) < 0.1 and abs(f.normal.z) < 0.1 and self._at_end(f, obj, inward)),
             f'rim_{key}',
@@ -412,6 +475,12 @@ class Room:
         if wall is not None:
             self.walls[wall]['o'] += names
 
+    def walkable(self):
+        """The clear floor with headroom, or all of it when nobody could stand up straight anywhere."""
+        if not self.roof:
+            return self.cells
+        return [free for cell in self.cells if (free := self.under(cell, STANDING))] or self.cells
+
     def standing_spot(self):
         """Where 'Step inside' puts people: clear of furniture, with the most room in front of them."""
         w, d = self.width / 2, self.depth / 2
@@ -422,7 +491,7 @@ class Room:
         for i in range(steps + 1):
             for j in range(steps + 1):
                 x, y = (-w + 0.45) + (2 * w - 0.9) * i / steps, (-d + 0.45) + (2 * d - 0.9) * j / steps
-                if not self.clear(x, y, 0.35) or any(b[0] - 0.3 < x < b[2] + 0.3 and b[1] - 0.3 < y < b[3] + 0.3 for b in solid):
+                if not self.clear(x, y, 0.35) or (self.roof and self.ceiling_over(x, y) < STANDING) or any(b[0] - 0.3 < x < b[2] + 0.3 and b[1] - 0.3 < y < b[3] + 0.3 for b in solid):
                     continue
                 reach = math.hypot(x - middle.x, y - middle.y)
                 if reach > score:
@@ -450,13 +519,17 @@ def windows_of(room):
             continue
         points = [v.co for v in pane.data.vertices]
         middle = sum(points, Vector()) / len(points)
-        index = room._nearest_wall(middle)
-        if index is None:
-            continue
-        inward = room.walls[index]['axis']
-        along = Vector((-inward.y, inward.x, 0))
+        if pane.name in room.roof_glass:
+            inward, along = room.roof_glass[pane.name]
+        else:
+            index = room._nearest_wall(middle)
+            if index is None:
+                continue
+            inward = room.walls[index]['axis']
+            along = Vector((-inward.y, inward.x, 0))
         wide = max(p.dot(along) for p in points) - min(p.dot(along) for p in points)
-        tall = max(p.z for p in points) - min(p.z for p in points)
+        rise = inward.cross(along)
+        tall = max(p.dot(rise) for p in points) - min(p.dot(rise) for p in points)
         if wide * tall > 0.05:
             found.append((middle, inward, along, wide, tall))
     return found
@@ -466,6 +539,7 @@ def add_sun(room, windows):
     """Low sun through the biggest window, slanting towards the longer side of the room."""
     middle, inward, along, _, _ = max(windows, key=lambda one: one[3] * one[4])
     side = 1 if middle.dot(along) < 0 else -1
+    inward = Vector((inward.x, inward.y, 0)).normalized()
     heading = (inward * math.cos(math.radians(38)) + along * side * math.sin(math.radians(38))).normalized()
     direction = heading * math.cos(math.radians(36)) - Vector((0, 0, math.sin(math.radians(36))))
     light = bpy.data.lights.new('sun', 'SUN')
@@ -491,7 +565,17 @@ def light_room(room):
         w, d = (high_x - low_x) / 2, (high_y - low_y) / 2
         if part and 4 * w * d < 1:
             continue
-        cx, cy, area = (low_x + high_x) / 2, (low_y + high_y) / 2, 4 * w * d / 22.0
+        area = 4 * w * d / 22.0
+        # Under a roof the lamps hang where there is height for them.
+        box, h = (low_x, low_y, high_x, high_y), room.height
+        while room.roof and h > room.height * 0.6:
+            free = room.under(box, h)
+            if free and (free[2] - free[0]) * (free[3] - free[1]) > w * d:
+                low_x, low_y, high_x, high_y = free
+                w, d = (high_x - low_x) / 2, (high_y - low_y) / 2
+                break
+            h -= room.height * 0.08
+        cx, cy = (low_x + high_x) / 2, (low_y + high_y) / 2
         add_area(f'fill{part}', (cx, cy, h - 0.03), (cx, cy, 0), (w * 1.4, d * 1.4), 42 * area * lamps, (1, 0.98, 0.95))
         # Lamplight thrown on the ceiling, or it would hang over the room as a dark lid.
         add_area(f'up{part}', (cx, cy, h * 0.62), (cx, cy, h), (w * 1.2, d * 1.2), 26 * area * lamps, (1, 0.98, 0.95))
@@ -508,7 +592,18 @@ def light_room(room):
         length = reach[1] - reach[0]
         if length < 0.3:
             continue
-        at = inward * (wall['p'] + 0.38) + along * (max(reach) + min(reach)) / 2 + Vector((0, 0, h - 0.03))
+        near = inward * (wall['p'] + 0.38)
+        h = room.height
+        if room.roof:
+            # Along a gable only as far as the ceiling is high; over a low wall there is no room for one.
+            spots = [min(reach) + length * i / 40 for i in range(41)]
+            heights = [room.ceiling_over(*(near + along * s).xy) for s in spots]
+            h = max(heights)
+            tall = [s for s, y in zip(spots, heights) if y > h - 0.02]
+            reach, length = (min(tall), max(tall)), max(tall) - min(tall)
+            if h < STANDING or length < 0.3:
+                continue
+        at = near + along * (max(reach) + min(reach)) / 2 + Vector((0, 0, h - 0.03))
         light = add_area(f'wash{i}', at, at - inward * 0.25 - Vector((0, 0, 1)), (0.08, 0.08), 2.4 * length * lamps, WARM, 150)
         turn = Matrix((along, along.cross(-Vector((0, 0, 1))), Vector((0, 0, 1)))).transposed()
         light.rotation_euler = turn.to_euler()
@@ -597,7 +692,7 @@ def bake(room, samples, quality):
 
     jobs, shared = [], set()
     for key, obj in room.baked.items():
-        shell = key.startswith(('wall', 'floor', 'ceiling'))
+        shell = key.startswith(SHELL)
         surface_layout(obj, shell)
         for slot in obj.material_slots:
             # Each piece bakes into its own image, so materials cannot be shared between pieces.
@@ -788,13 +883,15 @@ def export(room, light, out):
     meta = {
         'w': room.width, 'd': room.depth, 'h': room.height, 'scale': LIGHT_RANGE, 'exposure': brightness(room, light),
         'walls': [{'n': wall['n'], 'p': wall['p'], 'o': wall['o']} for wall in room.walls],
+        'roof': [{'n': [one['n'].x, one['n'].z, -one['n'].y], 'p': one['n'].dot(one['at']), 'o': one['o']} for one in room.roof],
         'sky': [pane.name for pane, window in room.glass if window],
+        'up': [name for name, (inward, _) in room.roof_glass.items() if inward.z < -0.1],
         'glass': [pane.name for pane, window in room.glass if not window],
         'plain': [rim.name for rim in room.plain],
         'stand': stand, 'look': look,
         'floor': round(floor_roughness(room), 3), 'soft': SOFT_FLOOR,
         # The clear floor as boxes, in the page's own directions, so nobody walks through a chimney breast.
-        'clear': [[round(v, 3) for v in (a, -e, b, -c)] for a, c, b, e in room.cells],
+        'clear': [[round(v, 3) for v in (a, -e, b, -c)] for a, c, b, e in room.walkable()],
         'from': [room.light_from.x, room.light_from.z, -room.light_from.y],
     }
     clean = denoiser()

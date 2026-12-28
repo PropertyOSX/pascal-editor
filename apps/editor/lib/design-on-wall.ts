@@ -1,6 +1,7 @@
 import type { AnyNode, WallNode } from '@pascal-app/core/schema'
 import type { DesignStyle, Hole } from './maker-layout'
 import { previewUrl } from './maker-layout'
+import { ceilingAlong } from './room-loft'
 import { faceKeyOf } from './room-resize'
 import { roomOutline, type ShapedRoom } from './room-shape'
 
@@ -40,7 +41,9 @@ export function roomWalls(nodes: Nodes, room: ShapedRoom & { height: number }): 
   )
   return roomOutline(room).faces.flatMap((clear, index): RoomWall[] => {
     const wall = walls.get(clear.key)
-    if (!wall || clear.length < 0.2) return []
+    // Under a slope the picture is laid out for the highest part of the wall and trimmed with it.
+    const height = Math.max(...ceilingAlong(room, clear.from, clear.to).map(({ y }) => y))
+    if (!wall || clear.length < 0.2 || height < 0.2) return []
     const [dx, dz] = [wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]]
     const length = Math.hypot(dx, dz)
     const run = { x: dx / length, z: dz / length }
@@ -72,7 +75,7 @@ export function roomWalls(nodes: Nodes, room: ShapedRoom & { height: number }): 
         // Side a is on the left of the way the wall was drawn.
         face: -run.z * normal.x + run.x * normal.z > 0 ? 'a' : 'b',
         width: clear.length,
-        height: room.height,
+        height,
         holes,
         corner,
         right,
