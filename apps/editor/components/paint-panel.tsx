@@ -10,18 +10,20 @@ import { OpenCatalogue } from './open-catalogue'
 /**
  * Paint rail panel — the home for material painting, as in the community
  * editor. Painting lasts as long as the panel is open: mounting arms it,
- * leaving the panel drops back to select.
+ * leaving the panel drops back to select. In a customer's room the menu folds itself away, so there
+ * `foldsAway` keeps the brush on until they press Done (`nav-panel`) or open another tab.
  */
-export function PaintPanel() {
+export function PaintPanel({ foldsAway = false }: { foldsAway?: boolean }) {
   const { materials } = usePublishedCatalogue()
   const active = useEditor((state) => state.activePaintMaterial?.materialPreset)
   useEffect(() => {
     activatePaintMode()
     return () => {
       const editor = useEditor.getState()
+      if (foldsAway && editor.activeSidebarPanel === 'paint') return
       if (editor.mode === 'material-paint') editor.setMode('select')
     }
-  }, [])
+  }, [foldsAway])
 
   return (
     <div className="flex h-full flex-col overflow-y-auto p-3">

@@ -227,7 +227,7 @@ function CustomerPaintTab() {
     <div className="flex h-full flex-col">
       <OpenMaker />
       <div className="min-h-0 flex-1">
-        <PaintPanel />
+        <PaintPanel foldsAway />
       </div>
     </div>
   )
@@ -249,7 +249,7 @@ function SceneEditor({
   const room = useLiveRoom(servedRoom)
   const isCustomerRoom = Boolean(servedRoom)
   useRoomCatalogue(isCustomerRoom, staffToken)
-  // The walls stay as the customer's form set them; only "Edit room dimensions" lifts this.
+  // The walls stay as the customer's form set them; only "Room shape and size" lifts this.
   useEffect(() => {
     if (!isCustomerRoom) return
     setNodeWriteLock(CUSTOMER_ROOM_LOCK)
@@ -393,8 +393,8 @@ function SceneEditor({
             staffToken && (response.status === 401 || response.status === 403)
               ? 'Room access ended. Changes were not saved. Reopen from Cocoon.'
               : response.status === 401
-              ? 'Your sign-in has expired, so this was not saved. Sign in again in a new tab, then make another change here to try saving again.'
-              : `Save failed (${response.status})`,
+                ? 'Your sign-in has expired, so this was not saved. Sign in again in a new tab, then make another change here to try saving again.'
+                : `Save failed (${response.status})`,
           )
           return
         }
@@ -485,7 +485,7 @@ function SceneEditor({
           <div className="mt-3 flex items-center gap-2">
             <button
               className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground text-xs hover:bg-primary/90"
-              onClick={() => reloadStaffRoom ? reloadStaffRoom() : router.refresh()}
+              onClick={() => (reloadStaffRoom ? reloadStaffRoom() : router.refresh())}
               type="button"
             >
               {i18n._({ id: 'app.sceneLoader.reload', message: 'Reload' })}
@@ -528,7 +528,11 @@ function SceneEditor({
         navbarSlot={
           room ? (
             <div className="flex items-center gap-3 p-2">
-              {staffToken ? <span>Cocoon staff · Customer room</span> : <a href={`/customer?property=${meta.projectId}`}>← All rooms</a>}
+              {staffToken ? (
+                <span>Cocoon staff · Customer room</span>
+              ) : (
+                <a href={`/customer?property=${meta.projectId}`}>← All rooms</a>
+              )}
               <strong className="min-w-0 truncate">{meta.name}</strong>
               <Basket room={room} />
             </div>
@@ -557,7 +561,7 @@ function SceneEditor({
           room ? (
             <CurtainFreeze>
               <div className="flex flex-wrap items-center gap-3" data-customer-toolbar>
-                <WallTabs />
+                <WallTabs room={room} />
                 <RoomDimensionsButton room={room} />
                 {history && <VersionHistoryButton sceneId={meta.id} />}
               </div>

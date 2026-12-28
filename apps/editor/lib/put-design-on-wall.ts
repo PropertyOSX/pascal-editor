@@ -10,12 +10,13 @@ import {
 } from '@pascal-app/core'
 import { type Area, areaBounds, designMaterial, type RoomWall, roomWalls } from './design-on-wall'
 import type { DesignStyle } from './maker-layout'
+import type { RoomInfo } from './property-rooms'
 
 const DESIGN_URL = '/api/designs/'
 
-/** The room's four walls as they stand now. */
-export function currentWalls(roomHeight: number): RoomWall[] {
-  return roomWalls(useScene.getState().nodes, roomHeight)
+/** The room's walls as they stand now. */
+export function currentWalls(room: RoomInfo): RoomWall[] {
+  return roomWalls(useScene.getState().nodes, room)
 }
 
 const isDesign = (material: SceneMaterial | undefined) =>

@@ -1,3 +1,7 @@
+import { STARTER_FLOOR } from './room-reset'
+import { faceKeyOf } from './room-resize'
+import { roomOutline, type ShapedRoom } from './room-shape'
+
 type BasketNode = {
   id: string
   type: string
@@ -13,6 +17,10 @@ type BasketNode = {
   materialPreset?: unknown
   interiorMaterial?: unknown
   interiorMaterialPreset?: unknown
+  slots?: Record<string, string>
+  wallMaterial?: string
+  wallOverrides?: { wallId: string; face: string; finish: string }[]
+  metadata?: unknown
   floor?: { finish?: unknown } | null
 }
 
@@ -63,18 +71,28 @@ const set = (value: unknown) =>
  */
 export function serviceLines(
   nodes: Record<string, BasketNode>,
-  room: { width: number; length: number; height: number },
+  room: ShapedRoom & { height: number },
   rates: ServiceRates,
 ): ServiceLine[] {
   const all = Object.values(nodes)
-  const floorArea = room.width * room.length
+  const outline = room.shape ? roomOutline(room) : null
+  const floorArea = outline?.area ?? room.width * room.length
+  const zones = all.filter((node) => node.type === 'zone')
+  const everyWall = zones.some((zone) => set(zone.wallMaterial))
+  const single = new Set(
+    zones.flatMap((zone) => (zone.wallOverrides ?? []).map((override) => override.wallId)),
+  )
   const wallArea = all
     .filter(
       (node) =>
         node.type === 'wall' &&
         node.start &&
         node.end &&
-        (set(node.interiorMaterial) ||
+        (everyWall ||
+          single.has(node.id) ||
+          set(node.slots?.a) ||
+          set(node.slots?.b) ||
+          set(node.interiorMaterial) ||
           set(node.interiorMaterialPreset) ||
           set(node.material) ||
           set(node.materialPreset)),
@@ -82,16 +100,26 @@ export function serviceLines(
     .reduce(
       (sum, wall) =>
         sum +
-        Math.hypot(wall.end![0] - wall.start![0], wall.end![1] - wall.start![1]) *
-          (wall.height ?? room.height),
+        // A room with corners standing in is measured on the plaster: the lines the walls stand on are
+        // longer than some of its faces and shorter than others.
+        (outline
+          ? (outline.faces.find((face) => face.key === faceKeyOf(wall))?.length ?? 0) * room.height
+          : Math.hypot(wall.end![0] - wall.start![0], wall.end![1] - wall.start![1]) *
+            (wall.height ?? room.height)),
       0,
     )
   const ceilingDone = all.some(
-    (node) => node.type === 'ceiling' && (set(node.material) || set(node.materialPreset)),
+    (node) =>
+      node.type === 'ceiling' &&
+      (set(node.slots?.surface) || set(node.material) || set(node.materialPreset)),
   )
   const floorDone = all.some(
     (node) =>
-      (node.type === 'slab' && (set(node.material) || set(node.materialPreset))) ||
+      (node.type === 'slab' &&
+        // The floor every room starts with has not been chosen, so it is not charged.
+        ((set(node.slots?.surface) && node.slots?.surface !== STARTER_FLOOR) ||
+          set(node.material) ||
+          set(node.materialPreset))) ||
       (node.type === 'zone' && set(node.floor?.finish)),
   )
   const lines: ServiceLine[] = []

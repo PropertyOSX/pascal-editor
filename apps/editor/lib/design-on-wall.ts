@@ -1,6 +1,8 @@
 import type { AnyNode, WallNode } from '@pascal-app/core/schema'
 import type { DesignStyle, Hole } from './maker-layout'
 import { previewUrl } from './maker-layout'
+import { faceKeyOf } from './room-resize'
+import { roomOutline, type ShapedRoom } from './room-shape'
 
 // Where a customer's design sits on the walls of their room: which side of each wall faces the room, where
 // its doors and windows are, and how to lay one picture across one part of it at real size.
@@ -9,8 +11,9 @@ type Nodes = Readonly<Record<string, AnyNode | undefined>>
 type Point = { x: number; z: number }
 export type RoomWall = {
   id: string
-  /** 0 to 3, matching the Wall 1 to Wall 4 buttons. */
+  /** Its place clockwise round the room; in a plain room, Wall 1 is 0. */
   index: number
+  name: string
   face: 'a' | 'b'
   /** Clear size between the neighbouring walls and from floor to ceiling. */
   width: number
@@ -26,34 +29,27 @@ export type RoomWall = {
   floor: number
 }
 
-export function roomWalls(nodes: Nodes, roomHeight: number): RoomWall[] {
+export function roomWalls(nodes: Nodes, room: ShapedRoom & { height: number }): RoomWall[] {
   // Walls stand on the level itself; the room's own floor is the top of its slab, a little higher.
   const slab = Object.values(nodes).find((node) => node?.type === 'slab')
   const floor = slab?.type === 'slab' ? slab.elevation : 0
-  const walls = Object.values(nodes).filter(
-    (node): node is WallNode => node?.type === 'wall' && !node.curveOffset,
+  const walls = new Map(
+    Object.values(nodes)
+      .filter((node): node is WallNode => node?.type === 'wall' && !node.curveOffset)
+      .map((wall) => [faceKeyOf(wall), wall]),
   )
-  const corners = walls.flatMap((wall) => [wall.start, wall.end])
-  const middle = {
-    x: corners.reduce((sum, p) => sum + p[0], 0) / corners.length,
-    z: corners.reduce((sum, p) => sum + p[1], 0) / corners.length,
-  }
-  const found: RoomWall[] = []
-  for (const wall of walls) {
+  return roomOutline(room).faces.flatMap((clear, index): RoomWall[] => {
+    const wall = walls.get(clear.key)
+    if (!wall || clear.length < 0.2) return []
     const [dx, dz] = [wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]]
     const length = Math.hypot(dx, dz)
-    if (length < 0.2) continue
     const run = { x: dx / length, z: dz / length }
-    const left = { x: -run.z, z: run.x }
-    const towards = (middle.x - wall.start[0]) * left.x + (middle.z - wall.start[1]) * left.z
-    const normal = towards > 0 ? left : { x: -left.x, z: -left.z }
+    const normal = { x: clear.inward[0], z: clear.inward[1] }
     // Facing the wall from inside, right is the view direction turned a quarter.
-    const right = { x: normal.z, z: -normal.x }
+    const right = { x: normal.z, z: -normal.x || 0 }
     const along = right.x * run.x + right.z * run.z > 0 ? 1 : -1
-    // Wall lines run half a wall past the clear corner at each end.
-    const inset = (wall.thickness ?? 0.1) / 2
-    const start = along === 1 ? inset : length - inset
-    const width = length - inset * 2
+    const corner = { x: clear.from[0], z: clear.from[1] }
+    const start = (corner.x - wall.start[0]) * run.x + (corner.z - wall.start[1]) * run.z
     const holes = (wall.children ?? []).flatMap((id) => {
       const child = nodes[id]
       if (child?.type !== 'door' && child?.type !== 'window') return []
@@ -68,24 +64,25 @@ export function roomWalls(nodes: Nodes, roomHeight: number): RoomWall[] {
         },
       ]
     })
-    const index =
-      Math.abs(normal.z) > Math.abs(normal.x) ? (normal.z > 0 ? 0 : 2) : normal.x < 0 ? 1 : 3
-    found.push({
-      id: wall.id,
-      index,
-      face: towards > 0 ? 'a' : 'b',
-      width,
-      height: roomHeight,
-      holes,
-      corner: { x: wall.start[0] + run.x * start, z: wall.start[1] + run.z * start },
-      right,
-      normal,
-      start,
-      along,
-      floor,
-    })
-  }
-  return found.sort((a, b) => a.index - b.index)
+    return [
+      {
+        id: wall.id,
+        index,
+        name: clear.name,
+        // Side a is on the left of the way the wall was drawn.
+        face: -run.z * normal.x + run.x * normal.z > 0 ? 'a' : 'b',
+        width: clear.length,
+        height: room.height,
+        holes,
+        corner,
+        right,
+        normal,
+        start,
+        along,
+        floor,
+      },
+    ]
+  })
 }
 
 export type Area = { x: number; y: number; w: number; h: number }

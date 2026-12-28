@@ -9,6 +9,7 @@ import { Vector3 } from 'three'
 import { NAV_EVENT, type NavCommand, navViewStore } from '@/lib/customer-nav'
 import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
 import { roomLevelId } from '@/lib/room-level'
+import { roomOutline } from '@/lib/room-shape'
 import { isSettledHungItem } from '@/lib/room-lock'
 
 export function CustomerMode() {
@@ -53,11 +54,10 @@ export function CustomerMode() {
 
 type Vector3Like = { x: number; y: number; z: number }
 export const VIEW_EVENT = 'customer-view'
-const WALL_NAMES = ['Wall 1', 'Wall 2', 'Wall 3', 'Wall 4']
 
-type CustomerView = 'room' | 'floor' | 'ceiling' | 0 | 1 | 2 | 3
+type CustomerView = 'room' | 'floor' | 'ceiling' | number
 
-export function WallTabs() {
+export function WallTabs({ room }: { room: RoomInfo }) {
   const [active, setActive] = useState<CustomerView>('room')
   const show = (view: CustomerView) => {
     setActive(view)
@@ -77,7 +77,7 @@ export function WallTabs() {
   return (
     <div className="flex flex-wrap items-center gap-1">
       {tab('room', 'Whole room')}
-      {WALL_NAMES.map((name, i) => tab(i as CustomerView, name))}
+      {roomOutline(room).sides.map((side, i) => tab(i, side.name))}
       {tab('floor', 'Floor')}
       {tab('ceiling', 'Ceiling')}
     </div>

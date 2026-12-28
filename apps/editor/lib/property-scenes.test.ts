@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -139,4 +139,24 @@ test('failed property creation rolls back only new scenes and reports cleanup fa
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+describe('shaped rooms', () => {
+  const shape = {
+    cut: { corner: 'sw', width: 1.5, length: 2 },
+    features: [
+      { id: 'f1', kind: 'chimney', wall: 'n', from: 1.2, width: 1.4, depth: 0.35 },
+      { id: 'f2', kind: 'alcove', wall: 'e', from: 1, width: 1, depth: 0.3 },
+      { id: 'f3', kind: 'chimney', wall: 'w', from: 0, width: 0.8, depth: 0.4 },
+    ],
+  } as const
+  test('Pascal encloses one room that follows every face', () => {
+    const { nodes } = blankRoom({ width: 4, length: 5, height: 2.5, number: 1, shape } as never)
+    const all = Object.values(nodes)
+    const zones = all.filter((node) => node.type === 'zone')
+    expect(zones).toHaveLength(1)
+    expect(all.filter((node) => node.type === 'ceiling')).toHaveLength(1)
+    expect(all.filter((node) => node.type === 'slab')).toHaveLength(1)
+    expect(all.filter((node) => node.type === 'wall').length).toBeGreaterThan(14)
+  })
 })

@@ -34,6 +34,8 @@ const nodes = {
 }
 const prices: Record<string, number> = { chair: 89900 }
 
+import { STARTER_FLOOR } from './room-reset'
+
 describe('the basket', () => {
   test('lists every item with its price, and none of the other nodes', () => {
     const lines = basketLines(nodes, (id) => prices[id] ?? null)
@@ -109,6 +111,32 @@ describe('services', () => {
     expect(lines).toEqual([
       { id: 'walls', name: 'Supply and fit wall finish', area: 10, pence: 10000 },
     ])
+  })
+
+  test('paint is found where the paint brush leaves it', () => {
+    const area = (extra: object) =>
+      serviceLines({ w1: longWall, ...extra } as never, room, rates).map((line) => line.area)
+    expect(area({ w1: { ...longWall, slots: { a: 'library:sage' } } })).toEqual([10])
+    expect(area({ z: { id: 'z', type: 'zone', wallMaterial: 'library:sage' } })).toEqual([10])
+    const one = [{ wallId: 'w1', face: 'a', finish: 'library:sage' }]
+    expect(area({ z: { id: 'z', type: 'zone', wallOverrides: one } })).toEqual([10])
+    expect(area({ z: { id: 'z', type: 'zone', wallOverrides: [] } })).toEqual([])
+    const surface = (type: string, ref: string) => ({
+      f: { id: 'f', type, slots: { surface: ref } },
+    })
+    expect(area(surface('ceiling', 'library:sage'))).toEqual([20])
+    expect(area(surface('slab', 'library:oak'))).toEqual([20])
+    expect(area(surface('slab', STARTER_FLOOR))).toEqual([])
+  })
+
+  test('a shaped room is charged for its real faces and floor', () => {
+    const shape = {
+      features: [{ id: 'f1', kind: 'chimney', wall: 'n', from: 1, width: 2, depth: 0.5 }],
+    } as const
+    const side = { ...longWall, metadata: { roomFace: 'n-f1-l' }, slots: { a: 'library:sage' } }
+    const floor = { id: 'z1', type: 'zone', floor: { finish: 'oak' } }
+    const lines = serviceLines({ w1: side, z1: floor } as never, { ...room, shape } as never, rates)
+    expect(lines.map((line) => line.area)).toEqual([0.5 * 2.5, 19])
   })
 
   test('a finished ceiling and floor are charged by the floor area', () => {

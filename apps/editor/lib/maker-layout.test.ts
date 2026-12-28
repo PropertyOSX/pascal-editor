@@ -44,7 +44,30 @@ describe('on the wall', () => {
   const room = { width: 5, length: 4, height: 2.6, number: 1 }
   const graph = blankRoom(room)
   const nodes = graph.nodes as never
-  const walls = roomWalls(nodes, room.height)
+  const walls = roomWalls(nodes, room)
+  const shaped = {
+    ...room,
+    shape: {
+      cut: { corner: 'ne', width: 2, length: 1.5 },
+      features: [{ id: 'f1', kind: 'chimney', wall: 's', from: 1.5, width: 1.6, depth: 0.4 }],
+    },
+  } as const
+  const all = roomWalls(blankRoom(shaped as never).nodes as never, shaped as never)
+
+  test('every face of an L with a chimney breast is its own wall, at its clear size', () => {
+    expect(all.map((wall) => [wall.name, Number(wall.width.toFixed(3))])).toEqual([
+      ['Wall 1', 3],
+      ['Wall 2', 1.5],
+      ['Wall 3', 2],
+      ['Wall 4', 2.5],
+      ['Wall 5, left alcove', 1.5],
+      ['Wall 5, chimney breast, left side', 0.4],
+      ['Wall 5, chimney breast, front', 1.6],
+      ['Wall 5, chimney breast, right side', 0.4],
+      ['Wall 5, right alcove', 1.9],
+      ['Wall 6', 4],
+    ])
+  })
 
   test('four walls with their clear sizes, numbered like the wall buttons', () => {
     expect(walls.map((wall) => wall.index)).toEqual([0, 1, 2, 3])
@@ -53,7 +76,7 @@ describe('on the wall', () => {
 
   test('the picture reads left to right and the right way up on every wall', () => {
     const area = { x: 0.5, y: 0.4, w: 2, h: 1.5 }
-    for (const wall of walls) {
+    for (const wall of [...walls, ...all]) {
       const { repeat, offset } = designMaterial(wall, area, 'design-x', 'mural').texture
       const at = (across: number, up: number) => {
         const x = wall.corner.x + wall.right.x * across
@@ -80,7 +103,7 @@ describe('on the wall', () => {
       door,
       [north.id]: { ...(nodes as Record<string, object>)[north.id], children: ['door'] },
     }
-    const [hole] = roomWalls(withDoor as never, room.height)[0]!.holes
+    const [hole] = roomWalls(withDoor as never, room)[0]!.holes
     expect(hole!.x).toBeCloseTo(0.6, 6)
     expect(hole!.y).toBe(0)
     expect(hole!.h).toBeCloseTo(2 - north.floor, 6)

@@ -141,10 +141,13 @@ function useSideMenuBehavior({
   tabs,
   enabled,
   toolOpen,
+  foldsAway,
 }: {
   tabs: SidebarTab[]
   enabled: boolean
   toolOpen: boolean
+  /** The menu folds itself away, so a closed panel does not mean the person is done with its tool. */
+  foldsAway: boolean
 }) {
   const activePanel = useShownSidebarPanel(tabs)
   const setActivePanel = useEditor((s) => s.setActiveSidebarPanel)
@@ -190,10 +193,10 @@ function useSideMenuBehavior({
   // No tool panel open any more puts whatever tool it armed down (a build
   // tool, Paint's brush, the site editor), so a click on the 3D view selects.
   useEffect(() => {
-    if (!enabled || toolOpen) return
+    if (!enabled || toolOpen || foldsAway) return
     const { mode, setMode } = useEditor.getState()
     if (mode !== 'select') setMode('select')
-  }, [enabled, toolOpen])
+  }, [enabled, toolOpen, foldsAway])
 }
 
 // ── Chat column: the host's column tab, beside the menu while no tool is open ─
@@ -630,6 +633,7 @@ export function EditorLayoutV2({
     tabs: sidebarTabs,
     enabled: showSideColumns,
     toolOpen: openTool !== undefined,
+    foldsAway: floatingPanels,
   })
   const isMenuHidden = useSidebarStore((s) => s.isMenuHidden)
   const setIsMenuHidden = useSidebarStore((s) => s.setIsMenuHidden)

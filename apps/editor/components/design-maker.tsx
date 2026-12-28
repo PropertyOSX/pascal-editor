@@ -103,7 +103,7 @@ function Maker({ room, sceneId, staff }: { room: RoomInfo; sceneId: string; staf
   const [designs, setDesigns] = useState<Design[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [again, setAgain] = useState<Design | null>(null)
-  const [walls] = useState(() => currentWalls(room.height))
+  const [walls] = useState(() => currentWalls(room))
   const dialog = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
@@ -496,7 +496,7 @@ function NewDesign({
         </div>
         <div className="relative min-h-0 flex-1" ref={frame}>
           <canvas
-            aria-label={`Wall ${wall.index + 1} with your picture as a ${style}`}
+            aria-label={`${wall.name} with your picture as a ${style}`}
             className="absolute inset-0 h-full w-full touch-none"
             onPointerDown={(event) => {
               if (!picture) return
@@ -564,19 +564,34 @@ function NewDesign({
       <aside className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-[#20211f]/15 border-t p-4 lg:w-[320px] lg:border-t-0 lg:border-l">
         <div>
           <h3 className="mb-1.5 font-medium text-sm">Wall</h3>
-          <div className="mb-2 grid grid-cols-4 gap-1">
-            {walls.map((candidate) => (
-              <button
-                aria-pressed={candidate.index === wall.index}
-                className="rounded-md border border-[#20211f]/20 py-1.5 text-sm hover:bg-white aria-pressed:bg-[#20211f] aria-pressed:text-[#f5f1e8]"
-                key={candidate.id}
-                onClick={() => chooseWall(candidate.index)}
-                type="button"
-              >
-                {candidate.index + 1}
-              </button>
-            ))}
-          </div>
+          {walls.some((candidate) => candidate.index > 3) ? (
+            <select
+              aria-label="Wall"
+              className={`${FIELD} mb-2`}
+              onChange={(event) => chooseWall(Number(event.target.value))}
+              value={wall.index}
+            >
+              {walls.map((candidate) => (
+                <option key={candidate.id} value={candidate.index}>
+                  {candidate.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="mb-2 grid grid-cols-4 gap-1">
+              {walls.map((candidate) => (
+                <button
+                  aria-pressed={candidate.index === wall.index}
+                  className="rounded-md border border-[#20211f]/20 py-1.5 text-sm hover:bg-white aria-pressed:bg-[#20211f] aria-pressed:text-[#f5f1e8]"
+                  key={candidate.id}
+                  onClick={() => chooseWall(candidate.index)}
+                  type="button"
+                >
+                  {candidate.index + 1}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Size
               label="Width"
@@ -918,7 +933,7 @@ function DesignCard({
                   </figcaption>
                   {wall && (
                     <button className={PLAIN} onClick={() => show(id)} type="button">
-                      Put on Wall {wall.index + 1}
+                      Put on {wall.name}
                     </button>
                   )}
                   {staff && (

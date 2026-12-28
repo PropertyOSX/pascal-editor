@@ -359,7 +359,11 @@ export default function Dashboard({
                 />
               </label>
             </div>
-            <p>Measure between the inside faces of the walls. You can name rooms later.</p>
+            <p>
+              Measure between the inside faces of the walls. You can name rooms later. For an
+              L-shaped room, put its longest width and length here; add the missing corner, chimney
+              breasts and alcoves inside the room, under Room shape and size.
+            </p>
             <table>
               <thead>
                 <tr>

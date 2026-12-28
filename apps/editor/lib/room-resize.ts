@@ -1,8 +1,20 @@
-// Resizing a customer's rectangular room: the node writes that move its four walls, the ceiling
-// height and whatever stood in the old footprint. Plain data in, plain writes out; the floor,
-// ceiling and room polygon follow from the walls through Pascal's own reconciler.
+// Changing the size or shape of a customer's room: the writes that move, add and remove its walls and carry
+// whatever stood on them. Plain data in, plain writes out; the floor, ceiling and room polygon follow from
+// the walls through Pascal's own reconciler.
 
-export type RoomDims = { width: number; length: number; height: number }
+import { fitFloorItem } from './customer-nav'
+import {
+  type MainWall,
+  type RoomFace,
+  type RoomOutline,
+  type RoomShape,
+  roomOutline,
+  shapeProblem,
+  wallLines,
+} from './room-shape'
+
+export type RoomSize = { width: number; length: number; height: number }
+export type RoomDims = RoomSize & { shape?: RoomShape }
 
 export const ROOM_LIMITS = {
   width: { min: 1, max: 50 },
@@ -12,13 +24,14 @@ export const ROOM_LIMITS = {
 
 type Node = { id: string; type: string; parentId?: string | null } & Record<string, unknown>
 export type NodeWrite = { id: string; data: Record<string, unknown> }
+export type RoomPlan = { update: NodeWrite[]; create: Node[]; remove: string[] }
 
 /** A typed dimension in metres, or the message that says what is wrong with it. */
 export function parseRoomDims(
-  raw: Record<keyof RoomDims, string>,
-): { ok: true; dims: RoomDims } | { ok: false; error: string } {
+  raw: Record<keyof RoomSize, string>,
+): { ok: true; dims: RoomSize } | { ok: false; error: string } {
   const names = { width: 'Width', length: 'Length', height: 'Ceiling height' } as const
-  const dims = {} as RoomDims
+  const dims = {} as RoomSize
   for (const key of ['width', 'length', 'height'] as const) {
     const text = raw[key].trim().replace(',', '.')
     const value = Number(text)
@@ -33,21 +46,43 @@ export function parseRoomDims(
 }
 
 type Point = [number, number]
-type Side = 'north' | 'east' | 'south' | 'west'
+type Position = [number, number, number]
 
-// The four walls of `blankRoom`, by the side of the room each runs along.
-function sideOf(start: [number, number], end: [number, number]): Side | null {
-  const [sx, sz] = start
-  const [ex, ez] = end
+// Rooms made before walls carried their place are plain rectangles, told apart by where each wall runs.
+function sideOf(start: Point, end: Point): MainWall | null {
   const level = (a: number, b: number) => Math.abs(a - b) < 1e-6
-  if (level(sz, ez)) return sz < 0 ? 'north' : 'south'
-  if (level(sx, ex)) return sx < 0 ? 'west' : 'east'
+  if (level(start[1], end[1])) return start[1] < 0 ? 'n' : 's'
+  if (level(start[0], end[0])) return start[0] < 0 ? 'w' : 'e'
   return null
+}
+
+/** Which face of the room's outline a wall is. */
+export function faceKeyOf(wall: object): string | null {
+  const { start, end, metadata } = wall as { start: Point; end: Point; metadata?: unknown }
+  const saved = (metadata as { roomFace?: unknown } | undefined)?.roomFace
+  return typeof saved === 'string' ? saved : sideOf(start, end)
 }
 
 const MARGIN = 0.05
 const clamp = (value: number, low: number, high: number) =>
   low > high ? (low + high) / 2 : Math.min(high, Math.max(low, value))
+const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1]
+const less = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]]
+
+/** What a new piece of wall takes from the wall it is cut from: its finish, but not pictures laid out for the old size. */
+const FINISH = [
+  'thickness',
+  'material',
+  'materialPreset',
+  'interiorMaterial',
+  'interiorMaterialPreset',
+  'exteriorMaterial',
+  'exteriorMaterialPreset',
+  'slots',
+  'legacyFaceMaterials',
+] as const
+
+type Line = { face: RoomFace; start: Point; end: Point; forward: boolean; id: string }
 
 export function planRoomResize({
   nodes,
@@ -55,97 +90,261 @@ export function planRoomResize({
   levelId,
   current,
   next,
+  newId,
 }: {
   nodes: Readonly<Record<string, Node>>
   siteId: string
   levelId: string
   current: RoomDims
   next: RoomDims
-}): NodeWrite[] {
+  newId: () => string
+}): RoomPlan {
   const level = nodes[levelId]
   const site = nodes[siteId]
   if (!level || !site) throw new Error('The room is not loaded.')
-  const writes: NodeWrite[] = []
+  const problem = shapeProblem(next)
+  if (problem) throw new Error(problem)
 
   // The storey plane is the clear height plus the floor build-up the room was made with.
   const plane = (level.height as number) - current.height + next.height
-  writes.push({ id: levelId, data: { height: plane } })
+  const update: NodeWrite[] = [{ id: levelId, data: { height: plane } }]
+  const create: Node[] = []
 
-  const walls = Object.values(nodes).filter(
-    (node) => node.type === 'wall' && node.parentId === levelId,
-  )
-  const wallLength = new Map<string, number>()
-  for (const wall of walls) {
-    const start = wall.start as [number, number]
-    const end = wall.end as [number, number]
-    const side = sideOf(start, end)
-    if (!side) throw new Error('This room is not a plain rectangle, so it cannot be resized here.')
-    // Wall axes sit half a wall outside the clear dimensions.
-    const half = ((wall.thickness as number | undefined) ?? 0.1) / 2
-    const x = next.width / 2 + half
-    const z = next.length / 2 + half
-    const corner: Record<Side, [Point, Point]> = {
-      north: [
-        [-x, -z],
-        [x, -z],
-      ],
-      east: [
-        [x, -z],
-        [x, z],
-      ],
-      south: [
-        [x, z],
-        [-x, z],
-      ],
-      west: [
-        [-x, z],
-        [-x, -z],
-      ],
-    }
-    const [from, to] = corner[side]
-    // Keep each wall's own direction, whichever way it was drawn.
-    const forward =
-      Math.sign(end[0] - start[0]) === Math.sign(to[0] - from[0]) &&
-      Math.sign(end[1] - start[1]) === Math.sign(to[1] - from[1])
-    const [newStart, newEnd] = forward ? [from, to] : [to, from]
-    writes.push({ id: wall.id, data: { start: newStart, end: newEnd, height: plane } })
-    wallLength.set(wall.id, side === 'north' || side === 'south' ? next.width : next.length)
+  const before = roomOutline(current)
+  const after = roomOutline(next)
+  const standing = new Map<string, Node>()
+  for (const wall of Object.values(nodes)) {
+    if (wall.type !== 'wall' || wall.parentId !== levelId) continue
+    const key = faceKeyOf(wall)
+    if (!key || standing.has(key) || !before.faces.some((face) => face.key === key))
+      throw new Error('The walls of this room were changed by hand, so it cannot be resized here.')
+    standing.set(key, wall)
+  }
+  if (standing.size !== before.faces.length)
+    throw new Error('A wall of this room is missing, so it cannot be resized here.')
+
+  const oldLines = new Map<string, Line>()
+  for (const face of before.faces) {
+    const wall = standing.get(face.key)!
+    const [start, end] = [wall.start as Point, wall.end as Point]
+    oldLines.set(face.key, { face, start, end, forward: runsWith(start, end, face), id: wall.id })
   }
 
+  const split = JSON.stringify(current.shape ?? null) !== JSON.stringify(next.shape ?? null)
+  const newLines = new Map<string, Line>()
+  const donors = new Map<string, string>()
+  const thicknessOf = (wall: Node) => (wall.thickness as number | undefined) ?? 0.1
+  const thickness = thicknessOf([...standing.values()][0]!)
+  for (const { face, start, end } of wallLines(next, thickness)) {
+    const own = standing.get(face.key)
+    const from = own ?? donor(face, before, standing)
+    // Keep each wall's own direction, whichever way it was drawn.
+    const forward = oldLines.get(faceKeyOf(from)!)!.forward
+    const line = { start: forward ? start : end, end: forward ? end : start }
+    const place = { ...line, height: plane, name: face.name }
+    const metadata = { ...((from.metadata as object | undefined) ?? {}), roomFace: face.key }
+    const id = own?.id ?? newId()
+    if (own) {
+      const moved = split && Math.abs(oldLines.get(face.key)!.face.length - face.length) > 1e-6
+      const regions = own.faceRegions as unknown[] | undefined
+      update.push({
+        id,
+        data: {
+          ...place,
+          metadata,
+          // A picture laid across the whole wall cannot stay on a piece of it.
+          ...(moved && regions?.length ? { faceRegions: [] } : {}),
+        },
+      })
+    } else {
+      const finish = Object.fromEntries(
+        FINISH.filter((key) => from[key] !== undefined).map((key) => [key, from[key]]),
+      )
+      donors.set(id, from.id)
+      create.push({
+        id,
+        type: 'wall',
+        parentId: levelId,
+        ...finish,
+        ...place,
+        metadata,
+        children: [],
+      })
+    }
+    newLines.set(face.key, { face, ...line, forward, id })
+  }
+  const remove = [...standing].filter(([key]) => !newLines.has(key)).map(([, wall]) => wall.id)
+
+  for (const [key, wall] of standing) {
+    const old = oldLines.get(key)!
+    for (const child of childrenOf(nodes, wall)) {
+      const position = child.position as Position | undefined
+      if (!position) continue
+      const opening = child.type === 'door' || child.type === 'window'
+      const width = opening
+        ? ((child.width as number | undefined) ?? 0.9)
+        : ((child.asset as { dimensions?: Position } | undefined)?.dimensions?.[0] ?? 0)
+      const same = newLines.get(key)
+      if (same && !split) {
+        // The same walls at another size: it keeps its distance from the wall's start, held inside a shorter wall.
+        if (!opening) continue
+        const half = width / 2
+        const along = clamp(position[0], half + MARGIN, same.face.length - half - MARGIN)
+        if (along !== position[0])
+          update.push({ id: child.id, data: { position: [along, position[1], position[2]] } })
+        continue
+      }
+      const spot = pointOn(old, position[0])
+      const target =
+        same && same.face.key.includes('-') && !isStretch(same.face)
+          ? same
+          : hostFor(after, newLines, old.face.wall, spot, opening ? width / 2 + MARGIN : 0, {
+              what: child.type,
+              wall: before.sides.find((side) => side.id === old.face.wall)!.name,
+              // A wall that is gone altogether gives what was on it to the nearest one.
+              opening,
+            })
+      const reach = less(target.end, target.start)
+      const axis = Math.hypot(...reach)
+      const dir: Point = [reach[0] / axis, reach[1] / axis]
+      const inset = Math.min(
+        dot(less(target.face.from, target.start), dir),
+        dot(less(target.face.to, target.start), dir),
+      )
+      const half = width / 2
+      const margin = opening ? MARGIN : 0
+      const along = clamp(
+        dot(less(spot, target.start), dir),
+        inset + half + margin,
+        inset + target.face.length - half - margin,
+      )
+      const data: Record<string, unknown> = { position: [along, position[1], position[2]] }
+      if (target.id !== child.parentId) {
+        data.parentId = target.id
+        const made = create.find((wall) => wall.id === target.id)
+        if (made) (made.children as string[]).push(child.id)
+      }
+      if (child.wallId !== undefined && child.wallId !== target.id) data.wallId = target.id
+      if (child.wallT !== undefined) data.wallT = along / axis
+      if (Math.abs(along - position[0]) > 1e-6 || data.parentId) update.push({ id: child.id, data })
+    }
+  }
+
+  // Furniture stays where it is unless it would stand outside the new walls.
   const insideX = next.width / 2 - MARGIN
   const insideZ = next.length / 2 - MARGIN
+  const wallIds = new Set([...standing.values()].map((wall) => wall.id))
   for (const node of Object.values(nodes)) {
-    // Doors and windows keep their distance from the wall's start, held inside a shorter wall.
-    if (node.type === 'door' || node.type === 'window') {
-      const wallId = (node.wallId as string | undefined) ?? (node.parentId as string | undefined)
-      const length = wallId ? wallLength.get(wallId) : undefined
-      const position = node.position as [number, number, number] | undefined
-      if (length === undefined || !position) continue
-      const half = ((node.width as number | undefined) ?? 0.9) / 2
-      const along = clamp(position[0], half + MARGIN, length - half - MARGIN)
-      if (along !== position[0])
-        writes.push({ id: node.id, data: { position: [along, position[1], position[2]] } })
-      continue
-    }
-    // Furniture on the floor stays where it is unless it would fall outside the new walls.
-    if (node.type === 'item' && node.parentId === levelId) {
-      const asset = node.asset as { attachTo?: string } | undefined
-      const position = node.position as [number, number, number] | undefined
-      if (asset?.attachTo || !position) continue
-      const x = clamp(position[0], -insideX, insideX)
-      const z = clamp(position[2], -insideZ, insideZ)
-      if (x !== position[0] || z !== position[2])
-        writes.push({ id: node.id, data: { position: [x, position[1], z] } })
-    }
+    if (node.type !== 'item' || wallIds.has(node.parentId ?? '')) continue
+    const asset = node.asset as { attachTo?: string; dimensions?: Position } | undefined
+    const position = node.position as Position | undefined
+    if (!position) continue
+    const hung = asset?.attachTo === 'ceiling'
+    if (!hung && (node.parentId !== levelId || asset?.attachTo)) continue
+    if (hung && !next.shape) continue
+    const [wide = 1, , deep = 1] = asset?.dimensions ?? []
+    const spin = (node.rotation as Position | undefined)?.[1] ?? 0
+    const put = next.shape
+      ? fitFloorItem(next, { width: wide, depth: deep }, { x: position[0], z: position[2], spin })
+      : { x: clamp(position[0], -insideX, insideX), z: clamp(position[2], -insideZ, insideZ) }
+    if (put.x !== position[0] || put.z !== position[2])
+      update.push({ id: node.id, data: { position: [put.x, position[1], put.z] } })
+  }
+
+  // Paint on one wall is kept with the room, by wall: a new piece takes the paint of the wall it came from.
+  for (const node of Object.values(nodes)) {
+    const painted = node.wallOverrides as { wallId: string }[] | undefined
+    if (node.type !== 'zone' || !painted?.length || (!create.length && !remove.length)) continue
+    update.push({
+      id: node.id,
+      data: {
+        wallOverrides: [
+          ...painted.filter((one) => !remove.includes(one.wallId)),
+          ...create.flatMap((wall) =>
+            painted
+              .filter((one) => one.wallId === donors.get(wall.id))
+              .map((one) => ({ ...one, wallId: wall.id })),
+          ),
+        ],
+      },
+    })
   }
 
   const info = (site.metadata as { propertyRoom?: Record<string, unknown> } | undefined)
     ?.propertyRoom
-  writes.push({
+  const { shape: _old, ...kept } = info ?? {}
+  const { shape, ...size } = next
+  update.push({
     id: siteId,
     data: {
-      metadata: { ...(site.metadata as object), propertyRoom: { ...info, ...next } },
+      metadata: {
+        ...(site.metadata as object),
+        propertyRoom: { ...kept, ...size, ...(shape ? { shape } : {}) },
+      },
     },
   })
-  return writes
+  return { update, create, remove }
+}
+
+const runsWith = (start: Point, end: Point, face: RoomFace) =>
+  dot(less(end, start), less(face.to, face.from)) > 0
+
+const childrenOf = (nodes: Readonly<Record<string, Node>>, wall: Node) =>
+  Object.values(nodes).filter(
+    (node) =>
+      node.parentId === wall.id ||
+      ((node.type === 'door' || node.type === 'window') && node.wallId === wall.id),
+  )
+
+/** The point on the wall's own line, that far from its start. */
+function pointOn(line: Line, along: number): Point {
+  const reach = less(line.end, line.start)
+  const length = Math.hypot(...reach) || 1
+  return [line.start[0] + (reach[0] / length) * along, line.start[1] + (reach[1] / length) * along]
+}
+
+/** A stretch of the main wall itself, not a side or front of something on it. */
+const isStretch = (face: RoomFace) => /^[a-z]\d?(-\d+)?$/.test(face.key)
+
+/** The wall a new piece takes its finish from: the same main wall, or the one facing the same way that it was cut out of. */
+function donor(face: RoomFace, before: RoomOutline, standing: Map<string, Node>): Node {
+  const same =
+    before.faces.find((old) => old.wall === face.wall) ??
+    before.faces
+      .filter((old) => dot(old.inward, face.inward) > 0.99)
+      .sort((a, b) => far(a, face) - far(b, face))[0]
+  return standing.get((same ?? before.faces[0]!).key)!
+}
+const middle = (face: RoomFace): Point => [
+  (face.from[0] + face.to[0]) / 2,
+  (face.from[1] + face.to[1]) / 2,
+]
+const far = (a: RoomFace, b: RoomFace) => Math.hypot(...less(middle(a), middle(b)))
+
+/** The new wall that takes over a door, window or picture: the stretch it falls in on the same main wall. */
+function hostFor(
+  after: RoomOutline,
+  lines: Map<string, Line>,
+  wall: MainWall,
+  spot: Point,
+  clear: number,
+  about: { what: string; wall: string; opening: boolean },
+): Line {
+  const own = after.faces.filter((face) => face.wall === wall)
+  const stretches = (own.length ? own : after.faces).filter(isStretch)
+  const beyond = (face: RoomFace) => {
+    const reach = less(face.to, face.from)
+    const dir: Point = [reach[0] / face.length, reach[1] / face.length]
+    const at = dot(less(spot, face.from), dir)
+    const across = own.length ? 0 : Math.abs(dot(less(spot, face.from), face.inward))
+    return Math.max(clear - at, at + clear - face.length, 0) + across
+  }
+  const best = [...stretches].sort((a, b) => beyond(a) - beyond(b))[0]
+  if (!best) throw new Error(`There is no ${about.wall} left to hold what is on it.`)
+  // On a wall that still runs its whole way, being off every stretch means standing where the new part goes.
+  if (about.opening && own.length > 1 && beyond(best) > 0.02)
+    throw new Error(
+      `There is a ${about.what} on ${about.wall} where that would go. Move the chimney breast or alcove along, or make it narrower.`,
+    )
+  return lines.get(best.key)!
 }

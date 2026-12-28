@@ -1,6 +1,8 @@
 // The studio's navigation panel: what each slider means and how far it may go.
 // Pure helpers plus a tiny store the camera publishes into, so the panel never touches Three.js.
 
+import { nearestFit, type ShapedRoom } from './room-shape'
+
 export type NavView = {
   /** Turn around the room, radians. */
   azimuth: number
@@ -75,7 +77,7 @@ export function screenMove(azimuth: number, right: number, forward: number, metr
 
 export type FloorItemPose = { x: number; z: number; spin: number }
 export type Footprint = { width: number; depth: number }
-export type RoomBox = { width: number; length: number }
+export type RoomBox = ShapedRoom
 
 const WALL_GAP = 0.02
 
@@ -105,6 +107,14 @@ export function fitFloorItem(
   footprint: Footprint,
   pose: FloorItemPose,
 ): FloorItemPose {
+  if (room.shape) {
+    const half = turnedHalfExtent(footprint, pose.spin)
+    const box = { x: half.x + WALL_GAP, z: half.z + WALL_GAP }
+    // A piece too big to stand anywhere clear of the walls is at least kept in the room.
+    const put = nearestFit(room, box, pose) ??
+      nearestFit(room, { x: 0, z: 0 }, pose) ?? { x: 0, z: 0 }
+    return { spin: pose.spin, x: put.x, z: put.z }
+  }
   const limits = floorItemLimits(room, footprint, pose.spin)
   return {
     spin: pose.spin,

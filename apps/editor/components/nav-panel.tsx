@@ -3,11 +3,12 @@
 import {
   type AnyNode,
   type AnyNodeId,
+  getCatalogMaterialById,
   isApplyingRemoteSceneChange,
   runWithoutNodeWriteLock,
   useScene,
 } from '@pascal-app/core'
-import { useInteractionScope } from '@pascal-app/editor'
+import { useEditor, useInteractionScope } from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
 import {
   ArrowDown,
@@ -655,17 +656,56 @@ export function NavPanel({ room }: { room: RoomInfo }) {
   const selected = useScene((state) =>
     selectedId ? (state.nodes[selectedId as AnyNodeId] as AnyNode | undefined) : undefined,
   )
+  /** What is in hand, and stays in hand when the menu folds away; null when nothing is. */
+  const inHand = useEditor((state) => {
+    if (state.mode === 'build' && state.tool) return `Placing: ${state.tool.replaceAll('-', ' ')}`
+    if (state.mode !== 'material-paint') return null
+    const id = state.activePaintMaterial?.materialPreset?.replace(/^library:/, '')
+    const colour = getCatalogMaterialById(id)?.label
+    return colour ? `Painting: ${colour}` : 'Painting'
+  })
+  // Opening another tab is as good as pressing Done.
+  useEffect(
+    () =>
+      useEditor.subscribe((state, before) => {
+        if (
+          state.activeSidebarPanel !== before.activeSidebarPanel &&
+          state.activeSidebarPanel !== 'paint' &&
+          state.mode === 'material-paint'
+        )
+          state.setMode('select')
+      }),
+    [],
+  )
   const label = movingLabel(selected as { type: string; name?: string | null } | undefined)
   return (
     <>
-      <div
-        aria-live="polite"
-        className={`dark pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-full px-3 py-1 font-medium text-xs shadow-lg backdrop-blur-md ${
-          label.kind === 'item' ? 'bg-[#b69a65]/90 text-[#20211f]' : 'bg-zinc-950/60 text-zinc-100'
-        }`}
-      >
-        {label.text}
-      </div>
+      {inHand ? (
+        <div
+          aria-live="polite"
+          className="dark pointer-events-auto absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-[#b69a65]/90 py-1 pr-1 pl-3 font-medium text-[#20211f] text-xs shadow-lg backdrop-blur-md"
+        >
+          {inHand}
+          <button
+            className="rounded-full bg-[#20211f] px-2.5 py-0.5 text-[#f5f1e8] hover:bg-black"
+            onClick={() => useEditor.getState().setMode('select')}
+            type="button"
+          >
+            Done
+          </button>
+        </div>
+      ) : (
+        <div
+          aria-live="polite"
+          className={`dark pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-full px-3 py-1 font-medium text-xs shadow-lg backdrop-blur-md ${
+            label.kind === 'item'
+              ? 'bg-[#b69a65]/90 text-[#20211f]'
+              : 'bg-zinc-950/60 text-zinc-100'
+          }`}
+        >
+          {label.text}
+        </div>
+      )}
       <SelfHiding picked={selectedId}>
         <h3 className="font-semibold text-xs">
           {label.kind === 'item' ? 'Move item' : 'Move view'}

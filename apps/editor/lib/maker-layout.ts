@@ -123,8 +123,7 @@ export function cropFor(
   const actual = picture.width / picture.height
   const w = Math.min(1, wanted / actual) / view.zoom
   const h = Math.min(1, actual / wanted) / view.zoom
-  const hold = (middle: number, size: number) =>
-    Math.min(1 - size, Math.max(0, middle - size / 2))
+  const hold = (middle: number, size: number) => Math.min(1 - size, Math.max(0, middle - size / 2))
   return { x: hold(view.x, w), y: hold(view.y, h), w, h }
 }
 
@@ -139,7 +138,7 @@ const box = z.object({
 export const designSpec = z
   .object({
     sceneId: z.string().regex(/^[a-z0-9-]{1,64}$/),
-    wall: z.number().int().min(0).max(3),
+    wall: z.number().int().min(0).max(39),
     /** Where the design sits on the wall, from its left edge and the floor. */
     place: z.object({ x: z.number().min(0).max(20), y: z.number().min(0).max(6) }),
     area: z.object({ w: z.number().min(0.1).max(20), h: z.number().min(0.1).max(6) }),
@@ -217,6 +216,7 @@ export const previewUrl = (id: string, style: DesignStyle) =>
 export function styleFacts(style: DesignStyle, made: StyleResult): string {
   if (style === 'mural') return `${made.panels} panels`
   if (style === 'tiles') return `${made.tiles} tiles, ${made.cut} cut`
-  if (style === 'mosaic') return `${made.pieces?.toLocaleString('en-GB')} pieces, ${made.colours} colours`
+  if (style === 'mosaic')
+    return `${made.pieces?.toLocaleString('en-GB')} pieces, ${made.colours} colours`
   return 'One full-size print'
 }

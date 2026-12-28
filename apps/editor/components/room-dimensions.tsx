@@ -3,30 +3,45 @@
 import {
   type AnyNode,
   type AnyNodeId,
+  generateId,
   runAsSingleSceneHistoryStep,
   runWithoutNodeWriteLock,
   useScene,
+  WallNode,
 } from '@pascal-app/core'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { VIEW_EVENT } from '@/components/customer-camera'
-import type { RoomInfo } from '@/lib/property-rooms'
+import { type RoomInfo, roomInfo } from '@/lib/property-rooms'
 import { roomLevelId } from '@/lib/room-level'
-import { parseRoomDims, planRoomResize, ROOM_LIMITS, type RoomDims } from '@/lib/room-resize'
+import {
+  parseRoomDims,
+  planRoomResize,
+  ROOM_LIMITS,
+  type RoomDims,
+  type RoomSize,
+} from '@/lib/room-resize'
+import {
+  type Corner,
+  type Feature,
+  MAX_FEATURES,
+  type MainWall,
+  roomOutline,
+  type RoomShape,
+  shapeProblem,
+} from '@/lib/room-shape'
 
-/** The room's size as the scene holds it now, so an undo or a remote change is followed too. */
+/** The room's size and shape as the scene holds them now, so an undo or a remote change is followed too. */
 export function useLiveRoom(initial: RoomInfo | undefined): RoomInfo | undefined {
   const stored = useScene((state) => {
     const site = state.nodes[state.rootNodeIds[0] as AnyNodeId]
-    const room = (site?.metadata as { propertyRoom?: Partial<RoomInfo> } | undefined)?.propertyRoom
-    return room ? `${room.width}|${room.length}|${room.height}` : null
+    const room = (site?.metadata as { propertyRoom?: unknown } | undefined)?.propertyRoom
+    return room ? JSON.stringify(room) : null
   })
   return useMemo(() => {
     if (!initial || !stored) return initial
-    const [width, length, height] = stored.split('|').map(Number)
-    return Number.isFinite(width! + length! + height!)
-      ? { ...initial, width: width!, length: length!, height: height! }
-      : initial
+    const room = roomInfo.safeParse(JSON.parse(stored))
+    return room.success ? { ...room.data, number: initial.number } : initial
   }, [stored, initial])
 }
 
@@ -35,16 +50,25 @@ function applyResize(current: RoomDims, next: RoomDims) {
   const siteId = rootNodeIds[0]
   const levelId = roomLevelId(nodes as never)
   if (!siteId || !levelId) throw new Error('The room is not loaded yet.')
-  const writes = planRoomResize({
+  const { update, create, remove } = planRoomResize({
     nodes: nodes as never,
     siteId,
     levelId,
     current,
     next,
+    newId: () => generateId('wall'),
   })
   runAsSingleSceneHistoryStep(useScene, () =>
+    // All in one: with old and new walls standing together Pascal would see two rooms.
     runWithoutNodeWriteLock(() =>
-      useScene.getState().updateNodes(writes as { id: AnyNodeId; data: Partial<AnyNode> }[]),
+      useScene.getState().applyNodeChanges({
+        create: create.map((wall) => ({
+          node: WallNode.parse(wall),
+          parentId: levelId as AnyNodeId,
+        })),
+        update: update as { id: AnyNodeId; data: Partial<AnyNode> }[],
+        delete: remove as AnyNodeId[],
+      }),
     ),
   )
 }
@@ -55,13 +79,163 @@ const FIELDS = [
   { key: 'height', label: 'Ceiling height' },
 ] as const
 
+const INPUT =
+  'w-20 rounded-lg border border-input bg-background px-2 py-1.5 text-right text-sm disabled:opacity-50'
+const CHOICE =
+  'rounded-lg border border-border px-3 py-1.5 font-medium text-xs hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground'
+const CORNER_NAMES: Record<Corner, string> = {
+  nw: 'Top left',
+  ne: 'Top right',
+  se: 'Bottom right',
+  sw: 'Bottom left',
+}
+
+/** In reading order, as they lie on the plan. */
+const PLAN_CORNERS = ['nw', 'ne', 'sw', 'se'] as const
+
+/** What is typed, before it is known to be numbers. */
+type Draft = Record<keyof RoomSize, string> & {
+  cut: { corner: Corner; width: string; length: string } | null
+  features: (Pick<Feature, 'id' | 'kind' | 'wall'> & Record<'from' | 'width' | 'depth', string>)[]
+}
+
+const draftOf = ({ width, length, height, shape }: RoomInfo): Draft => ({
+  width: String(width),
+  length: String(length),
+  height: String(height),
+  cut: shape?.cut
+    ? {
+        corner: shape.cut.corner,
+        width: String(shape.cut.width),
+        length: String(shape.cut.length),
+      }
+    : null,
+  features: (shape?.features ?? []).map((one) => ({
+    ...one,
+    from: String(one.from),
+    width: String(one.width),
+    depth: String(one.depth),
+  })),
+})
+
+function readDraft(draft: Draft): { ok: true; dims: RoomDims } | { ok: false; error: string } {
+  const size = parseRoomDims(draft)
+  if (!size.ok) return size
+  const number = (text: string) => {
+    const value = Number(text.trim().replace(',', '.'))
+    return text.trim() === '' || !Number.isFinite(value)
+      ? Number.NaN
+      : Math.round(value * 100) / 100
+  }
+  const shape: RoomShape = {}
+  if (draft.cut) {
+    const cut = { ...draft.cut, width: number(draft.cut.width), length: number(draft.cut.length) }
+    if (!(cut.width > 0 && cut.length > 0))
+      return { ok: false, error: 'Give the missing corner a width and a length in metres.' }
+    shape.cut = cut
+  }
+  if (draft.features.length) {
+    shape.features = draft.features.map((one) => ({
+      ...one,
+      from: number(one.from),
+      width: number(one.width),
+      depth: number(one.depth),
+    }))
+    for (const one of shape.features) {
+      const what = one.kind === 'chimney' ? 'chimney breast' : 'alcove'
+      if (!(one.width > 0 && one.depth > 0))
+        return { ok: false, error: `Give the ${what} a width and a depth in metres.` }
+      if (!(one.from >= 0))
+        return { ok: false, error: `Say how far the ${what} is from the left end of its wall.` }
+    }
+  }
+  const dims: RoomDims = { ...size.dims, ...(shape.cut || shape.features ? { shape } : {}) }
+  const problem = shapeProblem(dims)
+  return problem ? { ok: false, error: problem } : { ok: true, dims }
+}
+
+/** The room from above, with its walls numbered, redrawn as the sizes are typed. */
+function Plan({ dims }: { dims: RoomDims }) {
+  const { polygon, sides, bounds, area } = roomOutline(dims)
+  const wide = bounds.maxX - bounds.minX
+  const deep = bounds.maxZ - bounds.minZ
+  const unit = Math.max(wide, deep) / 100
+  const edge = unit * 11
+  return (
+    <figure>
+      <svg
+        aria-label="The room from above"
+        className="h-56 w-full"
+        role="img"
+        viewBox={`${bounds.minX - edge} ${bounds.minZ - edge} ${wide + edge * 2} ${deep + edge * 2}`}
+      >
+        <polygon
+          className="fill-background stroke-foreground"
+          points={polygon.map((p) => p.join(',')).join(' ')}
+          strokeLinejoin="miter"
+          strokeWidth={unit * 1.6}
+        />
+        {sides.map(({ id, name, from, to, inward }) => (
+          <text
+            className="fill-muted-foreground"
+            dominantBaseline="middle"
+            fontSize={unit * 6}
+            key={id}
+            textAnchor="middle"
+            x={(from[0] + to[0]) / 2 - inward[0] * unit * 6}
+            y={(from[1] + to[1]) / 2 - inward[1] * unit * 6}
+          >
+            {name.replace('Wall ', '')}
+          </text>
+        ))}
+      </svg>
+      <figcaption className="text-center text-muted-foreground text-xs">
+        From above. Floor {area.toFixed(1)} m².
+      </figcaption>
+    </figure>
+  )
+}
+
+function Metres({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <label className="flex items-center justify-between gap-3 text-xs">
+      <span>{label}</span>
+      <span className="flex items-center gap-1.5">
+        <input
+          aria-label={`${label} in metres`}
+          className={INPUT}
+          inputMode="decimal"
+          onChange={(event) => onChange(event.target.value)}
+          value={value}
+        />
+        <span className="w-3 text-muted-foreground">m</span>
+      </span>
+    </label>
+  )
+}
+
 function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
-  const [values, setValues] = useState<Record<keyof RoomDims, string>>({
-    length: String(room.length),
-    width: String(room.width),
-    height: String(room.height),
-  })
-  const [error, setError] = useState<string | null>(null)
+  const [draft, setDraft] = useState(() => draftOf(room))
+  const [refused, setRefused] = useState<string | null>(null)
+  const read = useMemo(() => readDraft(draft), [draft])
+  // While a size is half typed the plan keeps the last one that made sense.
+  const [shown, setShown] = useState<RoomDims>(room)
+  useEffect(() => {
+    if (read.ok) setShown(read.dims)
+  }, [read])
+  const change = (next: Partial<Draft>) => {
+    setRefused(null)
+    setDraft((old) => ({ ...old, ...next }))
+  }
+  const { sides } = roomOutline(shown)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -71,69 +245,217 @@ function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => vo
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const cutTo = (corner: Corner) =>
+    change({
+      cut: draft.cut
+        ? { ...draft.cut, corner }
+        : {
+            corner,
+            width: (shown.width * 0.4).toFixed(2),
+            length: (shown.length * 0.4).toFixed(2),
+          },
+    })
+  /** In the middle of a wall, no wider than suits it. */
+  const middleOf = (wall: MainWall, wanted: number) => {
+    const side = sides.find((one) => one.id === wall) ?? sides[0]!
+    const length = Math.hypot(side.to[0] - side.from[0], side.to[1] - side.from[1])
+    const width = Math.min(wanted, length * 0.6)
+    return { wall: side.id, from: ((length - width) / 2).toFixed(2), width: width.toFixed(2) }
+  }
+  const add = (kind: Feature['kind']) => {
+    const taken = new Set(draft.features.map((one) => one.wall))
+    const wall = (sides.find((one) => !taken.has(one.id)) ?? sides[0]!).id
+    const ids = new Set(draft.features.map((one) => one.id))
+    let number = 1
+    while (ids.has(`f${number}`)) number++
+    change({
+      features: [
+        ...draft.features,
+        {
+          id: `f${number}`,
+          kind,
+          ...middleOf(wall, kind === 'chimney' ? 1.4 : 1),
+          depth: kind === 'chimney' ? '0.35' : '0.3',
+        },
+      ],
+    })
+  }
+  const edit = (id: string, next: Partial<Draft['features'][number]>) =>
+    change({ features: draft.features.map((one) => (one.id === id ? { ...one, ...next } : one)) })
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const parsed = parseRoomDims(values)
-    if (!parsed.ok) {
-      setError(parsed.error)
-      return
-    }
+    if (!read.ok) return
     try {
-      applyResize(room, parsed.dims)
+      applyResize(room, read.dims)
       // Frame the whole room again: it is a different size now.
       window.dispatchEvent(new CustomEvent(VIEW_EVENT, { detail: 'room' }))
       onClose()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The room could not be resized.')
+      setRefused(caught instanceof Error ? caught.message : 'The room could not be changed.')
     }
   }
+  const error = refused ?? (read.ok ? null : read.error)
 
   return createPortal(
     <div
-      className="dark fixed inset-0 z-[200] flex items-center justify-center bg-black/50"
+      className="dark fixed inset-0 z-[200] flex bg-black/50 p-3"
       onPointerDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <form
-        aria-label="Room dimensions"
-        className="w-80 rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl"
+        aria-label="Room shape and size"
+        className="m-auto flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
         onSubmit={submit}
       >
-        <h2 className="font-semibold text-sm">Room dimensions</h2>
-        <p className="mt-1 text-muted-foreground text-xs">
-          Inside measurements, in metres. Furniture outside the new walls moves back in.
-        </p>
-        <div className="mt-4 flex flex-col gap-3">
-          {FIELDS.map(({ key, label }) => (
-            <label className="flex items-center justify-between gap-3 text-xs" key={key}>
-              <span>{label}</span>
-              <span className="flex items-center gap-1.5">
-                <input
-                  aria-label={`${label} in metres`}
-                  className="w-24 rounded-lg border border-input bg-background px-2 py-1.5 text-right text-sm"
-                  inputMode="decimal"
-                  onChange={(event) => {
-                    setError(null)
-                    setValues((previous) => ({ ...previous, [key]: event.target.value }))
-                  }}
-                  value={values[key]}
-                />
-                <span className="w-3 text-muted-foreground">m</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <p className="mt-2 text-muted-foreground text-xs">
-          Length and width {ROOM_LIMITS.width.min}–{ROOM_LIMITS.width.max} m, ceiling{' '}
-          {ROOM_LIMITS.height.min}–{ROOM_LIMITS.height.max} m.
-        </p>
-        {error && (
-          <p className="mt-2 font-medium text-destructive text-xs" role="alert">
-            {error}
+        <header className="border-border border-b px-5 py-3">
+          <h2 className="font-semibold text-sm">Room shape and size</h2>
+          <p className="mt-0.5 text-muted-foreground text-xs">
+            Inside measurements, in metres. Furniture outside the new walls moves back in.
           </p>
-        )}
-        <div className="mt-4 flex justify-end gap-2">
+        </header>
+        <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto p-5 sm:grid-cols-2">
+          <div className="sm:sticky sm:top-0 sm:self-start">
+            <Plan dims={shown} />
+          </div>
+          <div className="flex flex-col gap-5">
+            <section className="flex flex-col gap-2">
+              <div className="flex gap-2">
+                <button
+                  aria-pressed={!draft.cut}
+                  className={CHOICE}
+                  onClick={() =>
+                    change({
+                      cut: null,
+                      features: draft.features.filter((one) => !one.wall.startsWith('x')),
+                    })
+                  }
+                  type="button"
+                >
+                  Rectangle
+                </button>
+                <button
+                  aria-pressed={Boolean(draft.cut)}
+                  className={CHOICE}
+                  onClick={() => !draft.cut && cutTo('ne')}
+                  type="button"
+                >
+                  L-shape
+                </button>
+              </div>
+              {FIELDS.map(({ key, label }) => (
+                <Metres
+                  key={key}
+                  label={draft.cut && key !== 'height' ? `Longest ${label.toLowerCase()}` : label}
+                  onChange={(value) => change({ [key]: value })}
+                  value={draft[key]}
+                />
+              ))}
+              <p className="text-muted-foreground text-xs">
+                Length and width {ROOM_LIMITS.width.min}–{ROOM_LIMITS.width.max} m, ceiling{' '}
+                {ROOM_LIMITS.height.min}–{ROOM_LIMITS.height.max} m.
+              </p>
+            </section>
+            {draft.cut && (
+              <section className="flex flex-col gap-2">
+                <h3 className="font-medium text-xs">Missing corner</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {PLAN_CORNERS.map((corner) => (
+                    <button
+                      aria-pressed={draft.cut?.corner === corner}
+                      className={CHOICE}
+                      key={corner}
+                      onClick={() => cutTo(corner)}
+                      type="button"
+                    >
+                      {CORNER_NAMES[corner]}
+                    </button>
+                  ))}
+                </div>
+                <Metres
+                  label="Across"
+                  onChange={(width) => change({ cut: { ...draft.cut!, width } })}
+                  value={draft.cut.width}
+                />
+                <Metres
+                  label="Down"
+                  onChange={(length) => change({ cut: { ...draft.cut!, length } })}
+                  value={draft.cut.length}
+                />
+              </section>
+            )}
+            {draft.features.map((one) => (
+              <section
+                aria-label={one.kind === 'chimney' ? 'Chimney breast' : 'Alcove'}
+                className="flex flex-col gap-2"
+                key={one.id}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="font-medium text-xs">
+                    {one.kind === 'chimney' ? 'Chimney breast' : 'Alcove'}
+                  </h3>
+                  <button
+                    className="rounded px-1.5 py-0.5 text-muted-foreground text-xs hover:bg-accent hover:text-foreground"
+                    onClick={() =>
+                      change({ features: draft.features.filter((other) => other.id !== one.id) })
+                    }
+                    type="button"
+                  >
+                    Remove
+                  </button>
+                </div>
+                <label className="flex items-center justify-between gap-3 text-xs">
+                  <span>On</span>
+                  <select
+                    className="w-28 rounded-lg border border-input bg-background px-2 py-1.5 text-sm"
+                    onChange={(event) =>
+                      edit(one.id, middleOf(event.target.value as MainWall, Number(one.width) || 1))
+                    }
+                    value={one.wall}
+                  >
+                    {sides.map((side) => (
+                      <option key={side.id} value={side.id}>
+                        {side.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Metres
+                  label="Width"
+                  onChange={(width) => edit(one.id, { width })}
+                  value={one.width}
+                />
+                <Metres
+                  label={one.kind === 'chimney' ? 'Comes forward' : 'Goes back'}
+                  onChange={(depth) => edit(one.id, { depth })}
+                  value={one.depth}
+                />
+                <Metres
+                  label="From the left end, facing it"
+                  onChange={(from) => edit(one.id, { from })}
+                  value={one.from}
+                />
+              </section>
+            ))}
+            {draft.features.length < MAX_FEATURES && (
+              <div className="flex flex-wrap gap-2">
+                <button className={CHOICE} onClick={() => add('chimney')} type="button">
+                  Add chimney breast
+                </button>
+                <button className={CHOICE} onClick={() => add('alcove')} type="button">
+                  Add alcove
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-border border-t px-5 py-3">
+          {error && (
+            <p className="mr-auto font-medium text-destructive text-xs" role="alert">
+              {error}
+            </p>
+          )}
           <button
             className="rounded-lg border border-border px-3 py-1.5 font-medium text-xs hover:bg-accent"
             onClick={onClose}
@@ -142,12 +464,13 @@ function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => vo
             Cancel
           </button>
           <button
-            className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground text-xs hover:bg-primary/90"
+            className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50"
+            disabled={!read.ok}
             type="submit"
           >
             Apply
           </button>
-        </div>
+        </footer>
       </form>
     </div>,
     document.body,
@@ -163,7 +486,7 @@ export function RoomDimensionsButton({ room }: { room: RoomInfo }) {
         onClick={() => setOpen(true)}
         type="button"
       >
-        Edit room dimensions
+        Room shape and size
       </button>
       {open && <DimensionsDialog onClose={() => setOpen(false)} room={room} />}
     </>

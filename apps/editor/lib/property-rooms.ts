@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAX_ROOMS_PER_PROPERTY, propertyName } from './property-admin'
+import { roomOutline, roomShape } from './room-shape'
 
 const dimension = z.number().finite().positive()
 export const propertyInput = z.object({
@@ -14,6 +15,8 @@ export const roomInfo = z.object({
   length: dimension,
   height: dimension,
   number: z.number().int().positive(),
+  /** Missing for a plain rectangle. */
+  shape: roomShape.optional(),
 })
 export type RoomInfo = z.infer<typeof roomInfo>
 
@@ -30,18 +33,25 @@ export function orbitView({ width, length, height }: RoomInfo) {
   }
 }
 
-// Square-on to one wall (0 north, 1 east, 2 south, 3 west), from the room side, whole wall in frame.
+// Square-on to one of the main walls (0 is Wall 1), from the room side, whole wall in frame.
 export function wallView(room: RoomInfo, index: number, fovDegrees: number, aspect: number) {
-  const { width, length, height } = room
-  const sides = [
-    { at: [0, -length / 2], inward: [0, 1], span: width },
-    { at: [width / 2, 0], inward: [-1, 0], span: length },
-    { at: [0, length / 2], inward: [0, -1], span: width },
-    { at: [-width / 2, 0], inward: [1, 0], span: length },
-  ] as const
-  const side = sides[index % 4]!
+  const { height } = room
+  const { sides } = roomOutline(room)
+  const { from, to, inward } = sides[index % sides.length]!
+  const side = {
+    at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
+    inward,
+    span: Math.hypot(to[0] - from[0], to[1] - from[1]),
+  } as const
   const tan = Math.tan((fovDegrees * Math.PI) / 360)
-  const distance = Math.max(height / 2 / tan, side.span / 2 / (tan * aspect)) * 1.15
+  // Step back as far as a chimney breast comes forward, or its top would be out of frame.
+  const forward = Math.max(
+    0,
+    ...(room.shape?.features ?? [])
+      .filter((one) => one.wall === sides[index % sides.length]!.id && one.kind === 'chimney')
+      .map((one) => one.depth),
+  )
+  const distance = Math.max(height / 2 / tan, side.span / 2 / (tan * aspect)) * 1.15 + forward
   const target = { x: side.at[0], y: height * 0.5, z: side.at[1] }
   return {
     target,

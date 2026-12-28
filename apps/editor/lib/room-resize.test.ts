@@ -12,6 +12,9 @@ const walls = [
   ['wall_w', [-x, z], [-x, -z]],
 ] as const
 
+let made = 0
+const newId = () => `wall_new${++made}`
+
 function scene(extra: Record<string, unknown>[] = []) {
   const nodes: Record<string, Record<string, unknown> & { id: string; type: string }> = {
     site_1: {
@@ -28,7 +31,14 @@ function scene(extra: Record<string, unknown>[] = []) {
 }
 
 const plan = (next: RoomDims, extra: Record<string, unknown>[] = []) =>
-  planRoomResize({ nodes: scene(extra), siteId: 'site_1', levelId: 'level_1', current, next })
+  planRoomResize({
+    nodes: scene(extra),
+    siteId: 'site_1',
+    levelId: 'level_1',
+    current,
+    next,
+    newId,
+  }).update
 const write = (writes: ReturnType<typeof plan>, id: string) => writes.find((w) => w.id === id)?.data
 
 describe('resizing a rectangular room', () => {
@@ -49,7 +59,8 @@ describe('resizing a rectangular room', () => {
       levelId: 'level_1',
       current,
       next: { width: 6, length: 3, height: 2.4 },
-    })
+      newId,
+    }).update
     expect(write(writes, 'wall_n')).toMatchObject({ start: [3.05, -1.55], end: [-3.05, -1.55] })
   })
 
@@ -109,12 +120,136 @@ describe('resizing a rectangular room', () => {
     expect(write(writes, 'item_on_table')).toBeUndefined()
   })
 
-  test('a room that is not a plain rectangle is refused', () => {
+  test('a room whose walls were changed by hand is refused', () => {
     const nodes = scene()
     nodes.wall_n = { ...nodes.wall_n!, end: [x, -z + 1] }
     expect(() =>
-      planRoomResize({ nodes, siteId: 'site_1', levelId: 'level_1', current, next: current }),
-    ).toThrow('plain rectangle')
+      planRoomResize({
+        nodes,
+        siteId: 'site_1',
+        levelId: 'level_1',
+        current,
+        next: current,
+        newId,
+      }),
+    ).toThrow('changed by hand')
+  })
+})
+
+describe('changing the shape', () => {
+  const chimney = {
+    id: 'c1',
+    kind: 'chimney',
+    wall: 'n',
+    from: 1.2,
+    width: 1.6,
+    depth: 0.4,
+  } as const
+  const withChimney: RoomDims = { ...current, shape: { features: [chimney] } }
+  const paint = { slots: { interior: 'library:blue' }, faceRegions: [{ id: 'r' }] }
+  const change = (
+    next: RoomDims,
+    extra: Record<string, unknown>[] = [],
+    nodes = scene(extra),
+    from = current,
+  ) => planRoomResize({ nodes, siteId: 'site_1', levelId: 'level_1', current: from, next, newId })
+  /** The scene after a plan, as the editor would hold it. */
+  const after = (nodes: ReturnType<typeof scene>, done: ReturnType<typeof change>) => {
+    const next = structuredClone(nodes)
+    for (const { id, data } of done.update) next[id] = { ...next[id]!, ...data }
+    for (const node of done.create) next[node.id] = node as never
+    for (const id of done.remove) delete next[id]
+    return next
+  }
+  const window = (at: number) => ({
+    id: 'window_1',
+    type: 'window',
+    parentId: 'wall_n',
+    wallId: 'wall_n',
+    width: 0.8,
+    position: [at, 1, 0],
+  })
+
+  test('a chimney breast keeps the wall and adds four, all in its paint', () => {
+    const nodes = scene()
+    nodes.wall_n = { ...nodes.wall_n!, ...paint }
+    const done = change(withChimney, [], nodes)
+    expect(done.remove).toEqual([])
+    expect(done.create.map((wall) => wall.name)).toEqual([
+      'Wall 1, chimney breast, left side',
+      'Wall 1, chimney breast, front',
+      'Wall 1, chimney breast, right side',
+      'Wall 1, right alcove',
+    ])
+    for (const wall of done.create) expect(wall.slots).toEqual(paint.slots)
+    expect(write(done.update, 'wall_n')).toMatchObject({
+      start: [-x, -z],
+      faceRegions: [],
+      name: 'Wall 1, left alcove',
+    })
+    expect(write(done.update, 'wall_e')?.faceRegions).toBeUndefined()
+  })
+
+  test('taking it away again gives back the plain room', () => {
+    const nodes = after(scene(), change(withChimney))
+    const back = change(current, [], nodes, withChimney)
+    expect(back.remove).toHaveLength(4)
+    expect(back.create).toEqual([])
+    const plain = after(nodes, back)
+    expect(plain.wall_n).toMatchObject({ start: [-x, -z], end: [x, -z] })
+    expect((plain.site_1!.metadata as any).propertyRoom).toEqual({ ...current, number: 2 })
+  })
+
+  test('a window beside it stays where it is, on the wall it is now on', () => {
+    const left = change(withChimney, [window(0.6)])
+    expect(write(left.update, 'window_1')).toBeUndefined()
+    const right = change(withChimney, [window(3.5)])
+    const alcove = right.create.find((wall) => wall.name === 'Wall 1, right alcove')!
+    const moved = write(right.update, 'window_1')!
+    expect(moved).toMatchObject({ parentId: alcove.id, wallId: alcove.id })
+    // Still 3.5 m along the old wall's line.
+    expect((alcove.start as number[])[0]! + (moved.position as number[])[0]!).toBeCloseTo(-x + 3.5)
+  })
+
+  test('a window where it would go stops it, in plain words', () => {
+    expect(() => change(withChimney, [window(2)])).toThrow('There is a window on Wall 1')
+  })
+
+  test('a picture where it goes slides along instead', () => {
+    const picture = {
+      id: 'item_1',
+      type: 'item',
+      parentId: 'wall_n',
+      position: [2, 1, 0],
+      wallT: 0.5,
+      asset: { attachTo: 'wall-side', dimensions: [0.5, 0.5, 0.05] },
+    }
+    const done = change(withChimney, [picture])
+    expect(write(done.update, 'item_1')).toBeDefined()
+  })
+
+  test('an L moves furniture out of the missing corner and keeps both cut walls to themselves', () => {
+    const chair = {
+      id: 'item_c',
+      type: 'item',
+      parentId: 'level_1',
+      position: [1.5, 0, 2],
+      rotation: [0, 0, 0],
+      asset: { dimensions: [0.6, 1, 0.6] },
+    }
+    const done = change({ ...current, shape: { cut: { corner: 'se', width: 1.5, length: 2 } } }, [
+      chair,
+    ])
+    expect(done.create.map((wall) => wall.name)).toEqual(['Wall 3', 'Wall 4'])
+    const [cx, , cz] = write(done.update, 'item_c')!.position as number[]
+    expect(cx! < 0.5 || cz! < 0.5).toBe(true)
+    expect(write(done.update, 'wall_s')).toMatchObject({ name: 'Wall 5' })
+  })
+
+  test('an impossible shape is refused before anything is written', () => {
+    expect(() => change({ ...current, shape: { features: [{ ...chimney, from: 3.5 }] } })).toThrow(
+      'does not fit',
+    )
   })
 })
 

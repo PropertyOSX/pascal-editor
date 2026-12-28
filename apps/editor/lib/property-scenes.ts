@@ -14,6 +14,9 @@ import type { SceneOperations } from '@pascal-app/mcp/operations'
 import { apiGraphSchema } from './graph-schema'
 import { propertyInput, type RoomInfo, roomInfo } from './property-rooms'
 import { STARTER_FLOOR } from './room-reset'
+import { wallLines } from './room-shape'
+
+const WALL_THICKNESS = 0.1
 
 export function blankRoom(input: RoomInfo) {
   const info = roomInfo.parse(input)
@@ -25,21 +28,14 @@ export function blankRoom(input: RoomInfo) {
   site.children = [building.id]
   building.children = [level.id]
   building.groundLevelId = level.id
-  // Wall axes sit half a wall outside the measured clear dimensions.
-  const x = info.width / 2 + 0.05,
-    z = info.length / 2 + 0.05
-  const corners = [
-    [-x, -z],
-    [x, -z],
-    [x, z],
-    [-x, z],
-  ]
-  const walls = corners.map((start, i) =>
+  const walls = wallLines(info, WALL_THICKNESS).map(({ face, start, end }) =>
     WallNode.parse({
       parentId: level.id,
+      name: face.name,
+      metadata: { roomFace: face.key },
       start,
-      end: corners[(i + 1) % 4],
-      thickness: 0.1,
+      end,
+      thickness: WALL_THICKNESS,
       height: plane,
     }),
   )
