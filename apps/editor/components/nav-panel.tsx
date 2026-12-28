@@ -21,7 +21,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import {
   alongWall,
   DEFAULT_STEP,
@@ -42,6 +49,8 @@ import type { RoomInfo } from '@/lib/property-rooms'
 
 const HOLD_DELAY_MS = 380
 const HOLD_REPEAT_MS = 90
+const TUCK_AFTER_OPENING_MS = 5000
+const TUCK_AFTER_USE_MS = 3000
 
 /** One click is one step; holding the button repeats it. */
 function StepButton({
@@ -541,6 +550,104 @@ function ItemControls({
   )
 }
 
+/**
+ * The panel tucks itself away, leaving a label. Pointing at, tapping or tabbing to the label brings it
+ * back, and so does picking an item; it stays while it is pointed at or used from the keyboard.
+ */
+function SelfHiding({ picked, children }: { picked: string | undefined; children: ReactNode }) {
+  const [open, setOpen] = useState(true)
+  const panel = useRef<HTMLDivElement>(null)
+  const label = useRef<HTMLButtonElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const openedAt = useRef(0)
+  const byKeyboard = useRef(false)
+  const tuck = useCallback(() => {
+    clearTimeout(timer.current)
+    const hadFocus = panel.current?.contains(document.activeElement)
+    setOpen(false)
+    if (hadFocus) requestAnimationFrame(() => label.current?.focus({ preventScroll: true }))
+  }, [])
+  const tuckLater = useCallback(
+    (wait = TUCK_AFTER_USE_MS) => {
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => {
+        const inUse =
+          panel.current?.matches(':hover') ||
+          label.current?.matches(':hover') ||
+          (byKeyboard.current && panel.current?.contains(document.activeElement))
+        if (inUse) tuckLater()
+        else tuck()
+      }, wait)
+    },
+    [tuck],
+  )
+  const show = () => {
+    if (!open) openedAt.current = performance.now()
+    setOpen(true)
+    tuckLater()
+  }
+  // The label stays underneath, unseen, so that a mouse resting on the very edge keeps the panel open.
+  // The panel opens under the pointer, so a press meant for the label must not also move the view.
+  const guard = (event: { stopPropagation: () => void }) => {
+    if (performance.now() - openedAt.current < 400) event.stopPropagation()
+    tuckLater()
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: picking another item must open it again
+  useEffect(() => {
+    setOpen(true)
+    tuckLater(TUCK_AFTER_OPENING_MS)
+    return () => clearTimeout(timer.current)
+  }, [picked, tuckLater])
+  useEffect(() => {
+    const onPress = (event: PointerEvent) => {
+      if (event.target instanceof HTMLCanvasElement) tuck()
+    }
+    window.addEventListener('pointerdown', onPress, true)
+    return () => window.removeEventListener('pointerdown', onPress, true)
+  }, [tuck])
+  return (
+    <>
+      <button
+        aria-expanded={open}
+        className={`dark pointer-events-auto absolute right-3 bottom-6 z-30 min-h-10 rounded-xl md:right-auto md:bottom-0 md:left-1/2 md:-translate-x-1/2 md:rounded-b-none bg-zinc-950/70 px-5 font-medium text-xs text-zinc-100 shadow-xl backdrop-blur-md ${
+          open ? 'opacity-0' : ''
+        }`}
+        onClick={(event) => {
+          show()
+          byKeyboard.current = event.detail === 0
+          if (byKeyboard.current)
+            requestAnimationFrame(() => panel.current?.querySelector('button')?.focus())
+        }}
+        onPointerEnter={(event) => event.pointerType === 'mouse' && show()}
+        ref={label}
+        tabIndex={open ? -1 : 0}
+        type="button"
+      >
+        Navigation
+      </button>
+      <div
+        aria-label="Navigation"
+        className={`dark absolute inset-x-2 bottom-14 z-30 flex flex-row md:inset-x-auto md:bottom-4 md:left-1/2 md:max-w-[calc(100%-2rem)] md:-translate-x-1/2 flex-wrap items-end justify-center gap-x-5 gap-y-2 rounded-xl bg-zinc-950/60 px-4 py-3 text-zinc-100 shadow-xl backdrop-blur-md transition-[translate,opacity] duration-200 motion-reduce:transition-none ${
+          open ? 'pointer-events-auto' : 'pointer-events-none translate-y-8 opacity-0'
+        }`}
+        inert={!open}
+        onClickCapture={guard}
+        onKeyDown={() => {
+          byKeyboard.current = true
+        }}
+        onPointerDownCapture={(event) => {
+          byKeyboard.current = false
+          guard(event)
+        }}
+        ref={panel}
+        role="group"
+      >
+        {children}
+      </div>
+    </>
+  )
+}
+
 /** Right-hand buttons: the only way the view, or a selected item, moves. */
 export function NavPanel({ room }: { room: RoomInfo }) {
   const [step, setStep] = useState<StepSize>(DEFAULT_STEP)
@@ -559,11 +666,7 @@ export function NavPanel({ room }: { room: RoomInfo }) {
       >
         {label.text}
       </div>
-      <div
-        aria-label="Navigation"
-        className="dark pointer-events-auto absolute bottom-4 left-1/2 z-30 flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-row flex-wrap items-end justify-center gap-x-5 gap-y-2 rounded-xl bg-zinc-950/60 px-4 py-3 text-zinc-100 shadow-xl backdrop-blur-md"
-        role="group"
-      >
+      <SelfHiding picked={selectedId}>
         <h3 className="font-semibold text-xs">
           {label.kind === 'item' ? 'Move item' : 'Move view'}
         </h3>
@@ -576,7 +679,7 @@ export function NavPanel({ room }: { room: RoomInfo }) {
         {label.kind === 'item' && (
           <p className="text-[10px] text-zinc-400">Click an empty spot to move the view again.</p>
         )}
-      </div>
+      </SelfHiding>
     </>
   )
 }

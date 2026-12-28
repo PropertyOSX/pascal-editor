@@ -133,12 +133,13 @@ function pace(n){
 }
 function frame(n){pace(n);if(anim)anim(n);else if(mode==='house')orbit.update();cull();draw()}
 // The bar of views tucks itself away, leaving its label; pointing at, tapping or tabbing to the label brings it back.
-const bar=document.getElementById('views'),label=document.getElementById('more');let tuck=0,opened=0;
-const later=(wait=3000)=>{clearTimeout(tuck);tuck=setTimeout(()=>bar.matches(':hover')||bar.querySelector(':focus-visible')?later():tucked(true),wait)};
-function tucked(on){if(!on&&document.body.classList.contains('tucked'))opened=performance.now();const inside=bar.contains(document.activeElement);document.body.classList.toggle('tucked',on);if(on&&inside)label.focus({preventScroll:true});label.setAttribute('aria-expanded',String(!on));if(!on)later()}
+const bar=document.getElementById('views'),label=document.getElementById('more');let tuck=0,opened=0;label.tabIndex=-1;
+const later=(wait=3000)=>{clearTimeout(tuck);tuck=setTimeout(()=>bar.matches(':hover')||label.matches(':hover')||bar.querySelector(':focus-visible')?later():tucked(true),wait)};
+function tucked(on){if(!on&&document.body.classList.contains('tucked'))opened=performance.now();const inside=bar.contains(document.activeElement);document.body.classList.toggle('tucked',on);if(on&&inside)label.focus({preventScroll:true});label.setAttribute('aria-expanded',String(!on));label.tabIndex=on?0:-1;if(!on)later()}
 label.onclick=e=>{tucked(false);if(!e.detail)bar.querySelector('button').focus()};
 label.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')tucked(false)});
 c.addEventListener('pointerdown',()=>tucked(true));
+// The label stays underneath, unseen, so that a mouse resting on the very edge keeps the bar open.
 // The bar opens under the pointer, so a click meant for the label must not also choose a view.
 bar.addEventListener('click',e=>{if(e.detail&&performance.now()-opened<400)e.stopPropagation();later()},true);
 

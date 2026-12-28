@@ -522,6 +522,7 @@ function SceneEditor({
         disablePostFx={lightPreview}
         floatingPanels={Boolean(room)}
         levelSelector={!room}
+        toolDock={!room}
         immersive={vr?.session ? vr.immersive : undefined}
         layoutVersion="v2"
         navbarSlot={

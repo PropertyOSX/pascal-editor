@@ -905,3 +905,10 @@ Next: look at a customer's own room made on the live site; fix the weak points a
 
 Branch `propertyos/customer-mode`. Customer request. In `services/photo-render/viewer`, the bar (Whole room, Step inside, Corner 1 to 4) tucks away 5 seconds after opening, 3 seconds after use, or as soon as the room is touched, and leaves a "Navigation" label; pointing at, tapping or tabbing to the label brings it back. It stays while pointed at or while used by keyboard, and a click meant for the label never also picks a view. Part of each page, so rooms made earlier keep the fixed bar. Ships in the render service image only.
 Checks: in Chrome at computer and phone size: hides, opens by hover, tap and keyboard, stays while pointed at, picks a view, hides on touching the room. NOT checked: a real phone, the live site signed in.
+
+## 2026-12-28 - Design screen: the Move view panel hides itself
+
+Branch `propertyos/customer-mode`. The customer meant this panel, not the bar in the 3D room (entry above); the 3D room keeps its own for now. `components/nav-panel.tsx`: the panel tucks away 5 seconds after the room opens, 3 seconds after use, or when the room is pressed, and leaves a "Navigation" label. Pointing at, tapping or tabbing to the label opens it, and so does picking an item. On phones the panel now uses the full width (its top was cut off) and the label sits at the right, clear of the price.
+Pascal's tool bar (select, measure, delete, camera) sat unseen behind the panel in customer rooms. New `toolDock` setting on `Editor`, default on, leaves it out there; the professional editor keeps it. Customers can still delete an item from the buttons over it.
+Also fixed in both: a mouse resting on the very bottom edge would have opened and closed the panel over and over.
+Checks: in a local studio in Chrome at computer and phone size: hides, opens by hover, tap, keyboard and picking an item, stays while in use, a press on the label never moves the view. `customer-nav` tests 17 pass. NOT checked: a real phone, the live site signed in.

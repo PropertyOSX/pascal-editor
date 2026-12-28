@@ -288,6 +288,8 @@ export interface EditorProps {
   floatingPanels?: boolean
   /** Show the floating level list with its add-level buttons (v2, default true). Off for a host with one fixed level. */
   levelSelector?: boolean
+  /** The bar of editing tools over the scene. Off where the host has its own controls there. */
+  toolDock?: boolean
   /**
    * Docked below the node inspector (v2). Hosts mount the "save as preset"
    * affordance here so it reads as part of the inspector surface and shows
@@ -1672,6 +1674,7 @@ function EditorContent({
   viewBar = true,
   floatingPanels,
   levelSelector = true,
+  toolDock = true,
   inspectorFooter,
   multiSelectionFooter,
   viewerSceneSlot,
@@ -2210,7 +2213,8 @@ function EditorContent({
                 <>
                   <SceneRegion>
                     {levelSelector && !(isCaptureMode || stageOverlay) && <FloatingLevelSelector />}
-                    {!(isVersionPreviewMode || isCaptureMode || isStudioMode) &&
+                    {toolDock &&
+                      !(isVersionPreviewMode || isCaptureMode || isStudioMode) &&
                       (dockMenuOnTop ? (
                         // Own row under the toolbar, below the level selector's opening list (z-20).
                         // No transform: the menu's fixed pill must anchor to the scene region.
