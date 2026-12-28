@@ -1090,8 +1090,8 @@ export function takePreviewCameraRestore(): CameraPose | null {
  * (via `noEditing`), so the sculpt tool that would otherwise release the scope
  * on unmount is gone, and a leaked scope is unrecoverable without a reload.
  */
-/** The first material the paint picker shows (Colors → White). */
-const DEFAULT_PAINT_MATERIAL_ID = 'preset-white'
+/** The first material the paint picker shows: the studio's Matt Chalk (apps/editor/lib/studio-paints.ts). */
+const DEFAULT_PAINT_MATERIAL_ID = 'studio-paint-matt-chalk'
 
 function syncBrushModeScope(mode: Mode): void {
   const scope = useInteractionScope.getState()

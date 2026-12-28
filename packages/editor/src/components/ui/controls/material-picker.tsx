@@ -21,8 +21,6 @@ import { MaterialSwatchFill } from './material-swatch-fill'
 import { triggerSFX } from '../../../lib/sfx-bus'
 import { MaterialPreviewDialog } from './material-preview-dialog'
 
-export type { MaterialSourceFilter } from '../../../lib/material-catalog-model'
-
 export type MaterialPickerProps = {
   selectedMaterialPreset?: string
   onSelectMaterialPreset?: (materialPreset: string) => void
@@ -39,8 +37,7 @@ function getCategoryLabel(category: string) {
 }
 
 /**
- * Catalog material picker: a fixed row of category tabs and a source filter row
- * over a scrollable grid of swatches. Scene-material creation lives in the
+ * Catalog material picker: a category menu over a scrollable grid of swatches. Scene-material creation lives in the
  * scene-material section (the host's `+` action); `onCreateMaterialRequest` is
  * the host's entry point for authoring a new *library* material.
  */
@@ -55,9 +52,6 @@ export function MaterialPicker({
   const {
     selectedCategory,
     setSelectedCategory,
-    sourceFilter,
-    setSourceFilter,
-    visibleSourceFilters,
     availableCategories,
     catalogItems,
     select: handleCatalogSelect,
@@ -73,9 +67,7 @@ export function MaterialPicker({
     <div
       className={`flex h-full min-h-0 flex-col gap-2 ${disabled ? 'pointer-events-none opacity-50' : ''}`}
     >
-      {/* Fixed, outside the scroll region: one category menu, then the source
-          filter tabs — underline style, matching the catalog browse surfaces
-          (Items / Rooms / Build / Search). */}
+      {/* Fixed, outside the scroll region: the category menu. */}
       <div className="flex shrink-0 items-center gap-3 border-border border-b">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -107,26 +99,6 @@ export function MaterialPicker({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <div className="ml-auto flex items-center gap-3">
-        {visibleSourceFilters.map((filter) => (
-          <button
-            className={`-mb-px border-b-2 px-0.5 py-1.5 font-medium text-xs transition-colors ${
-              sourceFilter === filter.id
-                ? 'border-foreground text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-            key={filter.id}
-            onClick={() => {
-              triggerSFX('sfx:menu-click')
-              setSourceFilter(filter.id)
-            }}
-            onMouseEnter={() => triggerSFX('sfx:menu-hover')}
-            type="button"
-          >
-            {filter.label}
-          </button>
-        ))}
-        </div>
       </div>
       {/* The only scrolling region. */}
       <div

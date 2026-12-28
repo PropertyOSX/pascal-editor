@@ -5,21 +5,11 @@ import {
   getDynamicLibraryMaterials,
   getLibraryMaterialIdFromRef,
   getLibraryMaterialsVersion,
-  getMaterialsForCategory,
   MATERIAL_CATEGORIES,
-  type MaterialSource,
   subscribeLibraryMaterials,
   toLibraryMaterialRef,
 } from '@pascal-app/core'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-
-export type MaterialSourceFilter = MaterialSource
-const SOURCE_FILTERS: { id: MaterialSourceFilter; label: string }[] = [
-  { id: 'pascal', label: 'Pascal' },
-  { id: 'mine', label: 'Mine' },
-  { id: 'workspace', label: 'Workspace' },
-  { id: 'community', label: 'Community' },
-]
 
 export function useMaterialCatalogModel(
   selectedMaterialPreset?: string,
@@ -28,25 +18,25 @@ export function useMaterialCatalogModel(
   /** Paint mode arms the tab's first material; a finish row only writes on a tile click. */
   selectOnCategoryChange = true,
 ) {
-  const [selectedCategory, setCategory] = useState<(typeof MATERIAL_CATEGORIES)[number]>(
+  const [chosenCategory, setCategory] = useState<(typeof MATERIAL_CATEGORIES)[number]>(
     MATERIAL_CATEGORIES[0],
   )
-  const [sourceFilter, setSourceFilter] = useState<MaterialSourceFilter>('pascal')
   useSyncExternalStore(
     subscribeLibraryMaterials,
     getLibraryMaterialsVersion,
     getLibraryMaterialsVersion,
   )
-  const availableCategories = MATERIAL_CATEGORIES.filter(
-    (category) => getMaterialsForCategory(category).length > 0,
+  // Only what the studio registered (its paints, and Cocoon). Pascal's built-in catalogue is not
+  // offered, but its entries still resolve, so rooms already using one keep it.
+  const offered = getDynamicLibraryMaterials()
+  const availableCategories = MATERIAL_CATEGORIES.filter((category) =>
+    offered.some((item) => item.category === category),
   )
-  const visibleSourceFilters = SOURCE_FILTERS.filter(
-    (filter) =>
-      filter.id !== 'workspace' ||
-      getDynamicLibraryMaterials().some((item) => item.source === 'workspace'),
-  )
+  const selectedCategory = availableCategories.includes(chosenCategory)
+    ? chosenCategory
+    : (availableCategories[0] ?? chosenCategory)
   const itemsFor = (category: typeof selectedCategory) =>
-    getMaterialsForCategory(category).filter((item) => (item.source ?? 'pascal') === sourceFilter)
+    offered.filter((item) => item.category === category)
   useEffect(() => {
     const entry = getCatalogMaterialById(
       getLibraryMaterialIdFromRef(selectedMaterialPreset) ?? undefined,
@@ -64,9 +54,6 @@ export function useMaterialCatalogModel(
   return {
     selectedCategory,
     setSelectedCategory,
-    sourceFilter,
-    setSourceFilter,
-    visibleSourceFilters,
     availableCategories,
     catalogItems: itemsFor(selectedCategory),
     select,

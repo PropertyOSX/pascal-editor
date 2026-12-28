@@ -452,7 +452,6 @@ export {
 export {
   MaterialPicker,
   type MaterialPickerProps,
-  type MaterialSourceFilter,
 } from './components/ui/controls/material-picker'
 export { PanelSection } from './components/ui/controls/panel-section'
 export { SegmentedControl } from './components/ui/controls/segmented-control'

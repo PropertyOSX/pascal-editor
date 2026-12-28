@@ -866,3 +866,10 @@ Checks: service tests 16 and 6 pass, `photo-render.test.ts` 7 pass; the studio r
 NOT checked: L-shaped or angled rooms, very large rooms at the new settings, glass furniture, the live site signed in.
 Known gaps: 110 finishes still have no picture anywhere in the repository and show as plain colour; finished rooms are deleted after 1 day; walkthroughs share the photo limits (5 a day per customer, 100 a day, 1,000 a month overall).
 Measured after release (service image from `33d307ae`, studio deployment `ygpf9zieb9`): the kept 10 x 10 m room with five pieces took 2 min 22 s from upload to ready (35 s start, 100 s baking) on 8 vCPU, about $0.015 of Fargate time at list price; the page was opened and looked at. A press of the button on the live, signed-in site is still unconfirmed.
+
+## 2026-12-28 - Pascal's finishes no longer offered
+
+Branch `propertyos/customer-mode`. Customer: "hide everything that comes out of the box with pascal". The material picker (`material-catalog-model.ts`) now lists only registered materials: `STUDIO_PAINTS` and what Cocoon publishes. Pascal's 249 built-in finishes are hidden, not deleted: they still resolve, so saved rooms and the starter floor (`wood-hungarianparquet10`) keep theirs. The source tabs (Pascal, Mine, Community) are removed from the picker. The brush starts on Matt Chalk instead of Pascal's White.
+Checks: studio run locally in Chrome: the Paint tab shows Colors only, with the studio paints; Matt Chalk is preselected; the parquet floor still shows; Biome clean on the model file. NOT checked: a material published in Cocoon appearing in the picker, the live site signed in.
+Consequence: with no floor finish in Cocoon, a customer who changes the floor can only choose from the paints; undo, version history or Reset room bring the parquet back.
+Still from Pascal and visible: the Plugins group in the side menu (Environment, WebXR, Browse plugins).
