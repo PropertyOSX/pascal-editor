@@ -214,7 +214,7 @@ export function Walkthrough({ sceneId, name }: { sceneId: string; name: string }
       )}
       {stage === 'ready' && (
         <button className={BUTTON} onClick={() => setOpen(true)} type="button">
-          Your 3D room is ready: open it
+          Open new 3D room
         </button>
       )}
       <RenderGalleryButton className={BUTTON} sceneId={sceneId} />

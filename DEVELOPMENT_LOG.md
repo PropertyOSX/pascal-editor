@@ -915,5 +915,5 @@ Checks: in a local studio in Chrome at computer and phone size: hides, opens by 
 
 ## 2026-12-28 - "Make 3D room" always there
 
-Branch `propertyos/customer-mode`. Customer report: no way to make a 3D room, the button only opened finished ones. Cause: for 23 hours after a room was made, "3D walkthrough" became "Open my 3D room". `components/walkthrough.tsx` now always shows "Make 3D room" (it shows progress while one is being made); "Your 3D room is ready: open it" appears beside it when one finishes and goes once closed; earlier ones are in My 3D rooms.
+Branch `propertyos/customer-mode`. Customer report: no way to make a 3D room, the button only opened finished ones. Cause: for 23 hours after a room was made, "3D walkthrough" became "Open my 3D room". `components/walkthrough.tsx` now always shows "Make 3D room" (it shows progress while one is being made); "Open new 3D room" appears beside it when one finishes and goes once closed; earlier ones are in My 3D rooms.
 Checks: local studio with a local copy of the service, in a browser that had already made a room that day: make, progress, ready, open, close, listed in My 3D rooms. NOT checked: the live site signed in, a phone.
