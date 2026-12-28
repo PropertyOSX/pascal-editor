@@ -246,6 +246,18 @@ describe('changing the shape', () => {
     expect(write(done.update, 'wall_s')).toMatchObject({ name: 'Wall 5' })
   })
 
+  test('a picture keeps its place on a wall that moves along itself', () => {
+    const nodes = after(scene(), change(withChimney))
+    const front = Object.values(nodes).find(
+      (node) => node.name === 'Wall 1, chimney breast, front',
+    )!
+    front.faceRegions = [{ id: 'r', finish: 'scene:mat_1' }]
+    const wider = change({ ...withChimney, width: 5 }, [], nodes, withChimney)
+    expect(wider.slide).toEqual([{ finish: 'scene:mat_1', by: expect.closeTo(-0.5, 6) }])
+    const longer = change({ ...withChimney, length: 6 }, [], nodes, withChimney)
+    expect(longer.slide).toEqual([])
+  })
+
   test('an impossible shape is refused before anything is written', () => {
     expect(() => change({ ...current, shape: { features: [{ ...chimney, from: 3.5 }] } })).toThrow(
       'does not fit',

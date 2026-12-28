@@ -24,7 +24,13 @@ export const ROOM_LIMITS = {
 
 type Node = { id: string; type: string; parentId?: string | null } & Record<string, unknown>
 export type NodeWrite = { id: string; data: Record<string, unknown> }
-export type RoomPlan = { update: NodeWrite[]; create: Node[]; remove: string[] }
+export type RoomPlan = {
+  update: NodeWrite[]
+  create: Node[]
+  remove: string[]
+  /** Pictures are laid out by where they are in the room, so one on a wall that moves along itself is shifted with it. */
+  slide: { finish: string; by: number }[]
+}
 
 /** A typed dimension in metres, or the message that says what is wrong with it. */
 export function parseRoomDims(
@@ -109,6 +115,7 @@ export function planRoomResize({
   const plane = (level.height as number) - current.height + next.height
   const update: NodeWrite[] = [{ id: levelId, data: { height: plane } }]
   const create: Node[] = []
+  const slide: RoomPlan['slide'] = []
 
   const before = roomOutline(current)
   const after = roomOutline(next)
@@ -146,7 +153,11 @@ export function planRoomResize({
     const id = own?.id ?? newId()
     if (own) {
       const moved = split && Math.abs(oldLines.get(face.key)!.face.length - face.length) > 1e-6
-      const regions = own.faceRegions as unknown[] | undefined
+      const regions = own.faceRegions as { finish: string }[] | undefined
+      if (!moved) {
+        const by = mapAcross(face, line.start) - mapAcross(face, own.start as Point)
+        if (Math.abs(by) > 1e-6) for (const { finish } of regions ?? []) slide.push({ finish, by })
+      }
       update.push({
         id,
         data: {
@@ -283,7 +294,13 @@ export function planRoomResize({
       },
     },
   })
-  return { update, create, remove }
+  return { update, create, remove, slide }
+}
+
+/** How far along a wall's picture coordinates a point is: the rule of `designMaterial` in `design-on-wall`. */
+function mapAcross({ inward }: RoomFace, [x, z]: Point) {
+  if (Math.abs(inward[0]) >= Math.abs(inward[1])) return inward[0] >= 0 ? z : -z
+  return inward[1] >= 0 ? x : -x
 }
 
 const runsWith = (start: Point, end: Point, face: RoomFace) =>

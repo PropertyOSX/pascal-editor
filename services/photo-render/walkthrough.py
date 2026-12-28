@@ -59,6 +59,14 @@ def is_glass(material):
     )
 
 
+def within(x, y, outline):
+    inside = False
+    for (ax, ay), (bx, by) in zip(outline, [*outline[1:], outline[0]]):
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            inside = not inside
+    return inside
+
+
 def activate(obj):
     for other in bpy.context.selected_objects:
         other.select_set(False)
@@ -134,8 +142,11 @@ def take_faces(obj, chosen, name):
     return part
 
 
-def wall_facing(obj, centre):
-    """The wall's inward direction, taken from its largest upright side, and its inner plane."""
+def wall_facing(obj, inside):
+    """The wall's inward direction, taken from its largest upright side, and its inner plane.
+
+    `inside(x, y)` says whether there is floor there: in an L, or beside a chimney breast, the room is not
+    always towards its middle."""
     sides = {}
     for face in obj.data.polygons:
         if abs(face.normal.z) > 0.1:
@@ -146,10 +157,16 @@ def wall_facing(obj, centre):
         return None
     axis = Vector((*max(sides, key=sides.get), 0)).normalized()
     points = [v.co for v in obj.data.vertices]
-    middle = sum(points, Vector()) / len(points)
-    if (centre - middle).dot(axis) < 0:
-        axis = -axis
-    return axis, max(p.dot(axis) for p in points)
+    along = Vector((-axis.y, axis.x, 0))
+    middle = along * (min(p.dot(along) for p in points) + max(p.dot(along) for p in points)) / 2
+    planes = {way: max(p.dot(axis * way) for p in points) for way in (1, -1)}
+    floors = {way: inside(*(middle + axis * way * (plane + 0.12)).xy) for way, plane in planes.items()}
+    if floors[1] == floors[-1]:
+        # Not known from the floor: towards the middle of the room.
+        way = 1 if -planes[1] + planes[-1] > 0 else -1
+    else:
+        way = 1 if floors[1] else -1
+    return axis * way, planes[way]
 
 
 class Room:
@@ -178,6 +195,7 @@ class Room:
             self.baked['ceiling'] = self._lid()
 
         walls = [(f'wall{i}', flatten([o], f'wall{i}', offset)) for i, o in enumerate(o for o in sources if kind_of(o) == 'wall')]
+        self._measure_walls(walls)
         self._trim_to_walls([obj for _, obj in walls])
         self._keep_facing('floor', 1)
         self._keep_facing('ceiling', -1)
@@ -210,37 +228,99 @@ class Room:
             if obj not in keep:
                 bpy.data.objects.remove(obj)
 
+    def _measure_walls(self, walls):
+        """Which way each wall faces and the space it fills, then the clear room between them, as a grid of boxes."""
+        floor = self.baked.get('floor')
+        flat = [
+            [tuple(floor.data.vertices[v].co.xy) for v in face.vertices]
+            for face in (floor.data.polygons if floor else ()) if abs(face.normal.z) > 0.5
+        ]
+
+        def on_floor(x, y):
+            return any(within(x, y, face) for face in flat)
+
+        self.facing, self.solid = {}, {}
+        for key, obj in walls:
+            found = wall_facing(obj, on_floor)
+            if found is None:
+                continue
+            inward, plane = found
+            along = Vector((-inward.y, inward.x, 0))
+            ends = [v.co.dot(along) for v in obj.data.vertices]
+            self.facing[key] = found
+            self.solid[key] = (inward, min(v.co.dot(inward) for v in obj.data.vertices), plane, along, min(ends), max(ends))
+
+        w, d = self.width / 2, self.depth / 2
+        self.lines = []
+        for axis, edge in ((0, w), (1, d)):
+            planes = {-edge, edge}
+            for inward, plane in self.facing.values():
+                if abs(inward[axis]) > 0.999:
+                    planes.add(plane * (1 if inward[axis] > 0 else -1))
+            kept = []
+            for value in sorted(p for p in planes if abs(p) <= edge + 0.001):
+                if not kept or value - kept[-1] > 0.002:
+                    kept.append(value)
+            self.lines.append(kept)
+        xs, ys = self.lines
+        self.cells = [
+            (a, c, b, e) for a, b in zip(xs, xs[1:]) for c, e in zip(ys, ys[1:])
+            if on_floor((a + b) / 2, (c + e) / 2) and not self._in_wall((a + b) / 2, (c + e) / 2)
+        ] or [(-w, -d, w, d)]
+        self.area = sum((b - a) * (e - c) for a, c, b, e in self.cells)
+
+    def _in_wall(self, x, y, but=None):
+        point = Vector((x, y, 0))
+        return any(
+            low + 0.001 < point.dot(inward) < plane - 0.001 and first < point.dot(along) < last
+            for key, (inward, low, plane, along, first, last) in self.solid.items() if key != but
+        )
+
+    def clear(self, x, y, margin=0.0):
+        """Whether a spot is in the room, that far from every wall."""
+        return all(
+            any(a <= x + dx <= b and c <= y + dy <= e for a, c, b, e in self.cells)
+            for dx in ((-margin, margin) if margin else (0,)) for dy in ((-margin, margin) if margin else (0,))
+        )
+
+    def parts(self):
+        """The room as a few big boxes, largest first: all of it when it is a plain rectangle."""
+        xs, ys = self.lines
+        left, found = set(self.cells), []
+        while left:
+            best, size = None, 0.0
+            for i, a in enumerate(xs):
+                for b in xs[i + 1:]:
+                    for k, c in enumerate(ys):
+                        for e in ys[k + 1:]:
+                            if (b - a) * (e - c) <= size:
+                                continue
+                            inner = [cell for cell in left if cell[0] >= a - 0.001 and cell[2] <= b + 0.001 and cell[1] >= c - 0.001 and cell[3] <= e + 0.001]
+                            if abs(sum((q[2] - q[0]) * (q[3] - q[1]) for q in inner) - (b - a) * (e - c)) < 0.001:
+                                best, size = (a, c, b, e), (b - a) * (e - c)
+            if best is None:
+                break
+            found.append(best)
+            left = {cell for cell in left if not (cell[0] >= best[0] - 0.001 and cell[2] <= best[2] + 0.001 and cell[1] >= best[1] - 0.001 and cell[3] <= best[3] + 0.001)}
+        return found or [(-self.width / 2, -self.depth / 2, self.width / 2, self.depth / 2)]
+
     def _trim_to_walls(self, walls):
         """Walls run past the corners, the ceiling over the walls and the floor into doorways. Those ends are never lit, so cut there."""
-        limits = {}
-        for wall in walls:
-            facing = wall_facing(wall, Vector((0, 0, self.height / 2)))
-            if facing is None:
-                continue
-            inward, plane = facing
-            for axis in (0, 1):
-                if abs(inward[axis]) > 0.999:
-                    key = (axis, 1 if inward[axis] < 0 else -1)
-                    limits[key] = max(limits.get(key, -1e9), -plane)
-        self.limits = limits
         flat = (self.baked.get('floor'), self.baked.get('ceiling'))
         for obj in (*walls, *flat):
             if obj is None:
                 continue
             mesh = bmesh.new()
             mesh.from_mesh(obj.data)
-            for (axis, sign), limit in limits.items():
-                normal = Vector((sign if axis == 0 else 0, sign if axis == 1 else 0, 0))
-                bmesh.ops.bisect_plane(
-                    mesh, geom=[*mesh.verts, *mesh.edges, *mesh.faces], plane_co=normal * limit, plane_no=normal,
-                    dist=0.0005, clear_outer=obj in flat,
-                )
+            for axis in (0, 1):
+                normal = Vector((1 - axis, axis, 0))
+                for at in self.lines[axis]:
+                    bmesh.ops.bisect_plane(mesh, geom=[*mesh.verts, *mesh.edges, *mesh.faces], plane_co=normal * at, plane_no=normal, dist=0.0005)
+            if obj in flat:
+                outside = [f for f in mesh.faces if not self.clear(*f.calc_center_median().xy)]
+                bmesh.ops.delete(mesh, geom=outside, context='FACES')
             mesh.to_mesh(obj.data)
             mesh.free()
-
-    def _past_corner(self, point):
-        """Beyond the inner face of two walls at once: the solid corner where they meet."""
-        return sum(point[axis] * sign > limit + 0.001 for (axis, sign), limit in self.limits.items()) >= 2
 
     def _lid(self):
         w, d, h = self.width / 2, self.depth / 2, self.height
@@ -269,7 +349,7 @@ class Room:
         weld(obj)
 
     def _add_wall(self, key, obj):
-        facing = wall_facing(obj, Vector((0, 0, self.height / 2)))
+        facing = self.facing.get(key)
         if facing is None:
             self.plain.append(obj)
             return
@@ -282,7 +362,10 @@ class Room:
             obj,
             lambda f: (f.normal.z > 0.9 and f.calc_center_median().z > top - 0.01)
             or (f.normal.dot(inward) < -0.9 and abs(f.calc_center_median().dot(inward) - outside) < 0.01)
-            or self._past_corner(f.calc_center_median() - inward * 0.002)
+            # Past a corner a face looks into the next wall, not into the room.
+            or (f.normal.dot(inward) > 0.9 and abs(f.calc_center_median().dot(inward) - plane) < 0.01 and not self.clear(*(f.calc_center_median() + inward * 0.004).xy))
+            or 0.1 < abs(f.normal.dot(inward)) < 0.9  # the slanted end where two walls join
+            or (f.normal.dot(inward) <= 0.9 and self._in_wall(*(f.calc_center_median() - f.normal * 0.004).xy, but=key))
             or (abs(f.normal.dot(inward)) < 0.1 and abs(f.normal.z) < 0.1 and self._at_end(f, obj, inward)),
             f'rim_{key}',
         )
@@ -339,7 +422,7 @@ class Room:
         for i in range(steps + 1):
             for j in range(steps + 1):
                 x, y = (-w + 0.45) + (2 * w - 0.9) * i / steps, (-d + 0.45) + (2 * d - 0.9) * j / steps
-                if any(b[0] - 0.3 < x < b[2] + 0.3 and b[1] - 0.3 < y < b[3] + 0.3 for b in solid):
+                if not self.clear(x, y, 0.35) or any(b[0] - 0.3 < x < b[2] + 0.3 and b[1] - 0.3 < y < b[3] + 0.3 for b in solid):
                     continue
                 reach = math.hypot(x - middle.x, y - middle.y)
                 if reach > score:
@@ -394,25 +477,30 @@ def add_sun(room, windows):
 
 def light_room(room):
     """Designed lighting. With a window, daylight and a little sun lead and the lamps only fill; without one, the lamps do it all."""
-    w, d, h = room.width / 2, room.depth / 2, room.height
-    area = room.width * room.depth / 22.0
+    h = room.height
     windows = windows_of(room)
-    glazing = sum(one[3] * one[4] for one in windows) / (room.width * room.depth)
+    glazing = sum(one[3] * one[4] for one in windows) / room.area
     lamps = 1.0 if not windows else max(0.35, 0.75 - 4 * glazing)
     room.light_from = Vector((0, 0, 1))
     if windows:
         add_sun(room, windows)
         biggest = max(windows, key=lambda one: one[3] * one[4])
         room.light_from = (-biggest[1] * 0.8 + Vector((0, 0, 0.6))).normalized()
-    add_area('fill', (0, 0, h - 0.03), (0, 0, 0), (room.width * 0.7, room.depth * 0.7), 42 * area * lamps, (1, 0.98, 0.95))
-    # Lamplight thrown on the ceiling, or it would hang over the room as a dark lid.
-    add_area('up', (0, 0, h * 0.62), (0, 0, h), (room.width * 0.6, room.depth * 0.6), 26 * area * lamps, (1, 0.98, 0.95))
-    spots = max(1, round(area))
-    for i in range(spots):
-        # Bigger rooms get more main lights along their longer side.
-        shift = (i + 0.5) / spots * 2 - 1
-        x, y = (-w * 0.52, -d * 0.6) if spots == 1 else ((w * shift * 0.8, -d * 0.6) if w > d else (-w * 0.52, d * shift * 0.8))
-        add_area(f'key{i}', (x, y, h * 0.86), (x * -0.5, y * -0.65, 0.25), (0.34, 0.34), 46 * max(area, 0.5) / spots * lamps, WARM, 150)
+    # Each part of an L gets lamps of its own, or its far end would be dark.
+    for part, (low_x, low_y, high_x, high_y) in enumerate(room.parts()):
+        w, d = (high_x - low_x) / 2, (high_y - low_y) / 2
+        if part and 4 * w * d < 1:
+            continue
+        cx, cy, area = (low_x + high_x) / 2, (low_y + high_y) / 2, 4 * w * d / 22.0
+        add_area(f'fill{part}', (cx, cy, h - 0.03), (cx, cy, 0), (w * 1.4, d * 1.4), 42 * area * lamps, (1, 0.98, 0.95))
+        # Lamplight thrown on the ceiling, or it would hang over the room as a dark lid.
+        add_area(f'up{part}', (cx, cy, h * 0.62), (cx, cy, h), (w * 1.2, d * 1.2), 26 * area * lamps, (1, 0.98, 0.95))
+        spots = max(1, round(area))
+        for i in range(spots):
+            # Bigger rooms get more main lights along their longer side.
+            shift = (i + 0.5) / spots * 2 - 1
+            x, y = (-w * 0.52, -d * 0.6) if spots == 1 else ((w * shift * 0.8, -d * 0.6) if w > d else (-w * 0.52, d * shift * 0.8))
+            add_area(f'key{part}{i}', (cx + x, cy + y, h * 0.86), (cx + x * -0.5, cy + y * -0.65, 0.25), (0.34, 0.34), 46 * (area if part else max(area, 0.5)) / spots * lamps, WARM, 150)
     for i, wall in enumerate(room.walls):
         inward = wall['axis']
         along = Vector((-inward.y, inward.x, 0))
@@ -705,6 +793,8 @@ def export(room, light, out):
         'plain': [rim.name for rim in room.plain],
         'stand': stand, 'look': look,
         'floor': round(floor_roughness(room), 3), 'soft': SOFT_FLOOR,
+        # The clear floor as boxes, in the page's own directions, so nobody walks through a chimney breast.
+        'clear': [[round(v, 3) for v in (a, -e, b, -c)] for a, c, b, e in room.cells],
         'from': [room.light_from.x, room.light_from.z, -room.light_from.y],
     }
     clean = denoiser()

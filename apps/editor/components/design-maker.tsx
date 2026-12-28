@@ -1,5 +1,6 @@
 'use client'
 
+import { useEditor } from '@pascal-app/editor'
 import { ImagePlus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -82,7 +83,10 @@ export function OpenMaker() {
   return (
     <button
       className="mx-3 mt-2 mb-2 flex shrink-0 items-center justify-center gap-2 rounded-lg border border-border px-3 py-2 font-medium text-xs hover:bg-raised"
-      onClick={maker.open}
+      onClick={() => {
+        useEditor.getState().setMode('select')
+        maker.open()
+      }}
       type="button"
     >
       <ImagePlus className="h-4 w-4" /> Make your own

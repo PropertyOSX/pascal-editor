@@ -152,6 +152,18 @@ describe('WallCutoutCache', () => {
     expect(other.mesh.userData.wallHidden).toBe(true)
   })
 
+  test('a wall beside the camera stays while the camera is on its inside, whatever the last pose', () => {
+    const { mesh } = addWall()
+    camera.position.z = 2
+    camera.lookAt(0, 0, 0)
+    cache.update(camera, 1)
+    expect(mesh.userData.wallHidden).toBe(true)
+    camera.position.z = -2
+    camera.rotation.set(0, Math.PI / 2, 0)
+    cache.update(camera, 2)
+    expect(mesh.userData.wallHidden).toBe(false)
+  })
+
   test('a wall in play stays down when the person has put the walls down', () => {
     const { node, mesh } = addWall()
     viewerStore.setState({ wallMode: 'down', nodesRevealing: [node.id] })

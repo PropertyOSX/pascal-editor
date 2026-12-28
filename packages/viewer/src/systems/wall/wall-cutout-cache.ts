@@ -84,6 +84,8 @@ function wallPaletteKey(mesh: Mesh): string {
 // introducing a perceptible delay when an orbit crosses a wall's plane.
 export const WALL_FACING_HYSTERESIS = 0.001
 
+const wallAt = new Vector3()
+
 export function wallHiddenFromFacing(
   node: Pick<WallNode, 'frontSide' | 'backSide'>,
   mode: WallMode,
@@ -176,6 +178,8 @@ export class WallCutoutCache {
   private cameraDirection = new Vector3()
   private cameraTarget = new Vector3()
   private lastUpdateTime = 0
+  /** Where a perspective camera stands; an orthographic one sees along a direction, not from a place. */
+  private eye: Vector3 | null = null
   private textureVersion = -1
   private selected = new Set<string>()
   private highlightKey = ''
@@ -287,6 +291,7 @@ export class WallCutoutCache {
       (camera.position.distanceTo(this.lastCameraPosition) > 0.5 ||
         this.cameraTarget.distanceTo(this.lastCameraTarget) > 0.3)
     if (!(invalidated || cameraChanged)) return
+    this.eye = 'isPerspectiveCamera' in camera ? camera.position : null
 
     if (registryChanged || nodesChanged) {
       for (const [id, wall] of this.walls) {
@@ -450,6 +455,16 @@ export class WallCutoutCache {
     wall.normal.setFromMatrixColumn(wall.matrix, 2).normalize()
   }
 
+  // The look direction alone cannot tell for a wall beside the camera: square-on to one wall of a room,
+  // its neighbours are edge-on and would keep whichever side the last pose left them.
+  private seesInside(wall: CachedWall): boolean {
+    if (!this.eye) return false
+    const along =
+      wall.normal.dot(this.eye) - wall.normal.dot(wallAt.setFromMatrixPosition(wall.matrix))
+    if (Math.abs(along) < 1e-3) return false
+    return !wallHiddenFromFacing(wall.node, 'cutaway', along > 0)
+  }
+
   private apply(wall: CachedWall, mode: WallMode, refresh: boolean): void {
     if (mode === 'cutaway') {
       wall.negativeFacing = wallFacingNegative(
@@ -461,6 +476,7 @@ export class WallCutoutCache {
     // stays); `mode` itself is the person's, untouched.
     const hidden =
       wallHiddenFromFacing(wall.node, mode, wall.negativeFacing ?? false) &&
+      !(mode === 'cutaway' && this.seesInside(wall)) &&
       !(mode === 'cutaway' && this.inPlay.has(wall.node.id))
     wall.hidden = hidden
     // The wall batch and pointer handlers consume this boolean, including

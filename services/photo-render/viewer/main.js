@@ -111,9 +111,15 @@ function go(m,now){
   if(now||matchMedia('(prefers-reduced-motion: reduce)').matches){end();return}
   const t0=performance.now();anim=n=>{let k=Math.min(1,(n-t0)/1100);const s=k*k*(3-2*k);cam.position.lerpVectors(from.p,p,s);cam.quaternion.slerpQuaternions(from.q,to.q,s);cam.fov=from.f+(f-from.f)*s;cam.updateProjectionMatrix();if(k>=1)end()};
 }
+/** The nearest place to a spot on the floor where somebody can stand clear of the walls. */
+function standing(at){
+  const boxes=META.clear||[[-W/2,-D/2,W/2,D/2]],free=(x,z)=>[-.3,.3].every(i=>[-.3,.3].every(j=>boxes.some(b=>x+i>=b[0]&&x+i<=b[2]&&z+j>=b[1]&&z+j<=b[3])));
+  for(let r=0;r<2;r+=.1)for(let k=0;k<16;k++){const x=at.x+r*Math.cos(k*Math.PI/8),z=at.z+r*Math.sin(k*Math.PI/8);if(free(x,z))return new T.Vector3(x,1.5,z)}
+  return new T.Vector3(META.stand[0],1.5,META.stand[1]);
+}
 function walk(e){
   const r=ren.domElement.getBoundingClientRect(),v=new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),rc=new T.Raycaster();rc.setFromCamera(v,cam);const h=rc.intersectObjects(scene.children,true).filter(x=>x.object.visible)[0];
-  if(!h||!floors.includes(h.object))return;const a=cam.position.clone(),b=new T.Vector3(T.MathUtils.clamp(h.point.x,-W/2+.35,W/2-.35),1.5,T.MathUtils.clamp(h.point.z,-D/2+.35,D/2-.35)),t0=performance.now();
+  if(!h||!floors.includes(h.object))return;const a=cam.position.clone(),b=standing(h.point),t0=performance.now();
   anim=n=>{const k=Math.min(1,(n-t0)/800),s=k*k*(3-2*k);cam.position.lerpVectors(a,b,s);if(k>=1)anim=null};
 }
 const pts=new Map();let moved=0,pinch=0;const c=ren.domElement;c.style.touchAction='none';

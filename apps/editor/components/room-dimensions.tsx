@@ -6,6 +6,7 @@ import {
   generateId,
   runAsSingleSceneHistoryStep,
   runWithoutNodeWriteLock,
+  type SceneMaterialId,
   useScene,
   WallNode,
 } from '@pascal-app/core'
@@ -26,8 +27,8 @@ import {
   type Feature,
   MAX_FEATURES,
   type MainWall,
-  roomOutline,
   type RoomShape,
+  roomOutline,
   shapeProblem,
 } from '@/lib/room-shape'
 
@@ -45,12 +46,22 @@ export function useLiveRoom(initial: RoomInfo | undefined): RoomInfo | undefined
   }, [stored, initial])
 }
 
+function movePicture(finish: string, by: number) {
+  const id = finish.replace(/^scene:/, '') as SceneMaterialId
+  const { materials, updateSceneMaterial } = useScene.getState()
+  const material = materials[id]?.material
+  const texture = material?.texture
+  if (!texture?.repeat || !texture.offset) return
+  const offset: [number, number] = [texture.offset[0] - by * texture.repeat[0], texture.offset[1]]
+  updateSceneMaterial(id, { material: { ...material, texture: { ...texture, offset } } })
+}
+
 function applyResize(current: RoomDims, next: RoomDims) {
   const { nodes, rootNodeIds } = useScene.getState()
   const siteId = rootNodeIds[0]
   const levelId = roomLevelId(nodes as never)
   if (!siteId || !levelId) throw new Error('The room is not loaded yet.')
-  const { update, create, remove } = planRoomResize({
+  const { update, create, remove, slide } = planRoomResize({
     nodes: nodes as never,
     siteId,
     levelId,
@@ -58,7 +69,7 @@ function applyResize(current: RoomDims, next: RoomDims) {
     next,
     newId: () => generateId('wall'),
   })
-  runAsSingleSceneHistoryStep(useScene, () =>
+  runAsSingleSceneHistoryStep(useScene, () => {
     // All in one: with old and new walls standing together Pascal would see two rooms.
     runWithoutNodeWriteLock(() =>
       useScene.getState().applyNodeChanges({
@@ -69,8 +80,9 @@ function applyResize(current: RoomDims, next: RoomDims) {
         update: update as { id: AnyNodeId; data: Partial<AnyNode> }[],
         delete: remove as AnyNodeId[],
       }),
-    ),
-  )
+    )
+    for (const { finish, by } of slide) movePicture(finish, by)
+  })
 }
 
 const FIELDS = [
@@ -175,19 +187,25 @@ function Plan({ dims }: { dims: RoomDims }) {
           strokeLinejoin="miter"
           strokeWidth={unit * 1.6}
         />
-        {sides.map(({ id, name, from, to, inward }) => (
-          <text
-            className="fill-muted-foreground"
-            dominantBaseline="middle"
-            fontSize={unit * 6}
-            key={id}
-            textAnchor="middle"
-            x={(from[0] + to[0]) / 2 - inward[0] * unit * 6}
-            y={(from[1] + to[1]) / 2 - inward[1] * unit * 6}
-          >
-            {name.replace('Wall ', '')}
-          </text>
-        ))}
+        {sides.map(({ id, name, from, to, inward }) => {
+          const behind = (dims.shape?.features ?? [])
+            .filter((one) => one.wall === id && one.kind === 'alcove')
+            .map((one) => one.depth)
+          const out = unit * 6 + Math.max(0, ...behind)
+          return (
+            <text
+              className="fill-muted-foreground"
+              dominantBaseline="middle"
+              fontSize={unit * 6}
+              key={id}
+              textAnchor="middle"
+              x={(from[0] + to[0]) / 2 - inward[0] * out}
+              y={(from[1] + to[1]) / 2 - inward[1] * out}
+            >
+              {name.replace('Wall ', '')}
+            </text>
+          )
+        })}
       </svg>
       <figcaption className="text-center text-muted-foreground text-xs">
         From above. Floor {area.toFixed(1)} m².

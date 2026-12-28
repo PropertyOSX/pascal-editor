@@ -923,3 +923,18 @@ Follow-up: the customer still saw no button. Their browser was watching a room f
 
 Branch `propertyos/customer-mode`. Customer request: the cart covered the time and weather at the bottom left. `components/basket.tsx` now sits at the right of the top strip, above the 3D room buttons, and opens over everything.
 Checks: local studio in Chrome at computer and phone size: position, opening, removing an item, closing. NOT checked: a real phone, the live site signed in. Still crowded on a phone: the wall buttons, 3D/2D switch and room labels overlap near the top of the room (older).
+
+## 2026-12-28 - Room shapes: L-shapes, chimney breasts and alcoves
+
+Branch `claude/room-shapes`, for `propertyos/customer-mode`. Customer request, step 1 of an agreed order (sloping loft ceilings, the AI designer and phone scanning come later and are not approved yet).
+"Room size" is now "Room shape and size": rectangle or L-shape, with chimney breasts and alcoves on any main wall and a plan that redraws while typing. Every flat face is its own wall, so it takes its own paint, tiles or picture and has its own price. The shape is kept on the site (`metadata.propertyRoom.shape`); a room without one is a plain rectangle, as before. The outline and names are in `lib/room-shape.ts`, the change to an existing room in `lib/room-resize.ts` (one undo step; finishes, doors, windows, pictures and furniture follow their wall). `components/room-dimensions.tsx` is the screen.
+3D rooms: `walkthrough.py` and `viewer/main.js` follow any outline (walls hidden from outside, lamps for each part of an L, nobody walks through walls).
+Faults found and fixed on the way:
+- The cart read old paint fields, so painted walls, floors and ceilings were not priced. They are now, so some existing totals will go up. The starter floor is not charged.
+- Folding the menu away put down the paint brush after about 3 seconds. It stays in hand, shown on a small label with Done, until the customer finishes (`foldsAway` in `editor-layout-v2.tsx`, off for the professional editor).
+- Square-on to one wall, the walls beside it could vanish: the cutaway went by look direction alone, which cannot tell for an edge-on wall. `wall-cutout-cache.ts` now also keeps any wall whose inside faces the camera. Shared with the professional editor.
+- A room could be sent for its 3D page before every wall was drawn. `photo-bridge.tsx` waits, or asks to try again.
+Checks: `bun test lib` in `apps/editor` 293 pass, 2 fail (both `bundled assets licence notice`, about files not touched here); viewer wall tests 214 pass; `test_render` 6, `test_server` 8, `test_maker` 10 pass; type check of the changed screens and what they import, no errors (the full check runs out of memory here). In a local studio at computer size: an L with a chimney breast and an alcove on a furnished room made before this change, faces painted apart, a picture on the chimney breast, resize, back to a rectangle, undo, save and reopen, prices. The dialog at phone size. Draft 3D rooms of the plain room and the L.
+NOT checked: the live site signed in; a real phone; painting the floor by clicking; placing a door with the menu folded; dragging furniture into a chimney breast.
+Not built: painting a whole main wall in one click; a picture that wraps round a corner; prices for Make your own designs.
+Next: owner tries it on a real room.
