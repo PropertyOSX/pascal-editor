@@ -926,7 +926,7 @@ Checks: local studio in Chrome at computer and phone size: position, opening, re
 
 ## 2026-12-28 - Room shapes: L-shapes, chimney breasts and alcoves
 
-Branch `claude/room-shapes`, for `propertyos/customer-mode`. Customer request, step 1 of an agreed order (sloping loft ceilings, the AI designer and phone scanning come later and are not approved yet).
+Branch `propertyos/customer-mode`, merged from `claude/room-shapes` (`a78786d0d`). Customer request, step 1 of an agreed order (sloping loft ceilings, the AI designer and phone scanning come later and are not approved yet).
 "Room size" is now "Room shape and size": rectangle or L-shape, with chimney breasts and alcoves on any main wall and a plan that redraws while typing. Every flat face is its own wall, so it takes its own paint, tiles or picture and has its own price. The shape is kept on the site (`metadata.propertyRoom.shape`); a room without one is a plain rectangle, as before. The outline and names are in `lib/room-shape.ts`, the change to an existing room in `lib/room-resize.ts` (one undo step; finishes, doors, windows, pictures and furniture follow their wall). `components/room-dimensions.tsx` is the screen.
 3D rooms: `walkthrough.py` and `viewer/main.js` follow any outline (walls hidden from outside, lamps for each part of an L, nobody walks through walls).
 Faults found and fixed on the way:
@@ -936,5 +936,7 @@ Faults found and fixed on the way:
 - A room could be sent for its 3D page before every wall was drawn. `photo-bridge.tsx` waits, or asks to try again.
 Checks: `bun test lib` in `apps/editor` 293 pass, 2 fail (both `bundled assets licence notice`, about files not touched here); viewer wall tests 214 pass; `test_render` 6, `test_server` 8, `test_maker` 10 pass; type check of the changed screens and what they import, no errors (the full check runs out of memory here). In a local studio at computer size: an L with a chimney breast and an alcove on a furnished room made before this change, faces painted apart, a picture on the chimney breast, resize, back to a rectangle, undo, save and reopen, prices. The dialog at phone size. Draft 3D rooms of the plain room and the L.
 NOT checked: the live site signed in; a real phone; painting the floor by clicking; placing a door with the menu folded; dragging furniture into a chimney breast.
+Full quality: the L-shaped room baked locally and looked at. On AWS, from the new image under a separate tag, the kept 10 x 10 m room took 3 min 55 s to bake, as before; page 4.9 MB, opened and looked at. An L-shaped room has not been made on AWS. A piece pushed flat against a wall has a black back when seen from behind that wall.
+To go back: in ECR, put the `latest` tag on the image tagged `previous`; in Amplify, redeploy `5c739fff3`. Rooms already given a shape would then open with their walls in place but without the shape's names and sizes.
 Not built: painting a whole main wall in one click; a picture that wraps round a corner; prices for Make your own designs.
 Next: owner tries it on a real room.
