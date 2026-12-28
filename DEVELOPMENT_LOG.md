@@ -889,12 +889,14 @@ Clear walls: `components/clear-walls.tsx` moves the walls Pascal's cutaway has h
 Also fixed: a picture whose file is gone (a deleted design) stopped the whole room export; it is now left off. The export waits up to 20 seconds for pictures still loading.
 Checks: `test_aws` 29 pass; studio tests 48 pass; `glb-export` 74 pass; `scene-visibility` 15 pass. In a local studio with a local copy of the service: clear walls from two views, making a room, all three downloads, the downloaded room opened by itself, the list from the property page, and delete. Type check: no errors in the changed files.
 
-## 2026-12-28 - 3D rooms: better light, reflections and surfaces (NOT LIVE, waiting for approval)
+## 2026-12-28 - 3D rooms: better light, reflections and surfaces (live)
 
-Branch `claude/photoreal`, from `d8aeae07b`. Kept off `propertyos/customer-mode` because the customer asked to see before and after first; nothing is deployed.
+Branch `propertyos/customer-mode`, merged from `claude/photoreal` (`db7624a6a`) after the customer saw before and after and said yes. Only the render service image changed; the studio was not redeployed.
 `walkthrough.py`: sun and stronger daylight through real windows, softer lamps with light thrown on the ceiling, finer light pictures, and Open Image Denoise called from Blender's own library (Cycles does not clean baked light). Pictures are halved in size past a total of 32 million pixels, for phones. `viewer/main.js`: floor reflections, reflections placed from where each larger piece stands, surface detail that catches the light, a soft view outside, and fewer pixels then no floor reflection on a slow device.
 Checks: `test_render` 6, `test_server` 8, `test_maker` 10 and `test_aws` 29 pass; none of these covers the look. A furnished test room and a lamp-lit empty room baked locally and looked at; phone size; one view, thumbnail and all six 4K pictures through the same messages the studio sends. Furnished room: 3 min 53 s on 2 cores, page 4.1 MB.
-NOT checked: a real customer room (AWS sign-in expired), the service image, time and cost on AWS, a real phone, carpet, L-shaped or large rooms, glass furniture.
+On AWS, before switching: the kept 10 x 10 m room with five pieces, run from the new image under a separate tag, took 4 min 38 s from start to ready (37 s start, 231 s baking) on 8 vCPU, against 2 min 22 s before; page 4.9 MB, opened and looked at.
+NOT checked: a press of the button on the live, signed-in site; a real phone; carpet; L-shaped rooms; glass furniture.
 Still weak: faint mottling under the window, weak shadow where table legs meet the floor, slightly grey-pink white walls, plain colour outside the window.
 Licences for paid pictures (`ASSETS.md`): Poly Haven pieces are CC0 and fine. Pascal's floor and wall pictures, including the starter floor `wood-hungarianparquet10`, have no recorded licence, so they need replacing or written permission before pictures are sold. Cocoon's supplier pieces were not checked.
-Next: bake before and after of a customer room, get approval, merge, build the service image, time one room on AWS.
+To go back: in ECR, put the `latest` tag on the image tagged `previous`.
+Next: look at a customer's own room made on the live site; fix the weak points above; replace the unlicensed floor before pictures are sold.
