@@ -527,9 +527,10 @@ function SceneEditor({
         layoutVersion="v2"
         navbarSlot={
           room ? (
-            <div className="flex gap-3 p-2">
+            <div className="flex items-center gap-3 p-2">
               {staffToken ? <span>Cocoon staff · Customer room</span> : <a href={`/customer?property=${meta.projectId}`}>← All rooms</a>}
-              <strong>{meta.name}</strong>
+              <strong className="min-w-0 truncate">{meta.name}</strong>
+              <Basket room={room} />
             </div>
           ) : (
             <EditorNavbar name={meta.name} onRename={handleRename} sceneId={meta.id} />
@@ -547,7 +548,6 @@ function SceneEditor({
               <CurtainFreeze>
                 <NavPanel room={room} />
               </CurtainFreeze>
-              <Basket room={room} />
               <Brochure />
               <DesignMaker room={room} sceneId={meta.id} staff={Boolean(staffToken)} />
             </>

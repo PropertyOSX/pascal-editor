@@ -918,3 +918,8 @@ Checks: in a local studio in Chrome at computer and phone size: hides, opens by 
 Branch `propertyos/customer-mode`. Customer report: no way to make a 3D room, the button only opened finished ones. Cause: for 23 hours after a room was made, "3D walkthrough" became "Open my 3D room". `components/walkthrough.tsx` now always shows "Make 3D room" (it shows progress while one is being made); "Open new 3D room" appears beside it when one finishes and goes once closed; earlier ones are in My 3D rooms.
 Checks: local studio with a local copy of the service, in a browser that had already made a room that day: make, progress, ready, open, close, listed in My 3D rooms. NOT checked: the live site signed in, a phone.
 Follow-up: the customer still saw no button. Their browser was watching a room finished before `status.json` carried `render`; "done" without it was polled for ever, so "waiting to start" stood where the button belongs (seen in the access logs). That record was repaired, and `walkthrough.tsx` now treats every "done" as finished.
+
+## 2026-12-28 - Cart button moved to the top strip
+
+Branch `propertyos/customer-mode`. Customer request: the cart covered the time and weather at the bottom left. `components/basket.tsx` now sits at the right of the top strip, above the 3D room buttons, and opens over everything.
+Checks: local studio in Chrome at computer and phone size: position, opening, removing an item, closing. NOT checked: a real phone, the live site signed in. Still crowded on a phone: the wall buttons, 3D/2D switch and room labels overlap near the top of the room (older).
