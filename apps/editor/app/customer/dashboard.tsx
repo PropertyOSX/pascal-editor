@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { ImportRoomButton } from '@/components/import-room'
 import { PropertyCartButton } from '@/components/property-cart'
 import { RenderGalleryButton } from '@/components/render-gallery'
 import type { PropertySummary } from '@/lib/property-admin'
@@ -274,6 +275,14 @@ export default function Dashboard({
                 </article>
               ))}
             </div>
+            <ImportRoomButton
+              full={
+                rooms.length >= MAX_ROOMS_PER_PROPERTY
+                  ? `This property has ${MAX_ROOMS_PER_PROPERTY} rooms, which is the most it can hold.`
+                  : null
+              }
+              propertyId={property.id}
+            />
             {!rooms.length && <p>No rooms found for this property.</p>}
             <p>
               {properties.length < MAX_PROPERTIES ? (
@@ -308,114 +317,120 @@ export default function Dashboard({
             )}
           </>
         ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const data = new FormData(e.currentTarget)
-              const another =
-                (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'another'
-              const name = String(data.get('propertyName') ?? '').trim()
-              const parsed = propertyInput.safeParse({
-                ...(name ? { name } : {}),
-                rooms: Array.from({ length: rows }, (_, i) => ({
-                  width: Number(data.get(`width${i}`)),
-                  length: Number(data.get(`length${i}`)),
-                  height: Number(data.get(`height${i}`)),
-                })),
-              })
-              if (!parsed.success) return setError('Use positive measurements in metres.')
-              void send(
-                '/api/customer',
-                'POST',
-                parsed.data,
-                another ? '/customer?new=1&saved=1' : undefined,
-              )
-            }}
-          >
-            {saved && (
-              <p role="status">
-                Property saved. Add the next one below, or switch property from the list above.
+          <>
+            <p>Scanned the room with an iPhone? Import it, or type the sizes in below.</p>
+            <ImportRoomButton
+              full={properties.length >= MAX_PROPERTIES ? 'Property limit reached.' : null}
+            />
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                const data = new FormData(e.currentTarget)
+                const another =
+                  (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'another'
+                const name = String(data.get('propertyName') ?? '').trim()
+                const parsed = propertyInput.safeParse({
+                  ...(name ? { name } : {}),
+                  rooms: Array.from({ length: rows }, (_, i) => ({
+                    width: Number(data.get(`width${i}`)),
+                    length: Number(data.get(`length${i}`)),
+                    height: Number(data.get(`height${i}`)),
+                  })),
+                })
+                if (!parsed.success) return setError('Use positive measurements in metres.')
+                void send(
+                  '/api/customer',
+                  'POST',
+                  parsed.data,
+                  another ? '/customer?new=1&saved=1' : undefined,
+                )
+              }}
+            >
+              {saved && (
+                <p role="status">
+                  Property saved. Add the next one below, or switch property from the list above.
+                </p>
+              )}
+              <div className="roomCards">
+                <label>
+                  Property name
+                  <input
+                    autoComplete="off"
+                    maxLength={80}
+                    name="propertyName"
+                    placeholder="e.g. Beach house"
+                  />
+                </label>
+                <label>
+                  Number of rooms
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    max={MAX_ROOMS_PER_PROPERTY}
+                    value={count}
+                    onChange={(e) => setCount(e.target.value)}
+                  />
+                </label>
+              </div>
+              <p>
+                Measure between the inside faces of the walls. You can name rooms later. For an
+                L-shaped room, put its longest width and length here; add the missing corner,
+                chimney breasts and alcoves inside the room, under Room shape and size.
               </p>
-            )}
-            <div className="roomCards">
-              <label>
-                Property name
-                <input
-                  autoComplete="off"
-                  maxLength={80}
-                  name="propertyName"
-                  placeholder="e.g. Beach house"
-                />
-              </label>
-              <label>
-                Number of rooms
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  max={MAX_ROOMS_PER_PROPERTY}
-                  value={count}
-                  onChange={(e) => setCount(e.target.value)}
-                />
-              </label>
-            </div>
-            <p>
-              Measure between the inside faces of the walls. You can name rooms later. For an
-              L-shaped room, put its longest width and length here; add the missing corner, chimney
-              breasts and alcoves inside the room, under Room shape and size.
-            </p>
-            <table>
-              <thead>
-                <tr>
-                  <th>Room</th>
-                  <th>Width (m)</th>
-                  <th>Length (m)</th>
-                  <th>Ceiling height (m)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Array.from({ length: rows }, (_, i) => (
-                  <tr key={`room${i}`}>
-                    <th scope="row">Room {i + 1}</th>
-                    {['width', 'length', 'height'].map((k) => (
-                      <td key={k}>
-                        <input
-                          aria-label={`Room ${i + 1} ${k === 'height' ? 'ceiling height' : k}`}
-                          name={k + i}
-                          type="number"
-                          min="0"
-                          required
-                          step="any"
-                          defaultValue={k === 'height' ? '2.5' : undefined}
-                          placeholder="0.00"
-                        />
-                      </td>
-                    ))}
+              <table>
+                <thead>
+                  <tr>
+                    <th>Room</th>
+                    <th>Width (m)</th>
+                    <th>Length (m)</th>
+                    <th>Ceiling height (m)</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {properties.length >= MAX_PROPERTIES && (
-              <p role="alert">Property limit reached. Delete existing property to add new.</p>
-            )}
-            <div className="confirmButtons">
-              <button
-                type="submit"
-                value="create"
-                disabled={busy || !rows || properties.length >= MAX_PROPERTIES}
-              >
-                {busy ? 'Creating rooms…' : 'Create property'}
-              </button>
-              <button
-                className="plain"
-                type="submit"
-                value="another"
-                disabled={busy || !rows || properties.length + 1 >= MAX_PROPERTIES}
-              >
-                Add another property
-              </button>
-            </div>
-          </form>
+                </thead>
+                <tbody>
+                  {Array.from({ length: rows }, (_, i) => (
+                    <tr key={`room${i}`}>
+                      <th scope="row">Room {i + 1}</th>
+                      {['width', 'length', 'height'].map((k) => (
+                        <td key={k}>
+                          <input
+                            aria-label={`Room ${i + 1} ${k === 'height' ? 'ceiling height' : k}`}
+                            name={k + i}
+                            type="number"
+                            min="0"
+                            required
+                            step="any"
+                            defaultValue={k === 'height' ? '2.5' : undefined}
+                            placeholder="0.00"
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {properties.length >= MAX_PROPERTIES && (
+                <p role="alert">Property limit reached. Delete existing property to add new.</p>
+              )}
+              <div className="confirmButtons">
+                <button
+                  type="submit"
+                  value="create"
+                  disabled={busy || !rows || properties.length >= MAX_PROPERTIES}
+                >
+                  {busy ? 'Creating rooms…' : 'Create property'}
+                </button>
+                <button
+                  className="plain"
+                  type="submit"
+                  value="another"
+                  disabled={busy || !rows || properties.length + 1 >= MAX_PROPERTIES}
+                >
+                  Add another property
+                </button>
+              </div>
+            </form>
+          </>
         )}
         <p role="alert">{error}</p>
       </section>

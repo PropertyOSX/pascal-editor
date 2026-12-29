@@ -1,14 +1,23 @@
 import { z } from 'zod'
 import { MAX_ROOMS_PER_PROPERTY, propertyName } from './property-admin'
+import { MAX_FITTINGS, roomFitting } from './room-fittings'
 import { roomOutline, roomShape } from './room-shape'
 
 const dimension = z.number().finite().positive()
+export const newRoom = z.object({
+  width: dimension,
+  length: dimension,
+  height: dimension,
+  shape: roomShape.optional(),
+  /** Left out, the room is called by its number. */
+  name: z.string().trim().min(1).max(80).optional(),
+  /** Doors and windows it starts with. */
+  fittings: z.array(roomFitting).max(MAX_FITTINGS).optional(),
+})
+export type NewRoom = z.infer<typeof newRoom>
 export const propertyInput = z.object({
   name: propertyName.optional(),
-  rooms: z
-    .array(z.object({ width: dimension, length: dimension, height: dimension }))
-    .min(1)
-    .max(MAX_ROOMS_PER_PROPERTY),
+  rooms: z.array(newRoom).min(1).max(MAX_ROOMS_PER_PROPERTY),
 })
 export const roomInfo = z.object({
   width: dimension,

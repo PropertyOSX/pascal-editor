@@ -42,7 +42,9 @@ describe('typedDelete', () => {
 describe('customer gate for property admin', () => {
   const { customerPathAllowed } = require('./decoratus-customer-auth')
   const property = `/api/customer/properties/${id(1)}`
-  test('allows renaming and deleting a property, deleting a room, resetting a room', () => {
+  test('allows adding a room, renaming and deleting a property, deleting a room, resetting a room', () => {
+    expect(customerPathAllowed(`${property}/rooms`, 'POST')).toBe(true)
+    expect(customerPathAllowed(`${property}/rooms`, 'GET')).toBe(false)
     expect(customerPathAllowed(property, 'PATCH')).toBe(true)
     expect(customerPathAllowed(property, 'DELETE')).toBe(true)
     expect(customerPathAllowed('/api/customer/rooms/room-1', 'DELETE')).toBe(true)

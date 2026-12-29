@@ -160,3 +160,26 @@ describe('shaped rooms', () => {
     expect(all.filter((node) => node.type === 'wall').length).toBeGreaterThan(14)
   })
 })
+
+test('a room can start with doors and windows, each in its own wall', () => {
+  const graph = blankRoom({ ...room, shape: { cut: { corner: 'ne', width: 1, length: 1 } } }, [
+    { kind: 'window', face: 'n', from: 0.5, width: 1.2, height: 1.1, sill: 0.9 },
+    { kind: 'door', face: 'w', from: 0.2, width: 0.8, height: 2, sill: 0 },
+    { kind: 'opening', face: 's', from: 1, width: 1.5, height: 2.1, sill: 0 },
+  ])
+  const nodes = Object.values(graph.nodes)
+  const wallOf = (id: string) =>
+    nodes.find((n) => n.type === 'wall' && n.children?.includes(id as never))!
+  const window = nodes.find((n) => n.type === 'window')!
+  const doors = nodes.filter((n) => n.type === 'door')
+  expect(wallOf(window.id).name).toBe('Wall 1')
+  // The wall's line starts half a wall outside the corner.
+  expect(window.position[0]).toBeCloseTo(0.05 + 0.5 + 0.6)
+  expect(doors.map((n) => [wallOf(n.id).name, n.openingKind, n.position[1]])).toEqual([
+    ['Wall 6', 'door', 1],
+    ['Wall 5', 'opening', 1.05],
+  ])
+  expect(() =>
+    blankRoom(room, [{ kind: 'door', face: 'n', from: 3.5, width: 0.8, height: 2, sill: 0 }]),
+  ).toThrow('wider than Wall 1')
+})

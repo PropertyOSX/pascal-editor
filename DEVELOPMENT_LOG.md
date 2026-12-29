@@ -962,3 +962,15 @@ NOT checked: a real phone; the live site signed in; the "too big for this wall" 
 Older behaviour kept: putting a design up from the catalogue still replaces any design it lands on.
 To go back: in Amplify, redeploy `da290f92e`.
 Next: Import room from an iPhone scan (approved).
+
+## 2026-12-29 - Import room from an iPhone scan
+
+Branch `propertyos/customer-mode`, merged from `claude/import-room`. Customer request, step 3 of "Build it all".
+"Import room" on a property page adds a room to it; on the new property page it makes the property. The customer chooses a USDZ or JSON file from any app built on Apple's RoomPlan, sees the plan, sizes, doors and windows and what was simplified, can leave a door or window out, names the room and makes it. The file is read in the browser and never uploaded.
+How it is built: `lib/scan-file.ts` reads the file (three's `USDLoader`, loaded only when needed; parts are found by their names). `lib/room-scan.ts` goes round the walls, turns the room straight, squares it off, and writes it in the existing room shape: missing corner, chimney breasts, alcoves, and up to two slopes fitted to the tops of the walls. No new room format. `lib/room-fittings.ts` holds a new room's doors and windows, which `blankRoom` makes as ordinary Pascal ones. `POST /api/customer/properties/[id]/rooms` is new and is on the customer list in `decoratus-customer-auth.ts`. The plan drawing moved from `room-dimensions.tsx` to `room-plan.tsx` so both screens use it.
+Refused, with a plain message: scans of more than one room, photo-style scans with no walls marked, other files, and rooms outside the studio's size limits.
+Checks: `bun test lib` in `apps/editor` passes but for the two older `bundled assets licence notice` ones; new tests read back made-up rooms turned and a centimetre out (plain, L, two missing corners, chimney breast and alcove, one and two slopes, doors and windows). Type check of the changed screens, no errors. Public sample scans, kept out of the repo: one room saved both as JSON and USDZ came out the same within 3 cm. In a local studio in Chrome at computer and phone size: import into a property and as a new one, leaving a window out, refusals, and three imported rooms opened in the studio with Room shape and size.
+NOT checked: a scan by one of our own customers or on a real iPhone; the live site signed in; a 3D room made from an imported room.
+Limits: a wall at an angle is squared off; a ceiling sloping more than one way comes in flat with a warning; furniture in the scan is ignored.
+To go back: in Amplify, redeploy `24788de54`. Rooms already imported keep working.
+Next: owner tries a real scan.
