@@ -4,6 +4,15 @@ import { useEditor } from '@pascal-app/editor'
 import { ImagePlus, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import {
+  type Corner,
+  dragTo,
+  type Guides,
+  keepOn,
+  middleOf,
+  pullCorner,
+  SMALLEST,
+} from '@/lib/design-area'
 import { type Area, holesIn, type RoomWall } from '@/lib/design-on-wall'
 import { drawWall, wallDrawing } from '@/lib/maker-draw'
 import {
@@ -19,7 +28,7 @@ import {
   TILE_SIZES,
   tooMuch,
 } from '@/lib/maker-layout'
-import { maker, useMakerOpen } from '@/lib/maker-state'
+import { type MakerStart, maker, remadeFor, useMaker } from '@/lib/maker-state'
 import type { RoomInfo } from '@/lib/property-rooms'
 import { currentWalls, putDesignOnWall, takeDesignOffWalls } from '@/lib/put-design-on-wall'
 
@@ -99,16 +108,29 @@ export function OpenMaker() {
  * and a mosaic. What they make is kept in their private catalogue.
  */
 export function DesignMaker(props: { room: RoomInfo; sceneId: string; staff: boolean }) {
-  return useMakerOpen() ? <Maker {...props} /> : null
+  const open = useMaker()
+  return open ? <Maker {...props} start={open.start} /> : null
 }
 
-function Maker({ room, sceneId, staff }: { room: RoomInfo; sceneId: string; staff: boolean }) {
+function Maker({
+  room,
+  sceneId,
+  staff,
+  start,
+}: {
+  room: RoomInfo
+  sceneId: string
+  staff: boolean
+  /** A design that is being moved to a place it has to be made again for. */
+  start?: MakerStart
+}) {
   const [tab, setTab] = useState<'new' | 'catalogue'>(staff ? 'catalogue' : 'new')
   const [designs, setDesigns] = useState<Design[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [again, setAgain] = useState<Design | null>(null)
   const [walls] = useState(() => currentWalls(room))
   const dialog = useRef<HTMLDivElement>(null)
+  const moved = start && designs?.find((design) => design.id === start.designId)
 
   const load = useCallback(async () => {
     try {
@@ -183,10 +205,19 @@ function Maker({ room, sceneId, staff }: { room: RoomInfo; sceneId: string; staf
             <X className="h-5 w-5" />
           </button>
         </header>
-        {tab === 'new' && walls.length > 0 && (
+        {tab === 'new' && start && !again && !moved && (
+          <p className="m-auto p-6 text-center text-sm" role={designs ? 'alert' : undefined}>
+            {error ??
+              (designs
+                ? 'That design is no longer in your catalogue, so it cannot be made again.'
+                : 'Opening your design…')}
+          </p>
+        )}
+        {tab === 'new' && walls.length > 0 && (!start || again || moved) && (
           <NewDesign
-            again={again}
-            key={again?.id ?? 'new'}
+            again={again ?? moved ?? null}
+            key={(again ?? moved)?.id ?? 'new'}
+            start={again ? undefined : start}
             onMade={async () => {
               await load()
               setAgain(null)
@@ -288,21 +319,29 @@ function NewDesign({
   walls,
   sceneId,
   again,
+  start,
   onMade,
 }: {
   walls: RoomWall[]
   sceneId: string
   again: Design | null
+  start?: MakerStart
   onMade: () => Promise<void>
 }) {
   const [picture, setPicture] = useState<Picture | null>(null)
   const [name, setName] = useState(again?.name ?? '')
-  const [wallIndex, setWallIndex] = useState(walls[0]!.index)
+  const [wallIndex, setWallIndex] = useState(start?.wall ?? walls[0]!.index)
   const wall = walls.find((candidate) => candidate.index === wallIndex) ?? walls[0]!
-  const [area, setArea] = useState<Area>({ x: 0, y: 0, w: wall.width, h: wall.height })
+  const [area, setArea] = useState<Area>(
+    start?.area ?? { x: 0, y: 0, w: wall.width, h: wall.height },
+  )
   const [view, setView] = useState({ zoom: 1, x: 0.5, y: 0.5 })
-  const [style, setStyle] = useState<DesignStyle>('mural')
-  const [styles, setStyles] = useState<DesignStyle[]>(DESIGN_STYLES.map((s) => s.id))
+  const [moving, setMoving] = useState<'area' | 'picture'>('area')
+  const [guides, setGuides] = useState<Guides | null>(null)
+  const [style, setStyle] = useState<DesignStyle>(start?.style ?? 'mural')
+  const [styles, setStyles] = useState<DesignStyle[]>(
+    start ? [start.style] : DESIGN_STYLES.map((s) => s.id),
+  )
   const [look, setLook] = useState(
     again?.spec ? { tile: again.spec.tile, mosaic: again.spec.mosaic } : DEFAULT_LOOK,
   )
@@ -321,6 +360,7 @@ function NewDesign({
     image.onload = () => {
       if (!current) return
       const small = toCanvas(image)
+      if (start && again.spec) setView(viewOf(small, again.spec))
       setPicture({
         image: small,
         width: small.width,
@@ -334,7 +374,7 @@ function NewDesign({
     return () => {
       current = false
     }
-  }, [again])
+  }, [again, start])
 
   useEffect(() => {
     const node = frame.current
@@ -396,14 +436,11 @@ function NewDesign({
   const place = (change: Partial<Area>) =>
     setArea((old) => {
       const next = { ...old, ...change }
-      const w = Math.min(next.w, wall.width)
-      const h = Math.min(next.h, wall.height)
-      return {
-        w,
-        h,
-        x: Math.min(next.x, wall.width - w),
-        y: Math.min(next.y, wall.height - h),
-      }
+      return keepOn(wall, {
+        ...next,
+        w: Math.min(next.w, wall.width),
+        h: Math.min(next.h, wall.height),
+      })
     })
 
   const drag = useRef<{ x: number; y: number; view: typeof view } | null>(null)
@@ -474,6 +511,7 @@ function NewDesign({
         ...look,
       }
       await ask(`/api/designs/${started.id}`, send(spec))
+      if (start) remadeFor.set(started.id, start.replaces)
       await onMade()
     } catch (failure) {
       setError((failure as Error).message)
@@ -498,12 +536,44 @@ function NewDesign({
             </button>
           ))}
         </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pt-3">
+          <fieldset className="flex rounded-lg border border-[#20211f]/25 bg-white p-0.5">
+            <legend className="sr-only">What dragging moves</legend>
+            {(
+              [
+                ['area', 'Move on wall'],
+                ['picture', 'Move picture inside'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                aria-pressed={moving === id}
+                className="rounded-md px-3 py-1 text-sm aria-pressed:bg-[#20211f] aria-pressed:text-[#f5f1e8] disabled:opacity-40"
+                disabled={id === 'picture' && !picture}
+                key={id}
+                onClick={() => setMoving(id)}
+                type="button"
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
+          <button className={PLAIN} onClick={() => setArea(middleOf(wall, area))} type="button">
+            Centre on wall
+          </button>
+          <span className="text-[#20211f]/65 text-xs">
+            {moving === 'picture'
+              ? 'Drag the picture to choose the part you see.'
+              : area.w > wall.width - 0.005 && area.h > wall.height - 0.005
+                ? 'It fills the wall. Pull a corner to make it smaller.'
+                : 'Drag it around the wall, or pull a corner to change its size.'}
+          </span>
+        </div>
         <div className="relative min-h-0 flex-1" ref={frame}>
           <canvas
             aria-label={`${wall.name} with your picture as a ${style}`}
             className="absolute inset-0 h-full w-full touch-none"
             onPointerDown={(event) => {
-              if (!picture) return
+              if (!picture || moving !== 'picture') return
               event.currentTarget.setPointerCapture(event.pointerId)
               drag.current = {
                 x: event.clientX,
@@ -516,7 +586,21 @@ function NewDesign({
               drag.current = null
             }}
             ref={canvas}
-            style={{ cursor: picture ? 'move' : 'default' }}
+            onPointerCancel={() => {
+              drag.current = null
+            }}
+            style={{ cursor: moving === 'picture' ? 'grab' : 'default' }}
+          />
+          <AreaHandles
+            active={moving === 'area'}
+            area={area}
+            guides={guides}
+            onChange={(next, caught) => {
+              setArea(next)
+              setGuides(caught)
+            }}
+            size={size}
+            wall={wall}
           />
           {!picture && !again && (
             <label className="absolute inset-0 m-auto flex h-fit w-fit cursor-pointer items-center gap-2 rounded-lg bg-[#20211f] px-5 py-3 font-medium text-[#f5f1e8] text-sm shadow-lg hover:bg-black">
@@ -550,7 +634,6 @@ function NewDesign({
                 value={view.zoom}
               />
             </label>
-            <span className="text-[#20211f]/65">Drag the picture to move it</span>
             {!again && (
               <label className="cursor-pointer underline">
                 Change picture
@@ -600,14 +683,14 @@ function NewDesign({
             <Size
               label="Width"
               max={wall.width}
-              min={0.1}
+              min={SMALLEST}
               onChange={(w) => place({ w })}
               value={area.w}
             />
             <Size
               label="Height"
               max={wall.height}
-              min={0.1}
+              min={SMALLEST}
               onChange={(h) => place({ h })}
               value={area.h}
             />
@@ -749,6 +832,132 @@ function NewDesign({
   )
 }
 
+/** The zoom and middle that show the part of the picture an earlier design showed. */
+function viewOf(picture: { width: number; height: number }, spec: DesignSpec) {
+  const full = cropFor(picture, spec.area, { zoom: 1, x: 0.5, y: 0.5 })
+  return {
+    zoom: Math.min(4, Math.max(1, full.w / spec.crop.w)),
+    x: spec.crop.x + spec.crop.w / 2,
+    y: spec.crop.y + spec.crop.h / 2,
+  }
+}
+
+const CATCH_PIXELS = 8
+const CORNERS: { id: Corner; x: 0 | 1; y: 0 | 1; cursor: string }[] = [
+  { id: 'nw', x: 0, y: 1, cursor: 'nwse-resize' },
+  { id: 'ne', x: 1, y: 1, cursor: 'nesw-resize' },
+  { id: 'se', x: 1, y: 0, cursor: 'nwse-resize' },
+  { id: 'sw', x: 0, y: 0, cursor: 'nesw-resize' },
+]
+
+/** The outline and corners of the design, over the drawing of the wall, and the lines it catches on. */
+function AreaHandles({
+  wall,
+  area,
+  size,
+  active,
+  guides,
+  onChange,
+}: {
+  wall: RoomWall
+  area: Area
+  size: { width: number; height: number }
+  active: boolean
+  guides: Guides | null
+  onChange: (area: Area, guides: Guides | null) => void
+}) {
+  const { scale, left, top } = wallDrawing(size, wall)
+  const floor = top + wall.height * scale
+  const held = useRef<{ x: number; y: number; area: Area; corner: Corner | null } | null>(null)
+  const take = (corner: Corner | null) => (event: React.PointerEvent<SVGElement>) => {
+    if (event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    held.current = { x: event.clientX, y: event.clientY, area, corner }
+  }
+  const drag = (event: React.PointerEvent) => {
+    const from = held.current
+    if (!from) return
+    const [dx, dy] = [(event.clientX - from.x) / scale, (from.y - event.clientY) / scale]
+    if (!from.corner) {
+      const moved = dragTo(
+        wall,
+        { ...from.area, x: from.area.x + dx, y: from.area.y + dy },
+        CATCH_PIXELS / scale,
+      )
+      return onChange(moved.area, moved.guides)
+    }
+    const { x, y } = CORNERS.find((one) => one.id === from.corner)!
+    onChange(
+      pullCorner(wall, from.area, from.corner, {
+        x: from.area.x + x * from.area.w + dx,
+        y: from.area.y + y * from.area.h + dy,
+      }),
+      null,
+    )
+  }
+  const drop = () => {
+    held.current = null
+    onChange(area, null)
+  }
+  const handlers = { onPointerMove: drag, onPointerUp: drop, onPointerCancel: drop }
+  const [x, y, w, h] = [
+    left + area.x * scale,
+    floor - (area.y + area.h) * scale,
+    area.w * scale,
+    area.h * scale,
+  ]
+  const [midX, midY] = [left + (wall.width * scale) / 2, top + (wall.height * scale) / 2]
+  return (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full touch-none"
+      height={size.height}
+      width={size.width}
+    >
+      <rect
+        fill="transparent"
+        height={h}
+        stroke="#1f6feb"
+        strokeDasharray={active ? undefined : '5 4'}
+        strokeWidth={1.5}
+        width={w}
+        x={x}
+        y={y}
+        {...(active ? { ...handlers, onPointerDown: take(null) } : {})}
+        style={{ cursor: 'move', pointerEvents: active ? 'all' : 'none' }}
+      />
+      {guides?.across && (
+        <line stroke="#e5484d" strokeWidth={1.5} x1={midX} x2={midX} y1={top} y2={floor} />
+      )}
+      {guides?.up && (
+        <line
+          stroke="#e5484d"
+          strokeWidth={1.5}
+          x1={left}
+          x2={left + wall.width * scale}
+          y1={midY}
+          y2={midY}
+        />
+      )}
+      {active &&
+        CORNERS.map((corner) => {
+          const [cx, cy] = [x + corner.x * w, y + (1 - corner.y) * h]
+          return (
+            <g
+              key={corner.id}
+              style={{ cursor: corner.cursor, pointerEvents: 'all' }}
+              {...handlers}
+              onPointerDown={take(corner.id)}
+            >
+              <circle cx={cx} cy={cy} fill="transparent" r={18} />
+              <circle cx={cx} cy={cy} fill="#fff" r={7} stroke="#1f6feb" strokeWidth={2} />
+            </g>
+          )
+        })}
+    </svg>
+  )
+}
+
 function Catalogue({
   designs,
   error,
@@ -833,7 +1042,7 @@ function DesignCard({
 
   const show = (style: DesignStyle) => {
     if (!wall || !spec) return
-    putDesignOnWall(wall, { ...spec.place, ...spec.area }, design, style)
+    putDesignOnWall(wall, { ...spec.place, ...spec.area }, design, style, remadeFor.get(design.id))
     maker.close()
   }
   const remove = async (force: boolean) => {

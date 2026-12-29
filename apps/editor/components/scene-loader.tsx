@@ -43,6 +43,7 @@ import { ClearWalls } from './clear-walls'
 import { CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { DesignMaker, OpenMaker } from './design-maker'
+import { DesignMoveCard, DesignMover } from './design-mover'
 import { EditorNavbar } from './editor-navbar'
 import { FloorKeeper } from './floor-keeper'
 import { KitchenCommands } from './kitchen-browser'
@@ -516,6 +517,7 @@ function SceneEditor({
               <ItemPriceLabels room={room} />
               <PhotoBridge />
               <ClearWalls room={room} />
+              <DesignMover room={room} />
             </>
           ) : undefined
         }
@@ -553,6 +555,7 @@ function SceneEditor({
                 <NavPanel room={room} />
               </CurtainFreeze>
               <Brochure />
+              <DesignMoveCard />
               <DesignMaker room={room} sceneId={meta.id} staff={Boolean(staffToken)} />
             </>
           ) : undefined

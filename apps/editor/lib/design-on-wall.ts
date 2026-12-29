@@ -104,6 +104,20 @@ export function areaBounds(wall: RoomWall, area: Area) {
   return { u0: Math.min(...ends), u1: Math.max(...ends), v0: area.y, v1: area.y + area.h }
 }
 
+/** A painted part of the wall face as an area of it: `areaBounds` the other way round. */
+export function boundsArea(
+  wall: RoomWall,
+  bounds: { u0?: number; u1?: number; v0?: number; v1?: number },
+): Area {
+  const left = (u: number) => (u - wall.start) * wall.along
+  const ends = [
+    bounds.u0 === undefined ? (wall.along > 0 ? 0 : wall.width) : left(bounds.u0),
+    bounds.u1 === undefined ? (wall.along > 0 ? wall.width : 0) : left(bounds.u1),
+  ]
+  const [low, high] = [bounds.v0 ?? 0, bounds.v1 ?? wall.height]
+  return { x: Math.min(...ends), y: low, w: Math.abs(ends[1]! - ends[0]!), h: high - low }
+}
+
 const EDGE = 0.0005
 
 /**
