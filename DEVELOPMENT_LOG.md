@@ -1,5 +1,56 @@
 # PropertyOS development log
 
+## START HERE: where things stand (29 December 2026)
+
+Everything below this section is history, oldest first. This section is the summary; keep it true, and rewrite it rather than adding to it.
+
+**State.** The owner calls this a working MVP and has paused building. Do not start new features. Work resumes when supplier models or real leads arrive (most suppliers are shut over Christmas), and changes will then be made against what real people do on the live site. Nothing is half finished: live site, branch and log match at app code `450bec566`. No jobs were running on AWS when this was written.
+
+**What a customer can do, all live at studio.decoratus.co.uk**
+- Properties and rooms: type sizes, or import an iPhone room scan (USDZ or JSON). L-shapes, chimney breasts, alcoves, sloping loft ceilings, roof windows, small dormers.
+- Design: paint each wall face, doors and windows, furniture from the studio catalogue, prices in a room cart and a property basket.
+- Make your own: one picture as a mural, wall print, tile mural or mosaic, dragged into place while designing and after it is up. Kept in the customer's private catalogue; only the owner and the back office see it.
+- 3D rooms: "Make 3D room" bakes the customer's own room on AWS into a page they can walk round; "My 3D rooms" keeps and downloads them.
+
+**Where to look in `apps/editor`**
+| Subject | Files |
+|---|---|
+| Property page, making rooms | `app/customer/dashboard.tsx`, `lib/property-scenes.ts`, `lib/property-rooms.ts` |
+| Room outline, lofts, changing a room | `lib/room-shape.ts`, `lib/room-loft.ts`, `lib/room-parts.ts`, `lib/room-resize.ts`, `components/room-dimensions.tsx` |
+| Import room | `components/import-room.tsx`, `lib/scan-file.ts`, `lib/room-scan.ts`, `lib/room-fittings.ts` |
+| Make your own | `components/design-maker.tsx`, `components/design-mover.tsx`, `lib/design-area.ts`, `lib/design-on-wall.ts`, `lib/put-design-on-wall.ts`, `lib/maker-layout.ts` |
+| 3D rooms | `components/walkthrough.tsx`, `components/photo-bridge.tsx` and the service in `services/photo-render` (`walkthrough.py`, `maker.py`, `viewer/`) |
+| Basket and prices | `lib/basket.ts`, `lib/property-cart.ts` |
+| Studio and Cocoon products | `lib/studio-catalogue.ts`, `lib/use-published-catalogue.ts` |
+| What a signed-in customer may reach | `customerPathAllowed` in `lib/decoratus-customer-auth.ts`. A new customer API route fails with 403 until it is added there. |
+
+**Adding supplier products.** Publish them in Cocoon (the back office, repository `PropertyOSX/property-osx-admin`). The studio reads its published list and shows items and finishes beside its own pieces, with no studio release. A finish published this way has not been seen in the live picker yet: check the first one. What was learned about supplier CAD files is in the 21 December showroom entry.
+
+**Putting a change live**
+1. Work on a `claude/*` branch from `origin/propertyos/customer-mode`. Fetch again before pushing: other sessions share the branch.
+2. Studio only: push to `propertyos/customer-mode`, then create an Amplify Gen 3 deployment (`amplifygen3`, eu-west-2, app `propertyos-studio`, environment `production`, that branch). It does not deploy by itself. About 2 minutes. Check the deployment says SUCCEEDED and names your commit.
+3. Changes in `services/photo-render` also need a new service image; see `services/photo-render/aws/DEPLOYED.md` and the 28 December entries. Test it under a separate tag, then move `latest`, keeping the old image as `previous`.
+4. To go back, redeploy the commit named at the end of the entry before.
+
+**Known test noise.** `bun test lib` has two old failures (`bundled assets licence notice`). A full type check runs out of memory: check the changed files only. "Cannot convert undefined or null to object" in the local copy is an old Pascal worker message.
+
+**Not yet proven**
+- One full run on the live site, signed in, and on a real phone. At phone size the buttons at the top of the room are crowded.
+- A real scan by the owner or a builder. Only public samples have been tried.
+- A 3D room made from an imported room.
+- How smooth dragging feels: the test machines had no graphics card.
+
+**Waiting on the owner**
+- Supplier models and finishes. The catalogue is thin, and there is no supplier floor finish, so a customer who changes the starter floor can only paint it.
+- Whether the builder or the homeowner pays. The basket adds up prices, but there is no checkout, order or payment.
+- Prices for Make your own designs, which add nothing to the basket yet.
+- The wall printer's make and model, for its file format.
+- Whether to raise the limits of 5 3D rooms and 10 Make your own designs a day for each customer.
+
+**Agreed next, when work resumes:** two or three builders each try it on a real job, and what they get stuck on comes first. **Discussed, not approved:** an AI designer that uses only our catalogue. **Offered, not asked for:** painting a whole main wall in one click.
+
+**Working with the owner.** Plain words, no jargon. Build only what he has asked for. New AWS spend and secrets need his yes. This repository is public: no customer pictures, scans, names or credentials in it.
+
 ## 2026-12-18 · propertyos/customer-mode · 5a4c62b
 
 The existing source checkpoint was pushed and verified against the staged Git tree. No changes to main, production or the separate CLI on 3002.
@@ -974,3 +1025,9 @@ NOT checked: a scan by one of our own customers or on a real iPhone; the live si
 Limits: a wall at an angle is squared off; a ceiling sloping more than one way comes in flat with a warning; furniture in the scan is ignored.
 To go back: in Amplify, redeploy `24788de54`. Rooms already imported keep working.
 Next: owner tries a real scan.
+
+## 2026-12-29 - Handover: building paused at a working MVP
+
+Branch `propertyos/customer-mode`. Owner asked to wrap up until supplier models and leads arrive. Added "START HERE" at the top of this log and brought `PROPERTYOS_CUSTOMER_MODE.md` up to date; it still described the first day's plan. Documents only: no code change, no deployment.
+Checked on AWS: live deployment `wb5tkzs737` SUCCEEDED at `450bec566`; no render tasks running; no test task definitions left; service images are `latest` and `previous` only.
+Next: see "START HERE".

@@ -3,21 +3,19 @@
 ## Mandatory development policy
 Reuse full upstream Pascal Editor, native scene schemas, tools, persistence and camera controls. Configuration before customization. Preserve upstream main and Decoratus production. Cloud only; no paid infrastructure without approval.
 
-## Customer setup
-Ask number of rooms and shared ceiling height in metres. Generate a table of Room 1, Room 2, etc. with width and length inputs. Validate positive finite dimensions. Create independent rectangular blank room scenes grouped under one property project. No mandatory room labels, furniture, styles, doors or windows at setup. Dashboard lists rooms; customers may rename later without changing scene identity. Open selected room at eye level with neutral walls, floor and ceiling. Retain native opening placement and finish tools. Save independently and return to dashboard. No exterior orbit or behind-wall views. Professional mode remains unrestricted. Enforce permissions and project isolation before public release.
+Production here means the main Decoratus website and `main`. The customer studio (`propertyos-studio`) is deployed from `propertyos/customer-mode`, once a change has passed its checks and the owner has agreed to it.
 
-## Implementation order
-1. Private official runtime baseline: confirmed running in Codespaces on port 3002, version 1.1.6. Full monorepo dev failed with exit 137; reduced concurrency rejected by Turbo.
-2. Implement setup wizard and native scene creation using existing project/scene APIs. Verify graph schema and persistence first.
-3. Configure customer editor host, camera and allowed tools; verify desktop/mobile.
-4. Supplier materials and renderer integration after baseline passes.
+## Where things stand
+Read "START HERE" at the top of DEVELOPMENT_LOG.md: what is live, where the code is, how to deploy, what is unproven and what is waiting on the owner. As of 29 December 2026 the customer studio is a live MVP and building is paused.
 
-## Status
-Requirements updated. Official precompiled runtime is not the customized fork. Source changes and tests still pending.
+## How customer mode works
+- `/customer` is the property page. A property is a project; each of its rooms is a separate Pascal scene. Limits are in `lib/property-admin.ts`.
+- `/customer/[id]` is the complete Pascal editor with a customer configuration. The room's size and shape are kept on the site node (`metadata.propertyRoom`); customers change them only through Room shape and size, which keeps their finishes, openings and furniture in place.
+- Each customer has their own storage, opened from their sign-in, and may reach only the routes in `customerPathAllowed`.
+- `/` and `/project/[id]` are the independent professional editor. Keep them unrestricted and unchanged by customer work.
+- Rooms saved by earlier versions must still open.
 
-## Development workflow on propertyos/customer-mode
-
-Read AGENTS.md and DEVELOPMENT_LOG.md before changing code. The initial status above describes the starting point. Use the latest log entry for verified progress.
+## Development workflow
 
 In a private cloud workspace with the pinned Bun and a current Node.js 24 runtime, run from the repository root:
 
@@ -26,16 +24,11 @@ bun install --frozen-lockfile --ignore-scripts
 bash scripts/propertyos-dev.sh
 ```
 
-Keep the forwarded port private. The script uses port 3003 by default. The separate packaged CLI on 3002 does not pick up source changes. The script emits workspace dependencies sequentially with TypeScript's --noCheck, creates the geometry sandbox and viewer theme, and starts only the native editor app. No Turbo watcher pool runs. Restart the script after changing a compiled package. Perform type checks separately from the memory-intensive dev server.
-
-- Start at /customer. Enter 1–100 rooms and a common clear height, then fill in the numbered width and length table in metres.
-- Bookmark /customer?property=… after creation. The native scene ID survives a dashboard rename. Each room is a separate Pascal scene sharing the property ID.
-- /customer/[id] uses the complete Pascal editor with a customer navigation configuration. Drag to look and use right-drag or two fingers to move. Return with All rooms. Pascal handles autosave.
-- / and /project/[id] retain professional editing. A private development environment is essential. The routes and camera constraints do not enforce tenant authorization. Keep the footprint rectangular and fixed during customer trials.
+Keep the forwarded port private. The script uses port 3003 by default. It emits workspace dependencies one after another with TypeScript's --noCheck, creates the geometry sandbox and viewer theme, and starts only the native editor app. Restart it after changing a compiled package. Run type checks separately from the memory-intensive dev server.
 
 Run focused checks after emitting dependencies:
 
 ```sh
-bun test apps/editor/lib/property-scenes.test.ts
+(cd apps/editor && bun test lib)
 git diff --check
 ```
