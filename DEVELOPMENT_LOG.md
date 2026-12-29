@@ -950,3 +950,15 @@ Prices: walls are charged up to the slope, slopes and dormer ceilings as ceiling
 Seen from over the roof, a slope goes with its windows and dormers (`clear-walls.tsx`). 3D rooms: `walkthrough.py` bakes slopes, puts daylight through roof windows and hangs lamps where there is height; nobody walks where there is under 1.75 m.
 Checks: `bun test lib` in `apps/editor` 306 pass, 2 fail (`bundled assets licence notice`, a folder that was removed earlier); core `systems`, `lib` and `store`, viewer walls and nodes `block` and `wall` all pass; `test_render`, `test_server` and `test_maker` pass; type check of the changed screens, no errors. In a local studio at computer size: all of the above on a furnished room, painting a slope, a low wall and a dormer apart, undo and redo, back to flat. Draft 3D rooms of a dormer loft, a two-slope loft, a pointed loft with no low walls or flat ceiling, and a plain room.
 NOT checked: a real phone; the live site signed in; Make your own on a gable; placing a new door or window under a slope (nothing stops one being placed too high); a slope in an L-shaped room, by eye.
+
+## 2026-12-29 - Make your own: drag designs on the wall
+
+Branch `propertyos/customer-mode`, merged from `claude/room-shapes`. Customer request, for all four design types.
+While designing: a "Move on wall" / "Move picture inside" switch, dragging the area, pulling its corners, a guide line at the wall's middle each way, and "Centre on wall". The number boxes follow. It stays on the wall. `lib/design-area.ts` holds the rules, `components/design-maker.tsx` the screen.
+In the room: `components/design-mover.tsx` lets a customer drag a placed design along its wall or on to another it fits. It stops at another design. Each move is one undo step (`moveDesign` in `lib/put-design-on-wall.ts`) and uses none of the daily designs. Where the old or new place touches a door or window nothing moves; a message offers to make it again there, which opens the maker already filled in and does use one daily design. When the new one goes on the wall the old one comes off in the same undo step, also after a page refresh (`remadeFor`, kept in the browser). A place wholly inside a window is refused. Escape puts it back.
+Also fixed: on a phone the wall drawing in Make your own had no height, and the 3D room buttons sat over the screen.
+Checks: `bun test lib` in `apps/editor` 313 pass, 2 fail (`bundled assets licence notice`, a folder removed earlier); type check of the changed screens, no errors. In a local studio in Chrome: every item above except those listed next; the maker by touch at phone width; one drag in the room by touch at computer width.
+NOT checked: a real phone; the live site signed in; the "too big for this wall" message by hand; dragging on a loft's gable (a design is trimmed by the roof there, not stopped); how smooth a drag feels, as the test machine has no graphics card (the drag code itself took a few milliseconds a step).
+Older behaviour kept: putting a design up from the catalogue still replaces any design it lands on.
+To go back: in Amplify, redeploy `da290f92e`.
+Next: Import room from an iPhone scan (approved).

@@ -13,7 +13,7 @@ import {
   pullCorner,
   SMALLEST,
 } from '@/lib/design-area'
-import { type Area, holesIn, type RoomWall } from '@/lib/design-on-wall'
+import { type Area, allHole, holesIn, type RoomWall } from '@/lib/design-on-wall'
 import { drawWall, wallDrawing } from '@/lib/maker-draw'
 import {
   cropFor,
@@ -162,7 +162,7 @@ function Maker({
   }, [])
 
   return createPortal(
-    <div className="pointer-events-auto fixed inset-0 z-[60] flex bg-black/55 sm:p-4">
+    <div className="pointer-events-auto fixed inset-0 z-[70] flex bg-black/55 sm:p-4">
       <div
         aria-label="Make your own"
         aria-modal="true"
@@ -172,7 +172,7 @@ function Maker({
         tabIndex={-1}
       >
         <header className="flex shrink-0 items-center gap-2 border-[#20211f]/15 border-b px-4 py-3">
-          <h2 className="mr-3 font-semibold text-lg">
+          <h2 className="mr-auto font-semibold text-base sm:mr-3 sm:text-lg">
             {staff ? "Customer's designs" : 'Make your own'}
           </h2>
           {!staff && (
@@ -185,7 +185,7 @@ function Maker({
               ).map(([id, label]) => (
                 <button
                   aria-pressed={tab === id}
-                  className="rounded-lg px-3 py-1.5 text-sm hover:bg-white aria-pressed:bg-white aria-pressed:font-medium"
+                  className="whitespace-nowrap rounded-lg px-2 py-1.5 text-sm hover:bg-white aria-pressed:bg-white aria-pressed:font-medium sm:px-3"
                   key={id}
                   onClick={() => setTab(id)}
                   type="button"
@@ -469,7 +469,9 @@ function NewDesign({
   // A reused picture is only held here as a small copy; the service checks the original's real size.
   const sharpness =
     picture && 'file' in picture.source ? quality(crop.w * picture.width, area.w) : null
-  const problem = tooMuch({ styles, area, ...look })
+  const problem = allHole(holes, area)
+    ? 'There is no wall here, only a door or window. Move it so some of it is on the wall.'
+    : tooMuch({ styles, area, ...look })
   const reusing = picture !== null && 'from' in picture.source
   const ready = picture && name.trim() && styles.length > 0 && !problem && (confirmed || reusing)
 
@@ -520,9 +522,9 @@ function NewDesign({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <section className="flex min-h-[280px] flex-1 flex-col">
-        <div className="flex shrink-0 flex-wrap gap-2 px-4 pt-3">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <section className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:shrink">
+        <div className="grid shrink-0 grid-cols-2 gap-2 px-4 pt-3 sm:flex sm:flex-wrap">
           {DESIGN_STYLES.map((option) => (
             <button
               aria-pressed={style === option.id}
@@ -568,7 +570,10 @@ function NewDesign({
                 : 'Drag it around the wall, or pull a corner to change its size.'}
           </span>
         </div>
-        <div className="relative min-h-0 flex-1" ref={frame}>
+        <div
+          className="relative h-[70vw] max-h-[60vh] shrink-0 lg:h-auto lg:max-h-none lg:min-h-0 lg:flex-1"
+          ref={frame}
+        >
           <canvas
             aria-label={`${wall.name} with your picture as a ${style}`}
             className="absolute inset-0 h-full w-full touch-none"
@@ -648,7 +653,7 @@ function NewDesign({
           </div>
         )}
       </section>
-      <aside className="flex w-full shrink-0 flex-col gap-4 overflow-y-auto border-[#20211f]/15 border-t p-4 lg:w-[320px] lg:border-t-0 lg:border-l">
+      <aside className="flex w-full shrink-0 flex-col gap-4 border-[#20211f]/15 border-t p-4 lg:w-[320px] lg:overflow-y-auto lg:border-t-0 lg:border-l">
         <div>
           <h3 className="mb-1.5 font-medium text-sm">Wall</h3>
           {walls.some((candidate) => candidate.index > 3) ? (

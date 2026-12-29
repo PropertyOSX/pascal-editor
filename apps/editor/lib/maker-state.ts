@@ -12,8 +12,25 @@ export type MakerStart = {
   replaces: PlacedDesign
 }
 
-/** Designs made again for a new place, and the placed one each takes over from when it goes on the wall. */
-export const remadeFor = new Map<string, PlacedDesign>()
+/**
+ * The placed design that one made again takes over from when it goes on the wall. Making takes minutes, so it
+ * is kept in the browser: a refresh meanwhile must not leave both on the wall.
+ */
+const KEPT = 'decoratus:remade:'
+export const remadeFor = {
+  set(designId: string, replaces: PlacedDesign) {
+    try {
+      localStorage.setItem(KEPT + designId, JSON.stringify(replaces))
+    } catch {}
+  },
+  get(designId: string): PlacedDesign | undefined {
+    try {
+      return JSON.parse(localStorage.getItem(KEPT + designId) ?? 'null') ?? undefined
+    } catch {
+      return undefined
+    }
+  },
+}
 
 let open: { start?: MakerStart } | null = null
 const listeners = new Set<() => void>()

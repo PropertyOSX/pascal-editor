@@ -17,7 +17,7 @@ import {
 import { MeshBasicNodeMaterial } from 'three/webgpu'
 import { dragTo, fitsOn, type Guides, keepOn, overlaps, slideTo } from '@/lib/design-area'
 import { moveNote, useMoveNote } from '@/lib/design-move-state'
-import { type Area, holesIn, type RoomWall } from '@/lib/design-on-wall'
+import { type Area, allHole, holesIn, type RoomWall } from '@/lib/design-on-wall'
 import { previewUrl } from '@/lib/maker-layout'
 import { maker } from '@/lib/maker-state'
 import type { RoomInfo } from '@/lib/property-rooms'
@@ -151,6 +151,8 @@ export function DesignMover({ room }: { room: RoomInfo }) {
       }
       return { design: found, x: hit.x, y: hit.y }
     }
+    // Escape puts the design back while the button is still down; the rest of that press is ours too.
+    let escaped = false
     const swallow = (event: Event) => {
       event.stopImmediatePropagation()
       event.preventDefault()
@@ -208,6 +210,7 @@ export function DesignMover({ room }: { room: RoomInfo }) {
     }
 
     const onMove = (event: PointerEvent) => {
+      if (escaped) return swallow(event)
       if (!held) {
         if (event.target === canvas && !event.buttons && idle())
           canvas.style.cursor = designUnder(event, false) ? 'grab' : ''
@@ -255,11 +258,13 @@ export function DesignMover({ room }: { room: RoomInfo }) {
     }
 
     const onUp = (event: PointerEvent) => {
-      if (!held) return
+      if (!held && !escaped) return
       swallow(event)
       // The click that follows belongs to this drag too.
       window.addEventListener('click', swallow, { capture: true, once: true })
       setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
+      escaped = false
+      if (!held) return
       const { design: taken, at, moving } = held
       end(held)
       const still =
@@ -267,7 +272,12 @@ export function DesignMover({ room }: { room: RoomInfo }) {
         Math.hypot(at.area.x - taken.area.x, at.area.y - taken.area.y) < 0.001
       if (!moving || still) return moveNote.set({ text: null })
       const now = holesIn(taken.wall, taken.area).length > 0
-      if (now || holesIn(at.wall, at.area).length > 0)
+      const there = holesIn(at.wall, at.area)
+      if (allHole(there, at.area))
+        return moveNote.set({
+          text: 'There is no wall there, only a door or window. It has not moved.',
+        })
+      if (now || there.length > 0)
         return moveNote.set({
           text: now
             ? 'It is cut to fit round a door or window where it is, so it has to be made again for the new place. It has not moved.'
@@ -283,12 +293,16 @@ export function DesignMover({ room }: { room: RoomInfo }) {
       const moved = moveDesign(taken, at.wall, at.area)
       moveNote.set({ text: moved ? null : 'It could not be moved. Please try again.' })
     }
-    const onCancel = () => held && end(held)
+    const onCancel = () => {
+      escaped = false
+      if (held) end(held)
+    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       if (held) {
         swallow(event)
         end(held)
+        escaped = true
         moveNote.set({ text: null })
       } else setChosen(null)
     }

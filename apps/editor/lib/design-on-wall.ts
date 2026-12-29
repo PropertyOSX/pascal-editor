@@ -98,6 +98,12 @@ export const holesIn = (wall: RoomWall, area: Area): Hole[] =>
       (hole) => hole.x < area.w && hole.y < area.h && hole.x + hole.w > 0 && hole.y + hole.h > 0,
     )
 
+/** Whether one door or window takes up the whole area, so there is no wall to put a design on. */
+export const allHole = (holes: readonly Hole[], area: Pick<Area, 'w' | 'h'>) =>
+  holes.some(
+    (hole) => hole.x <= 0 && hole.y <= 0 && hole.x + hole.w >= area.w && hole.y + hole.h >= area.h,
+  )
+
 /** The part of the wall face the design covers, in the wall's own measure. */
 export function areaBounds(wall: RoomWall, area: Area) {
   const ends = [wall.start + wall.along * area.x, wall.start + wall.along * (area.x + area.w)]

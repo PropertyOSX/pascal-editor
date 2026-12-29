@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { dragTo, keepOn, middleOf, overlaps, pullCorner, slideTo } from './design-area'
+import { allHole } from './design-on-wall'
 
 const wall = { width: 4, height: 2.4 }
 const area = { x: 1, y: 0.5, w: 1, h: 0.8 }
@@ -28,6 +29,13 @@ describe('a design moved by hand', () => {
     expect(tiny.y + tiny.h).toBeCloseTo(1.3)
     expect(tiny.w).toBeCloseTo(0.1)
   })
+})
+
+test('a design wholly inside a window has no wall to go on', () => {
+  const size = { w: 1, h: 1 }
+  expect(allHole([{ x: -0.2, y: -0.1, w: 1.5, h: 1.2 }], size)).toBe(true)
+  expect(allHole([{ x: 0.2, y: -0.1, w: 1.5, h: 1.2 }], size)).toBe(false)
+  expect(allHole([], size)).toBe(false)
 })
 
 describe('a design meeting another on the wall', () => {
