@@ -3,12 +3,12 @@
 import { type MaterialCatalogItem, toLibraryMaterialRef, useScene } from '@pascal-app/core'
 import { useMemo, useState } from 'react'
 import { VIEW_EVENT } from '@/components/customer-camera'
+import { roomWalls } from '@/lib/artwork-on-wall'
 import { formatPence } from '@/lib/basket'
-import { fitDesign } from '@/lib/design-fit'
-import { roomWalls } from '@/lib/design-on-wall'
+import type { FittedFeature } from '@/lib/feature'
+import { fitFeature } from '@/lib/feature-fit'
 import type { RoomInfo } from '@/lib/property-rooms'
-import type { ReadyDesign } from '@/lib/ready-design'
-import { placedOn, putReadyDesign } from '@/lib/room-changes'
+import { placedOn, putFeature } from '@/lib/room-changes'
 import { roomOutline } from '@/lib/room-shape'
 import { usePrices } from '@/lib/use-published-catalogue'
 
@@ -21,14 +21,14 @@ function lookAt(room: RoomInfo, index: number) {
   if (side >= 0) window.dispatchEvent(new CustomEvent(VIEW_EVENT, { detail: side }))
 }
 
-/** A ready-made design in the catalogue: its finishes, and each wall it fits with its size and price there. */
-export function DesignDetails({
-  design,
+/** A feature in the catalogue: its finishes, and each wall it fits with its size and price there. */
+export function FeatureDetails({
+  feature,
   room,
   materials,
   onPlaced,
 }: {
-  design: ReadyDesign
+  feature: FittedFeature
   room: RoomInfo
   materials: readonly MaterialCatalogItem[]
   onPlaced: () => void
@@ -40,39 +40,39 @@ export function DesignDetails({
   const walls = useMemo(
     () =>
       roomWalls(nodes, room).map((wall) => {
-        const old = placedOn(nodes, design, wall)
-        const fit = fitDesign({
-          design,
+        const old = placedOn(nodes, feature, wall)
+        const fit = fitFeature({
+          feature,
           wall,
           room,
           nodes,
           slots,
           replacing: old && { id: old.id },
         })
-        return { wall, old, fit, pence: fit.ok ? prices.design(fit.node) : null }
+        return { wall, old, fit, pence: fit.ok ? prices.feature(fit.node) : null }
       }),
-    [nodes, room, design, slots, prices],
+    [nodes, room, feature, slots, prices],
   )
   const groups = useMemo(() => {
     const labels = new Map(
-      (design.recipe as { slots: { id: string; label: string }[] }).slots.map((slot) => [
+      (feature.recipe as { slots: { id: string; label: string }[] }).slots.map((slot) => [
         slot.id,
         slot.label,
       ]),
     )
-    return [...new Set(design.allowedFinishes.map((one) => one.slotId))].flatMap((slotId) => {
-      const ids = design.allowedFinishes
+    return [...new Set(feature.allowedFinishes.map((one) => one.slotId))].flatMap((slotId) => {
+      const ids = feature.allowedFinishes
         .filter((one) => one.slotId === slotId)
         .flatMap((one) => one.finishAssetIds)
       const finishes = materials.filter((material) => ids.includes(material.id))
       return finishes.length ? [{ slotId, label: labels.get(slotId) ?? 'Finish', finishes }] : []
     })
-  }, [design, materials])
+  }, [feature, materials])
   const fitting = walls.filter((one) => one.fit.ok)
   const not = walls.filter((one) => !one.fit.ok)
   const notes = [
-    design.fitting.siteMeasureNeeded && 'Measured at your home before it is made.',
-    design.fitting.electricianNeeded && 'Needs an electrician.',
+    feature.fitting.siteMeasureNeeded && 'Measured at your home before it is made.',
+    feature.fitting.electricianNeeded && 'Needs an electrician.',
   ].filter(Boolean)
   const choose = (slotId: string, id: string | null) =>
     setSlots(({ [slotId]: _old, ...rest }) =>
@@ -80,7 +80,7 @@ export function DesignDetails({
     )
   return (
     <div className="mt-2 max-h-56 space-y-3 overflow-y-auto pr-1">
-      {design.description && <p className="text-stone-600 text-xs">{design.description}</p>}
+      {feature.description && <p className="text-stone-600 text-xs">{feature.description}</p>}
       {groups.map(({ slotId, label, finishes }) => (
         <div key={slotId}>
           <div className="mb-1 text-[11px] text-stone-500">{label}</div>
@@ -119,7 +119,7 @@ export function DesignDetails({
             <button
               className="flex w-full items-center justify-between gap-3 rounded-lg bg-stone-900 px-3 py-2 text-left text-stone-50 text-xs hover:bg-stone-700"
               onClick={() => {
-                const reason = putReadyDesign(design, wall, room, slots)
+                const reason = putFeature(feature, wall, room, slots)
                 setRefused(reason)
                 if (!reason) {
                   onPlaced()

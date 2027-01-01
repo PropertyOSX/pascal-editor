@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import cases from '../../../services/photo-render/maker-cases.json'
-import { areaBounds, designMaterial, holesIn, roomWalls } from './design-on-wall'
+import { areaBounds, artworkMaterial, holesIn, roomWalls } from './artwork-on-wall'
 import {
+  artworkSpec,
   cropFor,
-  designSpec,
   mosaicGrid,
   panelCount,
   quality,
@@ -77,7 +77,7 @@ describe('on the wall', () => {
   test('the picture reads left to right and the right way up on every wall', () => {
     const area = { x: 0.5, y: 0.4, w: 2, h: 1.5 }
     for (const wall of [...walls, ...all]) {
-      const { repeat, offset } = designMaterial(wall, area, 'design-x', 'mural').texture
+      const { repeat, offset } = artworkMaterial(wall, area, 'artwork-x', 'mural').texture
       const at = (across: number, up: number) => {
         const x = wall.corner.x + wall.right.x * across
         const z = wall.corner.z + wall.right.z * across
@@ -130,6 +130,6 @@ test('a spec with far too many pieces is refused', () => {
     tile: { w: 300, h: 300, grout: 3, colour: '#ffffff' },
     mosaic: { size: 10, grout: 1, colours: 12, colour: '#ffffff' },
   }
-  expect(designSpec.safeParse(spec).success).toBe(false)
-  expect(designSpec.safeParse({ ...spec, styles: ['tiles'] }).success).toBe(true)
+  expect(artworkSpec.safeParse(spec).success).toBe(false)
+  expect(artworkSpec.safeParse({ ...spec, styles: ['tiles'] }).success).toBe(true)
 })

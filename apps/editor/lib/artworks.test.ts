@@ -8,10 +8,10 @@ import { POST as create, GET as list } from '../app/api/designs/route'
 import { GET as renderFile } from '../app/api/renders/[id]/[file]/route'
 import { DELETE as deleteRender } from '../app/api/renders/[id]/route'
 import { gateRequest } from '../proxy'
+import { STAFF_ARTWORKS_TTL, staffArtworksCookie, staffArtworksWorkspace } from './artwork-access'
+import { postgresArtworks, SCHEMA } from './artwork-store'
 import { customerDataDir, customerPrincipal, issueCustomerSession } from './decoratus-customer-auth'
-import { STAFF_DESIGNS_TTL, staffDesignsCookie, staffDesignsWorkspace } from './design-access'
-import { postgresDesigns, SCHEMA } from './design-store'
-import type { Design } from './maker-layout'
+import type { Artwork } from './maker-layout'
 
 const KEY = randomBytes(32).toString('hex')
 const cookieFor = (who: string) => `propertyos_customer_test=${issueCustomerSession(who, KEY)}`
@@ -77,7 +77,7 @@ afterAll(async () => {
 })
 
 const picture = { name: 'Sea', type: 'image/jpeg', bytes: 1000, confirmed: true }
-async function design(cookie: string) {
+async function artwork(cookie: string) {
   const made = await create(
     request('/api/designs', cookie, { method: 'POST', body: JSON.stringify(picture) }),
   )
@@ -89,11 +89,11 @@ async function design(cookie: string) {
   return id
 }
 const listed = async (path: string, cookie: string) =>
-  ((await (await list(request(path, cookie))).json()) as { designs: Design[] }).designs
+  ((await (await list(request(path, cookie))).json()) as { artworks: Artwork[] }).artworks
 
-describe("a customer's designs", () => {
+describe("a customer's artworks", () => {
   test('are theirs: another customer can neither see, open, reuse nor delete them', async () => {
-    const id = await design(anna)
+    const id = await artwork(anna)
     expect((await listed('/api/designs', anna)).map((d) => [d.id, d.state])).toContainEqual([
       id,
       'ready',
@@ -115,7 +115,7 @@ describe("a customer's designs", () => {
   })
 
   test('are made once, and only with the customer confirming the picture is theirs', async () => {
-    const id = await design(anna)
+    const id = await artwork(anna)
     const again = await make(
       request(`/api/designs/${id}`, anna, { method: 'POST', body: JSON.stringify(spec) }),
       params({ id }),
@@ -129,11 +129,11 @@ describe("a customer's designs", () => {
   })
 
   test('open for the back office, who alone get the files to print from', async () => {
-    const id = await design(anna)
+    const id = await artwork(anna)
     const annaId = customerPrincipal(request('/', anna))!
     const benId = customerPrincipal(request('/', ben))!
-    const staff = staffDesignsCookie(annaId, KEY).split(';')[0]!
-    const other = staffDesignsCookie(benId, KEY).split(';')[0]!
+    const staff = staffArtworksCookie(annaId, KEY).split(';')[0]!
+    const other = staffArtworksCookie(benId, KEY).split(';')[0]!
     const get = (cookie: string) =>
       file(
         request(`/api/designs/${id}/tiles.zip?staff=1`, cookie),
@@ -153,7 +153,7 @@ test("finished 3D rooms are looked up in the reader's own folder only", async ()
   const id = `1800000000.walkthrough.room-1.${'j'.repeat(22)}`
   const annaId = customerPrincipal(request('/', anna))!
   const benId = customerPrincipal(request('/', ben))!
-  const staff = staffDesignsCookie(annaId, KEY).split(';')[0]!
+  const staff = staffArtworksCookie(annaId, KEY).split(';')[0]!
   const open = async (cookie: string, query = '') => {
     asked = []
     const reply = await renderFile(
@@ -174,16 +174,16 @@ test("finished 3D rooms are looked up in the reader's own folder only", async ()
 test('the staff cookie runs out and cannot be altered', () => {
   const workspace = 'a'.repeat(64)
   const now = 1_800_000_000
-  const cookie = staffDesignsCookie(workspace, KEY, now).split(';')[0]!
+  const cookie = staffArtworksCookie(workspace, KEY, now).split(';')[0]!
   const read = (value: string, at: number) =>
-    staffDesignsWorkspace(request('/', value), { PROPERTYOS_TEST_SSO_KEY: KEY } as never, at)
+    staffArtworksWorkspace(request('/', value), { PROPERTYOS_TEST_SSO_KEY: KEY } as never, at)
   expect(read(cookie, now + 10)).toBe(workspace)
-  expect(read(cookie, now + STAFF_DESIGNS_TTL + 1)).toBeNull()
+  expect(read(cookie, now + STAFF_ARTWORKS_TTL + 1)).toBeNull()
   expect(read(cookie.replace('a', 'b'), now + 10)).toBeNull()
   expect(read(cookie.replace('=a', '=b'), now + 10)).toBeNull()
 })
 
-test('the gate lets a customer reach their designs and nothing beside them', () => {
+test('the gate lets a customer reach their artworks and nothing beside them', () => {
   const id = 'design-00000000-0000-4000-8000-000000000000'
   const gate = (path: string, method = 'GET') =>
     gateRequest(request(path, anna, { method }))?.status
@@ -204,8 +204,8 @@ test.skipIf(!url)('records are kept per customer in the database', async () => {
     }),
   }
   await pool.query(SCHEMA)
-  const [one, two] = ['1', '2'].map((c) => postgresDesigns(pool, c.repeat(64)))
-  const record: Design = {
+  const [one, two] = ['1', '2'].map((c) => postgresArtworks(pool, c.repeat(64)))
+  const record: Artwork = {
     id: 'design-1',
     name: 'Sea',
     state: 'making',

@@ -12,15 +12,15 @@ import {
   middleOf,
   pullCorner,
   SMALLEST,
-} from '@/lib/design-area'
-import { type Area, allHole, holesIn, type RoomWall } from '@/lib/design-on-wall'
+} from '@/lib/artwork-area'
+import { type Area, allHole, holesIn, type RoomWall } from '@/lib/artwork-on-wall'
 import { drawWall, wallDrawing } from '@/lib/maker-draw'
 import {
+  ARTWORK_STYLES,
+  type Artwork,
+  type ArtworkSpec,
+  type ArtworkStyle,
   cropFor,
-  DESIGN_STYLES,
-  type Design,
-  type DesignSpec,
-  type DesignStyle,
   previewUrl,
   QUALITY_TEXT,
   quality,
@@ -30,7 +30,7 @@ import {
 } from '@/lib/maker-layout'
 import { type MakerStart, maker, remadeFor, useMaker } from '@/lib/maker-state'
 import type { RoomInfo } from '@/lib/property-rooms'
-import { currentWalls, putDesignOnWall, takeDesignOffWalls } from '@/lib/put-design-on-wall'
+import { currentWalls, putArtworkOnWall, takeArtworkOffWalls } from '@/lib/put-artwork-on-wall'
 
 const POLL_MS = 4000
 const WORKING_SIZE = 1600
@@ -56,7 +56,7 @@ type Picture = {
   source: { file: File } | { from: string }
   name: string
 }
-const DEFAULT_LOOK: Pick<DesignSpec, 'tile' | 'mosaic'> = {
+const DEFAULT_LOOK: Pick<ArtworkSpec, 'tile' | 'mosaic'> = {
   tile: { w: 300, h: 300, grout: 3, colour: GROUTS[0]!.value },
   mosaic: { size: 20, grout: 2, colours: 24, colour: GROUTS[1]!.value },
 }
@@ -107,7 +107,7 @@ export function OpenMaker() {
  * One picture of the customer's own, on one wall at its real size, as a mural, a wall print, a tile mural
  * and a mosaic. What they make is kept in their private catalogue.
  */
-export function DesignMaker(props: { room: RoomInfo; sceneId: string; staff: boolean }) {
+export function ArtworkMaker(props: { room: RoomInfo; sceneId: string; staff: boolean }) {
   const open = useMaker()
   return open ? <Maker {...props} start={open.start} /> : null
 }
@@ -121,21 +121,21 @@ function Maker({
   room: RoomInfo
   sceneId: string
   staff: boolean
-  /** A design that is being moved to a place it has to be made again for. */
+  /** An artwork that is being moved to a place it has to be made again for. */
   start?: MakerStart
 }) {
   const [tab, setTab] = useState<'new' | 'catalogue'>(staff ? 'catalogue' : 'new')
-  const [designs, setDesigns] = useState<Design[] | null>(null)
+  const [artworks, setArtworks] = useState<Artwork[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [again, setAgain] = useState<Design | null>(null)
+  const [again, setAgain] = useState<Artwork | null>(null)
   const [walls] = useState(() => currentWalls(room))
   const dialog = useRef<HTMLDivElement>(null)
-  const moved = start && designs?.find((design) => design.id === start.designId)
+  const moved = start && artworks?.find((artwork) => artwork.id === start.artworkId)
 
   const load = useCallback(async () => {
     try {
-      setDesigns(
-        (await ask<{ designs: Design[] }>(`/api/designs${staff ? '?staff=1' : ''}`)).designs,
+      setArtworks(
+        (await ask<{ artworks: Artwork[] }>(`/api/designs${staff ? '?staff=1' : ''}`)).artworks,
       )
       setError(null)
     } catch (problem) {
@@ -143,7 +143,7 @@ function Maker({
     }
   }, [staff])
   useEffect(() => void load(), [load])
-  const making = designs?.some((design) => design.state === 'making')
+  const making = artworks?.some((artwork) => artwork.state === 'making')
   useEffect(() => {
     if (!making) return
     const timer = setInterval(() => void load(), POLL_MS)
@@ -173,13 +173,13 @@ function Maker({
       >
         <header className="flex shrink-0 items-center gap-2 border-[#20211f]/15 border-b px-4 py-3">
           <h2 className="mr-auto font-semibold text-base sm:mr-3 sm:text-lg">
-            {staff ? "Customer's designs" : 'Make your own'}
+            {staff ? "Customer's artworks" : 'Make your own'}
           </h2>
           {!staff && (
             <nav className="flex gap-1">
               {(
                 [
-                  ['new', 'New design'],
+                  ['new', 'New artwork'],
                   ['catalogue', 'My catalogue'],
                 ] as const
               ).map(([id, label]) => (
@@ -191,7 +191,7 @@ function Maker({
                   type="button"
                 >
                   {label}
-                  {id === 'catalogue' && designs?.length ? ` (${designs.length})` : ''}
+                  {id === 'catalogue' && artworks?.length ? ` (${artworks.length})` : ''}
                 </button>
               ))}
             </nav>
@@ -206,15 +206,15 @@ function Maker({
           </button>
         </header>
         {tab === 'new' && start && !again && !moved && (
-          <p className="m-auto p-6 text-center text-sm" role={designs ? 'alert' : undefined}>
+          <p className="m-auto p-6 text-center text-sm" role={artworks ? 'alert' : undefined}>
             {error ??
-              (designs
-                ? 'That design is no longer in your catalogue, so it cannot be made again.'
-                : 'Opening your design…')}
+              (artworks
+                ? 'That artwork is no longer in your catalogue, so it cannot be made again.'
+                : 'Opening your artwork…')}
           </p>
         )}
         {tab === 'new' && walls.length > 0 && (!start || again || moved) && (
-          <NewDesign
+          <NewArtwork
             again={again ?? moved ?? null}
             key={(again ?? moved)?.id ?? 'new'}
             start={again ? undefined : start}
@@ -229,10 +229,10 @@ function Maker({
         )}
         {tab === 'catalogue' && (
           <Catalogue
-            designs={designs}
+            artworks={artworks}
             error={error}
-            onAgain={(design) => {
-              setAgain(design)
+            onAgain={(artwork) => {
+              setAgain(artwork)
               setTab('new')
             }}
             onChanged={load}
@@ -315,7 +315,7 @@ function Choice<T extends string | number>({
   )
 }
 
-function NewDesign({
+function NewArtwork({
   walls,
   sceneId,
   again,
@@ -324,7 +324,7 @@ function NewDesign({
 }: {
   walls: RoomWall[]
   sceneId: string
-  again: Design | null
+  again: Artwork | null
   start?: MakerStart
   onMade: () => Promise<void>
 }) {
@@ -338,9 +338,9 @@ function NewDesign({
   const [view, setView] = useState({ zoom: 1, x: 0.5, y: 0.5 })
   const [moving, setMoving] = useState<'area' | 'picture'>('area')
   const [guides, setGuides] = useState<Guides | null>(null)
-  const [style, setStyle] = useState<DesignStyle>(start?.style ?? 'mural')
-  const [styles, setStyles] = useState<DesignStyle[]>(
-    start ? [start.style] : DESIGN_STYLES.map((s) => s.id),
+  const [style, setStyle] = useState<ArtworkStyle>(start?.style ?? 'mural')
+  const [styles, setStyles] = useState<ArtworkStyle[]>(
+    start ? [start.style] : ARTWORK_STYLES.map((s) => s.id),
   )
   const [look, setLook] = useState(
     again?.spec ? { tile: again.spec.tile, mosaic: again.spec.mosaic } : DEFAULT_LOOK,
@@ -352,7 +352,7 @@ function NewDesign({
   const frame = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 800, height: 500 })
 
-  // Reuse the picture of an earlier design.
+  // Reuse the picture of an earlier artwork.
   useEffect(() => {
     if (!again) return
     let current = true
@@ -502,7 +502,7 @@ function NewDesign({
         })
         if (!uploaded.ok) throw new Error('Your picture could not be sent. Please try again.')
       }
-      const spec: DesignSpec = {
+      const spec: ArtworkSpec = {
         sceneId,
         wall: wall.index,
         place: { x: area.x, y: area.y },
@@ -525,7 +525,7 @@ function NewDesign({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       <section className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:shrink">
         <div className="grid shrink-0 grid-cols-2 gap-2 px-4 pt-3 sm:flex sm:flex-wrap">
-          {DESIGN_STYLES.map((option) => (
+          {ARTWORK_STYLES.map((option) => (
             <button
               aria-pressed={style === option.id}
               className="rounded-lg border border-transparent px-3 py-1.5 text-left hover:bg-white aria-pressed:border-[#20211f]/30 aria-pressed:bg-white"
@@ -772,13 +772,13 @@ function NewDesign({
         )}
         <fieldset>
           <legend className="mb-1.5 font-medium text-sm">Make these</legend>
-          {DESIGN_STYLES.map((option) => (
+          {ARTWORK_STYLES.map((option) => (
             <label className="flex items-center gap-2 py-1 text-sm" key={option.id}>
               <input
                 checked={styles.includes(option.id)}
                 onChange={(event) =>
                   setStyles(
-                    DESIGN_STYLES.map((s) => s.id).filter((id) =>
+                    ARTWORK_STYLES.map((s) => s.id).filter((id) =>
                       id === option.id ? event.target.checked : styles.includes(id),
                     ),
                   )
@@ -827,7 +827,7 @@ function NewDesign({
           onClick={() => void make()}
           type="button"
         >
-          {busy ?? 'Make my designs'}
+          {busy ?? 'Make my artworks'}
         </button>
         <p className="text-[#20211f]/65 text-xs">
           Saved in your private catalogue. Only you and our team can see it.
@@ -837,8 +837,8 @@ function NewDesign({
   )
 }
 
-/** The zoom and middle that show the part of the picture an earlier design showed. */
-function viewOf(picture: { width: number; height: number }, spec: DesignSpec) {
+/** The zoom and middle that show the part of the picture an earlier artwork showed. */
+function viewOf(picture: { width: number; height: number }, spec: ArtworkSpec) {
   const full = cropFor(picture, spec.area, { zoom: 1, x: 0.5, y: 0.5 })
   return {
     zoom: Math.min(4, Math.max(1, full.w / spec.crop.w)),
@@ -855,7 +855,7 @@ const CORNERS: { id: Corner; x: 0 | 1; y: 0 | 1; cursor: string }[] = [
   { id: 'sw', x: 0, y: 0, cursor: 'nesw-resize' },
 ]
 
-/** The outline and corners of the design, over the drawing of the wall, and the lines it catches on. */
+/** The outline and corners of the artwork, over the drawing of the wall, and the lines it catches on. */
 function AreaHandles({
   wall,
   area,
@@ -964,7 +964,7 @@ function AreaHandles({
 }
 
 function Catalogue({
-  designs,
+  artworks,
   error,
   walls,
   sceneId,
@@ -972,35 +972,35 @@ function Catalogue({
   onAgain,
   onChanged,
 }: {
-  designs: Design[] | null
+  artworks: Artwork[] | null
   error: string | null
   walls: RoomWall[]
   sceneId: string
   staff: boolean
-  onAgain: (design: Design) => void
+  onAgain: (artwork: Artwork) => void
   onChanged: () => Promise<void>
 }) {
-  if (error && !designs)
+  if (error && !artworks)
     return (
       <p className="m-auto text-sm" role="alert">
         {error}
       </p>
     )
-  if (!designs) return <p className="m-auto text-sm">Opening the catalogue…</p>
-  if (designs.length === 0)
+  if (!artworks) return <p className="m-auto text-sm">Opening the catalogue…</p>
+  if (artworks.length === 0)
     return (
       <p className="m-auto max-w-sm p-6 text-center text-sm">
         {staff
-          ? 'This customer has not made any designs.'
-          : 'Nothing here yet. Choose New design, add a picture, and what you make is kept here.'}
+          ? 'This customer has not made any artworks.'
+          : 'Nothing here yet. Choose New artwork, add a picture, and what you make is kept here.'}
       </p>
     )
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-      {designs.map((design) => (
-        <DesignCard
-          design={design}
-          key={design.id}
+      {artworks.map((artwork) => (
+        <ArtworkCard
+          artwork={artwork}
+          key={artwork.id}
           onAgain={onAgain}
           onChanged={onChanged}
           sceneId={sceneId}
@@ -1012,9 +1012,9 @@ function Catalogue({
   )
 }
 
-/** The wall of this room a design was made to fit, or null when it was made for somewhere else. */
-function wallFor(design: Design, walls: RoomWall[], sceneId: string): RoomWall | null {
-  const { spec } = design
+/** The wall of this room an artwork was made to fit, or null when it was made for somewhere else. */
+function wallFor(artwork: Artwork, walls: RoomWall[], sceneId: string): RoomWall | null {
+  const { spec } = artwork
   if (!spec || spec.sceneId !== sceneId) return null
   const wall = walls.find((candidate) => candidate.index === spec.wall)
   const fits =
@@ -1024,38 +1024,44 @@ function wallFor(design: Design, walls: RoomWall[], sceneId: string): RoomWall |
   return fits ? wall : null
 }
 
-function DesignCard({
-  design,
+function ArtworkCard({
+  artwork,
   walls,
   sceneId,
   staff,
   onAgain,
   onChanged,
 }: {
-  design: Design
+  artwork: Artwork
   walls: RoomWall[]
   sceneId: string
   staff: boolean
-  onAgain: (design: Design) => void
+  onAgain: (artwork: Artwork) => void
   onChanged: () => Promise<void>
 }) {
   const [asking, setAsking] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const { spec, result } = design
-  const wall = wallFor(design, walls, sceneId)
+  const { spec, result } = artwork
+  const wall = wallFor(artwork, walls, sceneId)
 
-  const show = (style: DesignStyle) => {
+  const show = (style: ArtworkStyle) => {
     if (!wall || !spec) return
-    putDesignOnWall(wall, { ...spec.place, ...spec.area }, design, style, remadeFor.get(design.id))
+    putArtworkOnWall(
+      wall,
+      { ...spec.place, ...spec.area },
+      artwork,
+      style,
+      remadeFor.get(artwork.id),
+    )
     maker.close()
   }
   const remove = async (force: boolean) => {
     setBusy(true)
     setError(null)
     try {
-      await ask(`/api/designs/${design.id}${force ? '?force=1' : ''}`, { method: 'DELETE' })
-      takeDesignOffWalls(design.id)
+      await ask(`/api/designs/${artwork.id}${force ? '?force=1' : ''}`, { method: 'DELETE' })
+      takeArtworkOffWalls(artwork.id)
       await onChanged()
     } catch (failure) {
       const rooms = (failure as { body?: { rooms?: string[] } }).body?.rooms
@@ -1069,7 +1075,7 @@ function DesignCard({
   return (
     <article className="rounded-xl bg-white p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="font-medium">{design.name}</h3>
+        <h3 className="font-medium">{artwork.name}</h3>
         {spec && (
           <span className="text-[#20211f]/65 text-xs">
             {centimetres(spec.area.w)} × {centimetres(spec.area.h)} cm
@@ -1077,8 +1083,8 @@ function DesignCard({
         )}
         {!staff && (
           <span className="ml-auto flex gap-2">
-            {design.state === 'ready' && (
-              <button className={PLAIN} onClick={() => onAgain(design)} type="button">
+            {artwork.state === 'ready' && (
+              <button className={PLAIN} onClick={() => onAgain(artwork)} type="button">
                 Use this picture again
               </button>
             )}
@@ -1115,35 +1121,35 @@ function DesignCard({
           {error}
         </p>
       )}
-      {design.state === 'making' && (
+      {artwork.state === 'making' && (
         <div role="status">
           <p className="mb-2 text-sm">
-            Making your designs. This takes a few minutes; you can close this and carry on.
+            Making your artworks. This takes a few minutes; you can close this and carry on.
           </p>
           <div className="h-1.5 overflow-hidden rounded-full bg-[#e9e5dc]">
             <div
               className="h-full bg-[#20211f] transition-all"
-              style={{ width: `${Math.max(4, (design.progress ?? 0) * 100)}%` }}
+              style={{ width: `${Math.max(4, (artwork.progress ?? 0) * 100)}%` }}
             />
           </div>
         </div>
       )}
-      {design.state === 'failed' && (
-        <p className="text-red-700 text-sm">{design.error ?? 'This could not be made.'}</p>
+      {artwork.state === 'failed' && (
+        <p className="text-red-700 text-sm">{artwork.error ?? 'This could not be made.'}</p>
       )}
-      {design.state === 'ready' && result && (
+      {artwork.state === 'ready' && result && (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {DESIGN_STYLES.flatMap(({ id, label }) => {
+            {ARTWORK_STYLES.flatMap(({ id, label }) => {
               const made = result.styles[id]
               if (!made) return []
               return [
                 <figure className="flex flex-col gap-2" key={id}>
                   <img
-                    alt={`${design.name} as a ${label.toLowerCase()}`}
+                    alt={`${artwork.name} as a ${label.toLowerCase()}`}
                     className="aspect-[3/2] w-full rounded-lg bg-[#e9e5dc] object-contain"
                     loading="lazy"
-                    src={previewUrl(design.id, id)}
+                    src={previewUrl(artwork.id, id)}
                   />
                   <figcaption className="text-xs">
                     <span className="block font-medium text-sm">{label}</span>
@@ -1157,7 +1163,7 @@ function DesignCard({
                   {staff && (
                     <a
                       className="text-xs underline"
-                      href={`/api/designs/${design.id}/${made.file}?staff=1`}
+                      href={`/api/designs/${artwork.id}/${made.file}?staff=1`}
                     >
                       Download for production
                     </a>

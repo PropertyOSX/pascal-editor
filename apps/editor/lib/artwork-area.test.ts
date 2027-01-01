@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { dragTo, keepOn, middleOf, overlaps, pullCorner, slideTo } from './design-area'
-import { allHole } from './design-on-wall'
+import { dragTo, keepOn, middleOf, overlaps, pullCorner, slideTo } from './artwork-area'
+import { allHole } from './artwork-on-wall'
 
 const wall = { width: 4, height: 2.4 }
 const area = { x: 1, y: 0.5, w: 1, h: 0.8 }
 
-describe('a design moved by hand', () => {
+describe('an artwork moved by hand', () => {
   test('stays on the wall', () => {
     expect(keepOn(wall, { ...area, x: 9, y: -3 })).toEqual({ ...area, x: 3, y: 0 })
   })
@@ -31,14 +31,14 @@ describe('a design moved by hand', () => {
   })
 })
 
-test('a design wholly inside a window has no wall to go on', () => {
+test('an artwork wholly inside a window has no wall to go on', () => {
   const size = { w: 1, h: 1 }
   expect(allHole([{ x: -0.2, y: -0.1, w: 1.5, h: 1.2 }], size)).toBe(true)
   expect(allHole([{ x: 0.2, y: -0.1, w: 1.5, h: 1.2 }], size)).toBe(false)
   expect(allHole([], size)).toBe(false)
 })
 
-describe('a design meeting another on the wall', () => {
+describe('an artwork meeting another on the wall', () => {
   const other = { x: 2.5, y: 0.4, w: 1, h: 1 }
 
   test('stops against it, however fast it is dragged', () => {

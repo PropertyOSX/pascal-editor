@@ -5,14 +5,14 @@ import { z } from 'zod'
 // maker-cases.json checks the two against each other. Lengths are metres, tile and piece sizes millimetres.
 // x runs left to right and y up from the floor, as someone in the room facing the wall sees it.
 
-export const DESIGN_STYLES = [
+export const ARTWORK_STYLES = [
   { id: 'mural', label: 'Mural', note: 'Wallpaper panels' },
   { id: 'wallprint', label: 'Wall print', note: 'Printed straight on the wall' },
   { id: 'tiles', label: 'Tile mural', note: 'One picture across tiles' },
   { id: 'mosaic', label: 'Mosaic', note: 'Made of small coloured pieces' },
 ] as const
-export type DesignStyle = (typeof DESIGN_STYLES)[number]['id']
-const STYLE_IDS = DESIGN_STYLES.map((style) => style.id) as [DesignStyle, ...DesignStyle[]]
+export type ArtworkStyle = (typeof ARTWORK_STYLES)[number]['id']
+const STYLE_IDS = ARTWORK_STYLES.map((style) => style.id) as [ArtworkStyle, ...ArtworkStyle[]]
 
 export const TILE_SIZES = [
   [100, 100],
@@ -135,11 +135,11 @@ const box = z.object({
   w: z.number().positive().max(20),
   h: z.number().positive().max(20),
 })
-export const designSpec = z
+export const artworkSpec = z
   .object({
     sceneId: z.string().regex(/^[a-z0-9-]{1,64}$/),
     wall: z.number().int().min(0).max(39),
-    /** Where the design sits on the wall, from its left edge and the floor. */
+    /** Where the artwork sits on the wall, from its left edge and the floor. */
     place: z.object({ x: z.number().min(0).max(20), y: z.number().min(0).max(6) }),
     area: z.object({ w: z.number().min(0.1).max(20), h: z.number().min(0.1).max(6) }),
     /** Doors and windows, measured from the bottom left of the area. */
@@ -163,10 +163,10 @@ export const designSpec = z
     const problem = tooMuch(spec)
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
   })
-export type DesignSpec = z.infer<typeof designSpec>
+export type ArtworkSpec = z.infer<typeof artworkSpec>
 
 export function tooMuch(
-  spec: Pick<DesignSpec, 'styles' | 'area' | 'tile' | 'mosaic'>,
+  spec: Pick<ArtworkSpec, 'styles' | 'area' | 'tile' | 'mosaic'>,
 ): string | null {
   const { area, tile, mosaic } = spec
   if (spec.styles.includes('tiles')) {
@@ -191,29 +191,29 @@ type StyleResult = {
   pieces?: number
   colours?: number
 }
-export type DesignResult = {
+export type ArtworkResult = {
   quality: Quality
   enlarged: boolean
-  styles: Partial<Record<DesignStyle, StyleResult>>
+  styles: Partial<Record<ArtworkStyle, StyleResult>>
 }
-export type Design = {
+export type Artwork = {
   id: string
   name: string
   state: 'uploading' | 'making' | 'ready' | 'failed'
   progress?: number
   error?: string
-  spec: DesignSpec | null
-  result: DesignResult | null
+  spec: ArtworkSpec | null
+  result: ArtworkResult | null
   /** When the customer confirmed the picture is theirs to use. */
   confirmedAt: string
   createdAt: string
 }
 
-export const previewUrl = (id: string, style: DesignStyle) =>
+export const previewUrl = (id: string, style: ArtworkStyle) =>
   `/api/designs/${id}/preview-${style}.jpg`
 
 /** What was made, in a few words, for the catalogue. */
-export function styleFacts(style: DesignStyle, made: StyleResult): string {
+export function styleFacts(style: ArtworkStyle, made: StyleResult): string {
   if (style === 'mural') return `${made.panels} panels`
   if (style === 'tiles') return `${made.tiles} tiles, ${made.cut} cut`
   if (style === 'mosaic')

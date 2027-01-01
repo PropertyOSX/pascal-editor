@@ -12,13 +12,13 @@ import {
   type Recipe,
   validateProceduralRelations,
 } from '@pascal-app/core/procedural-items'
-import { type RoomWall, roomWalls } from './design-on-wall'
-import { designRefOf, type ReadyDesign } from './ready-design'
+import { type RoomWall, roomWalls } from './artwork-on-wall'
+import { type FittedFeature, featureRefOf } from './feature'
 import { headroomOver } from './room-loft'
 import type { RoomPlan, RoomSize } from './room-resize'
 import { roomOutline, type ShapedRoom } from './room-shape'
 
-// Fitting a ready-made design to a wall. It is made to the clear width it is given: parts are added, taken
+// Fitting a feature to a wall. It is made to the clear width it is given: parts are added, taken
 // away or trimmed by its own drawing, and nothing is ever stretched. Where it cannot be made, it says why.
 
 type Nodes = Readonly<Record<string, AnyNode | undefined>>
@@ -29,11 +29,11 @@ type Block = { x: Span; out: Span; up: Span }
 
 /** Room left for the frame round a door or window. */
 const FRAME = 0.05
-/** Furniture pushed right back against a wall may stand this far into a thin design. */
+/** Furniture pushed right back against a wall may stand this far into a thin feature. */
 const BACKED_UP = 0.05
 const SNUG = 0.002
 
-export type DesignFit =
+export type FeatureFit =
   | { ok: true; node: ProceduralItemNode; width: number; height: number }
   | { ok: false; reason: string }
 
@@ -56,7 +56,7 @@ export function beforeWall(wall: RoomWall, box: PlanAabb): { x: Span; out: Span 
   }
 }
 
-/** What a design on this wall has to keep clear of: openings, doors, and what already hangs there. */
+/** What a feature on this wall has to keep clear of: openings, doors, and what already hangs there. */
 function blocksOn(wall: RoomWall, room: Room, nodes: Nodes, ignore: ReadonlySet<string>): Block[] {
   const blocks: Block[] = wall.holes.map((hole) => ({
     x: { from: hole.x - FRAME, to: hole.x + hole.w + FRAME },
@@ -64,7 +64,7 @@ function blocksOn(wall: RoomWall, room: Room, nodes: Nodes, ignore: ReadonlySet<
     up: { from: hole.y - FRAME, to: hole.y + hole.h + FRAME },
   }))
   const all = Object.values(nodes).filter((node): node is AnyNode => !!node)
-  // A deep design in a corner must not stand across a window or door of the wall beside it either.
+  // A deep feature in a corner must not stand across a window or door of the wall beside it either.
   for (const other of roomWalls(nodes, room)) {
     if (other.index === wall.index) continue
     for (const hole of other.holes) {
@@ -107,7 +107,7 @@ function blocksOn(wall: RoomWall, room: Room, nodes: Nodes, ignore: ReadonlySet<
   return blocks
 }
 
-/** The floor a placed design covers, seen from above. */
+/** The floor a placed feature covers, seen from above. */
 export function planBoxOf(node: AnyNode, nodes: Nodes): PlanAabb | null {
   if (node.type !== 'procedural-item') return null
   const wall = node.wallId ? nodes[node.wallId] : undefined
@@ -151,9 +151,9 @@ function clearSpans(width: number, blocked: readonly Span[]): Span[] {
 }
 
 /** The range a size may be made in: what the business allows, within what the drawing can do. */
-function range(design: ReadyDesign, recipe: Recipe, key: 'width' | 'height') {
+function range(feature: FittedFeature, recipe: Recipe, key: 'width' | 'height') {
   const setting = recipe.parameters.find((one) => one.id === key)!
-  const { min, max } = design.limitsMm[key]
+  const { min, max } = feature.limitsMm[key]
   return {
     min: Math.max(setting.min, (min ?? 0) / 1000),
     max: Math.min(setting.max, (max ?? 0) / 1000),
@@ -165,30 +165,31 @@ function range(design: ReadyDesign, recipe: Recipe, key: 'width' | 'height') {
   }
 }
 
-export function fitDesign({
-  design,
-  recipe = parseRecipe(design.recipe),
+export function fitFeature({
+  feature,
+  recipe = parseRecipe(feature.recipe),
   wall,
   room,
   nodes,
   slots = {},
   replacing,
 }: {
-  design: ReadyDesign
+  feature: FittedFeature
   recipe?: Recipe
   wall: RoomWall
   room: Room
   nodes: Nodes
   slots?: Record<string, string>
-  /** The same design already there, which makes way for this one and keeps its place. */
+  /** The same feature already there, which makes way for this one and keeps its place. */
   replacing?: { id: string; near?: number }
-}): DesignFit {
-  const no = (reason: string): DesignFit => ({ ok: false, reason })
+}): FeatureFit {
+  const no = (reason: string): FeatureFit => ({ ok: false, reason })
   if (recipe.mounting?.attachTo !== 'wall-side')
-    return no('This design does not stand against a wall, so it is placed for you by our team.')
-  const width = range(design, recipe, 'width')
-  const height = range(design, recipe, 'height')
-  if (width.min > width.max || height.min > height.max) return no('This design has no usable size.')
+    return no('This feature does not stand against a wall, so it is placed for you by our team.')
+  const width = range(feature, recipe, 'width')
+  const height = range(feature, recipe, 'height')
+  if (width.min > width.max || height.min > height.max)
+    return no('This feature has no usable size.')
   if (wall.height < height.min - 1e-6)
     return no(
       `Needs a ceiling of at least ${metres(height.min)}; this wall is ${metres(wall.height)}.`,
@@ -201,7 +202,7 @@ export function fitDesign({
     // Only its depth and how high it stands are wanted yet; neither goes by its width.
     built = evaluateRecipe(recipe, { height: tall })
   } catch {
-    return no('This design cannot be made at this height.')
+    return no('This feature cannot be made at this height.')
   }
   const reach = (from: typeof built) => {
     const anchor = from.surfaces.find((one) => one.id === recipe.mounting?.reference)!
@@ -233,15 +234,15 @@ export function fitDesign({
   try {
     built = evaluateRecipe(recipe, { width: wide, height: high })
   } catch {
-    return no('This design cannot be made at this size.')
+    return no('This feature cannot be made at this size.')
   }
   const { anchor, out: deep } = reach(built)
   // The drawing has to come out the size it was asked for, or it would not be what is delivered.
   if (built.dimensions[0] > wide + SNUG || built.max[1] > high + SNUG)
-    return no('This design comes out larger than the space for it.')
-  const depth = design.limitsMm.depth
+    return no('This feature comes out larger than the space for it.')
+  const depth = feature.limitsMm.depth
   if (depth.max !== null && deep * 1000 > depth.max + 1)
-    return no('This design comes out deeper than it may be made.')
+    return no('This feature comes out deeper than it may be made.')
 
   const middle = left + wide / 2
   const covered: Span = { from: left, to: left + wide }
@@ -261,7 +262,7 @@ export function fitDesign({
   const sign = wall.face === 'a' ? 1 : -1
   const centre = (built.min[0] + built.max[0]) / 2
   const parsed = ProceduralItemNode.safeParse({
-    name: design.name,
+    name: feature.name,
     parentId: wall.id,
     recipe,
     parameters: { width: wide, height: high },
@@ -273,51 +274,51 @@ export function fitDesign({
       wall.floor + anchor.position[1],
       0,
     ],
-    metadata: { readyDesign: { id: design.id, version: design.version } },
+    metadata: { feature: { id: feature.id, version: feature.version } },
   })
-  if (!parsed.success) return no('This design cannot be made at this size.')
+  if (!parsed.success) return no('This feature cannot be made at this size.')
   try {
     validateProceduralRelations(parsed.data, nodes as never)
   } catch {
-    return no('This design does not fit this wall.')
+    return no('This feature does not fit this wall.')
   }
   return { ok: true, node: parsed.data, width: wide, height: high }
 }
 
-/** A placed design as the one it was made from, for making it again at another size. */
+/** A placed feature as the one it was made from, for making it again at another size. */
 function madeAgain(
   node: ProceduralItemNode,
-  design: ReadyDesign | undefined,
-): { design: ReadyDesign; recipe: Recipe } {
-  const ref = designRefOf(node)!
+  feature: FittedFeature | undefined,
+): { feature: FittedFeature; recipe: Recipe } {
+  const ref = featureRefOf(node)!
   const any = { min: 0, max: 99_000 }
   return {
     recipe: node.recipe,
-    design:
-      design && design.version === ref.version
-        ? design
+    feature:
+      feature && feature.version === ref.version
+        ? feature
         : // No longer published as it was: its own drawing still says what sizes it can be.
           ({
             ...ref,
-            name: node.name ?? 'Design',
+            name: node.name ?? 'Feature',
             limitsMm: { width: any, height: any, depth: { min: null, max: null } },
-          } as ReadyDesign),
+          } as FittedFeature),
   }
 }
 
 /**
- * Every ready-made design in the room made again for its wall at the room's new size, written into the same
+ * Every feature in the room made again for its wall at the room's new size, written into the same
  * plan. One that cannot be made there stops the change, as a door that would not fit does.
  */
-export function refitDesigns(
+export function refitFeatures(
   nodes: Nodes,
   plan: RoomPlan,
   current: Room,
   next: Room & RoomSize,
-  designs: readonly ReadyDesign[],
+  features: readonly FittedFeature[],
 ): RoomPlan {
   const placed = Object.values(nodes).filter(
-    (node): node is ProceduralItemNode & AnyNode => !!node && !!designRefOf(node),
+    (node): node is ProceduralItemNode & AnyNode => !!node && !!featureRefOf(node),
   )
   if (!placed.length) return plan
   const after: Record<string, AnyNode | undefined> = { ...nodes }
@@ -334,10 +335,10 @@ export function refitDesigns(
     const wall = walls.find((one) => one.id === (moved ?? node.wallId))
     const middle = from ? (node.position[0] - from.start) * from.along : 0
     const near = from && wall ? (middle / from.width) * wall.width : undefined
-    const design = designs.find((one) => one.id === designRefOf(node)!.id)
+    const feature = features.find((one) => one.id === featureRefOf(node)!.id)
     const fit = wall
-      ? fitDesign({
-          ...madeAgain(node, design),
+      ? fitFeature({
+          ...madeAgain(node, feature),
           wall,
           room: next,
           nodes: after,
@@ -346,7 +347,7 @@ export function refitDesigns(
         })
       : ({ ok: false, reason: 'Its wall would be gone.' } as const)
     if (!fit.ok)
-      throw new Error(`${node.name ?? 'A design'} would not fit. ${fit.reason} Take it out first.`)
+      throw new Error(`${node.name ?? 'A feature'} would not fit. ${fit.reason} Take it out first.`)
     const data = {
       parentId: fit.node.parentId,
       wallId: fit.node.wallId,

@@ -1,5 +1,5 @@
 import type { AssetInput, MaterialCatalogItem } from '@pascal-app/core'
-import { type ReadyDesign, readDesign, readStyle, type StudioStyle } from './ready-design'
+import { type FittedFeature, readFeature, readStyle, type StudioStyle } from './feature'
 
 // The Cocoon back office publishes the items customers may use as a paged manifest. The studio
 // asks for it and shows what comes back next to its own pieces. Nothing is read from Cocoon's
@@ -7,13 +7,13 @@ import { type ReadyDesign, readDesign, readStyle, type StudioStyle } from './rea
 export type StudioCatalogue = {
   assets: AssetInput[]
   materials: MaterialCatalogItem[]
-  designs: ReadyDesign[]
+  features: FittedFeature[]
   styles: StudioStyle[]
 }
 export const EMPTY_CATALOGUE: StudioCatalogue = {
   assets: [],
   materials: [],
-  designs: [],
+  features: [],
   styles: [],
 }
 
@@ -84,7 +84,7 @@ async function optionalList<T>(
   origin: string,
   fetcher: Fetcher,
   brand: string,
-  key: 'designs' | 'styles',
+  key: 'features' | 'styles',
   read: (value: unknown, origin: string) => T | null,
 ): Promise<T[]> {
   const found: T[] = []
@@ -119,7 +119,7 @@ export async function fetchStudioCatalogue(
   brand = 'decoratus',
 ): Promise<StudioCatalogue> {
   const extras = Promise.all([
-    optionalList(origin, fetcher, brand, 'designs', readDesign),
+    optionalList(origin, fetcher, brand, 'features', readFeature),
     optionalList(origin, fetcher, brand, 'styles', readStyle),
   ])
   const result = { assets: [] as AssetInput[], materials: [] as MaterialCatalogItem[] }
@@ -135,6 +135,6 @@ export async function fetchStudioCatalogue(
     if (!page.next) break
     after = page.next
   }
-  const [designs, styles] = await extras
-  return { ...result, designs, styles }
+  const [features, styles] = await extras
+  return { ...result, features, styles }
 }

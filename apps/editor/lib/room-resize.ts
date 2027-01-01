@@ -350,7 +350,7 @@ export function planRoomResize({
   return { update, create, remove, slide }
 }
 
-/** How far along a wall's picture coordinates a point is: the rule of `designMaterial` in `design-on-wall`. */
+/** How far along a wall's picture coordinates a point is: the rule of `artworkMaterial` in `artwork-on-wall`. */
 function mapAcross({ inward }: RoomFace, [x, z]: Point) {
   if (Math.abs(inward[0]) >= Math.abs(inward[1])) return inward[0] >= 0 ? z : -z
   return inward[1] >= 0 ? x : -x

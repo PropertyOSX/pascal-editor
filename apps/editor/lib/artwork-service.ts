@@ -1,4 +1,4 @@
-import type { Design, DesignResult, DesignSpec } from './maker-layout'
+import type { Artwork, ArtworkResult, ArtworkSpec } from './maker-layout'
 
 // The studio's side of the render service's /designs endpoints: private storage for customers' pictures and
 // the machine that makes the finished files. Server only; the key never reaches the browser.
@@ -14,7 +14,7 @@ function target(env = process.env) {
   return url.startsWith('https://') || local ? { base: url.replace(/\/+$/, ''), key } : null
 }
 
-export class DesignServiceError extends Error {
+export class ArtworkServiceError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -24,7 +24,7 @@ export class DesignServiceError extends Error {
 }
 
 const MESSAGES: Record<string, string> = {
-  daily_limit_for_this_customer: 'You have made 10 designs today. Try again tomorrow.',
+  daily_limit_for_this_customer: 'You have made 10 artworks today. Try again tomorrow.',
   daily_limit_reached: 'The maker is very busy today. Please try again tomorrow.',
   monthly_limit_reached: 'The maker is paused for now. Please try again later.',
   no_picture: 'Your picture did not arrive. Please try again.',
@@ -45,7 +45,7 @@ export function storageLink(value: string | null) {
 
 export async function serviceCall(path: string, method: string, body?: unknown) {
   const to = target()
-  if (!to) throw new DesignServiceError(503, 'The maker is not connected yet.')
+  if (!to) throw new ArtworkServiceError(503, 'The maker is not connected yet.')
   let reply: Response
   try {
     reply = await fetch(to.base + path, {
@@ -60,19 +60,19 @@ export async function serviceCall(path: string, method: string, body?: unknown) 
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   } catch {
-    throw new DesignServiceError(502, 'The maker could not be reached. Please try again.')
+    throw new ArtworkServiceError(502, 'The maker could not be reached. Please try again.')
   }
   if (reply.status === 302 || reply.ok) return reply
   const refused = (await reply.json().catch(() => null)) as { error?: string } | null
   const message = MESSAGES[refused?.error ?? '']
-  if (message) throw new DesignServiceError(reply.status, message)
-  throw new DesignServiceError(
+  if (message) throw new ArtworkServiceError(reply.status, message)
+  throw new ArtworkServiceError(
     reply.status === 404 ? 404 : 502,
     reply.status === 404 ? 'Not found.' : 'The maker refused that. Please try again.',
   )
 }
 
-export const designService = {
+export const artworkService = {
   async uploadUrl(customer: string, id: string, type: string, bytes: number) {
     const reply = await call(customer, id, 'POST', { type, bytes })
     return ((await reply.json()) as { uploadUrl: string }).uploadUrl
@@ -80,7 +80,7 @@ export const designService = {
   async copyPicture(customer: string, id: string, from: string) {
     await call(customer, id, 'POST', { from })
   },
-  async make(customer: string, id: string, spec: DesignSpec) {
+  async make(customer: string, id: string, spec: ArtworkSpec) {
     await call(customer, `${id}/make`, 'POST', spec)
   },
   async status(customer: string, id: string) {
@@ -88,7 +88,7 @@ export const designService = {
       state: 'queued' | 'making' | 'ready' | 'failed'
       progress?: number
       error?: string
-      result?: DesignResult
+      result?: ArtworkResult
     }
   },
   /** A link to one finished file that stops working after a few minutes. */
@@ -100,11 +100,11 @@ export const designService = {
   },
 }
 
-/** A design's record brought up to date with the service. */
-export async function refreshed(customer: string, design: Design): Promise<Design> {
-  if (design.state !== 'making') return design
-  const now = await designService.status(customer, design.id)
-  const { progress: _progress, error: _error, ...rest } = design
+/** An artwork's record brought up to date with the service. */
+export async function refreshed(customer: string, artwork: Artwork): Promise<Artwork> {
+  if (artwork.state !== 'making') return artwork
+  const now = await artworkService.status(customer, artwork.id)
+  const { progress: _progress, error: _error, ...rest } = artwork
   if (now.state === 'ready' && now.result) return { ...rest, state: 'ready', result: now.result }
   if (now.state === 'failed') return { ...rest, state: 'failed', error: now.error }
   return { ...rest, ...(now.progress === undefined ? {} : { progress: now.progress }) }

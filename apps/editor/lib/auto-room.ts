@@ -3,6 +3,7 @@ import {
   type AssetInput,
   ItemNode,
   type MaterialCatalogItem,
+  toLibraryMaterialRef,
   type WallNode,
 } from '@pascal-app/core'
 import {
@@ -11,9 +12,11 @@ import {
   itemPlanAabb,
   type PlanAabb,
 } from '@pascal-app/core/agent-operations'
-import { beforeWall, planBoxOf } from './design-fit'
-import { type RoomWall, roomWalls } from './design-on-wall'
-import type { StudioStyle, StyleRequirement } from './ready-design'
+import type { ProceduralItemNode } from '@pascal-app/core/procedural-items'
+import { type RoomWall, roomWalls } from './artwork-on-wall'
+import type { FittedFeature, StudioStyle, StyleRequirement } from './feature'
+import { featureRefOf } from './feature'
+import { beforeWall, fitFeature, planBoxOf } from './feature-fit'
 import { roomLevelId } from './room-level'
 import { headroomOver } from './room-loft'
 import { nearestFit, roomOutline, type ShapedRoom } from './room-shape'
@@ -27,7 +30,7 @@ type Room = ShapedRoom & { height: number }
 type Point = { x: number; z: number }
 
 /** What Cocoon says about a product once a person has approved it. */
-export type DesignFacts = {
+export type RoomFacts = {
   productType: string | null
   roomTypes: string[]
   styles: string[]
@@ -40,7 +43,7 @@ export type DesignFacts = {
   pairsWith: string[]
   readiness: { fillable?: boolean }
 }
-type Known<T> = T & { design: DesignFacts }
+type Known<T> = T & { roomFacts: RoomFacts }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -48,14 +51,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** The products and finishes that may be chosen without a person choosing them. */
 export function fillable<T extends object>(list: readonly T[]): Known<T>[] {
   return list.filter((one): one is Known<T> => {
-    const design = (one as { design?: unknown }).design
+    const roomFacts = (one as { roomFacts?: unknown }).roomFacts
     return (
-      isRecord(design) &&
-      typeof design.productType === 'string' &&
-      isRecord(design.readiness) &&
-      design.readiness.fillable === true &&
-      isRecord(design.clearanceMm) &&
-      [design.roomTypes, design.styles, design.materials, design.pairsWith].every(Array.isArray)
+      isRecord(roomFacts) &&
+      typeof roomFacts.productType === 'string' &&
+      isRecord(roomFacts.readiness) &&
+      roomFacts.readiness.fillable === true &&
+      isRecord(roomFacts.clearanceMm) &&
+      [roomFacts.roomTypes, roomFacts.styles, roomFacts.materials, roomFacts.pairsWith].every(
+        Array.isArray,
+      )
     )
   })
 }
@@ -146,7 +151,7 @@ const from = (one: { at: Point; spin: number }, x: number, z: number): Point => 
 
 /** The floor in front of a piece that has to stay clear for it to be used. */
 function frontOf(asset: Known<AssetInput>, type: string, { at, spin }: Spot): PlanAabb | null {
-  const given = asset.design.clearanceMm.front
+  const given = asset.roomFacts.clearanceMm.front
   const need = given === null ? (FRONT[type] ?? 0) : given / 1000
   if (!need) return null
   const [wide = 1, , deep = 1] = asset.dimensions ?? []
@@ -172,47 +177,202 @@ export type PlannedFinish = {
   material: MaterialCatalogItem
   pence: number
 }
+export type PlannedFeature = {
+  node: ProceduralItemNode
+  feature: FittedFeature
+  wall: string
+  pence: number | null
+}
 export type RoomDesign = {
+  /** The fitted piece the room is arranged around, when one suits it. */
+  feature: PlannedFeature | null
   items: PlannedItem[]
   finishes: PlannedFinish[]
   skipped: { what: string; reason: string }[]
   pence: number
+  /** What went in of the furniture the room cannot do without. */
+  essentials: string[]
   /** Pieces in it that are "Price on request", so the total is not the whole of it. */
   unpriced: number
 }
 
-export function designRoom({
-  room,
-  nodes,
-  assets,
-  materials = null,
-  roomType,
-  style = null,
-  budgetPence = null,
-  variant = 0,
-  priceOf,
-  finishPence = () => 0,
-}: {
+type Plan = {
   room: Room
   nodes: Nodes
   assets: readonly AssetInput[]
   /** Left out, the walls, floor and ceiling stay as they are. */
   materials?: readonly MaterialCatalogItem[] | null
+  /** Left out, no fitted piece is added. */
+  features?: readonly FittedFeature[] | null
   roomType: string
   style?: StudioStyle | null
   budgetPence?: number | null
   /** 0 is the best match; each next one starts from another choice of products. */
   variant?: number
   priceOf: (assetId: string) => number | null
+  /** What a feature costs as it is fitted here. */
+  featurePence?: (node: ProceduralItemNode) => number | null
   /** What having a finish fitted costs in this room. */
   finishPence?: (surface: PlannedFinish['surface']) => number
-}): RoomDesign {
+}
+
+/** The piece of furniture a kind of feature does the job of, so the room is not given both. */
+const INSTEAD_OF: Record<string, string> = { tv_wall: 'tv_unit', wardrobe: 'wardrobe' }
+/** The kinds that suit a room most, first. Kitchens and partitions are planned with a person. */
+const KINDS: Record<string, string[]> = {
+  living_room: ['tv_wall', 'feature_wall', 'wall_panelling'],
+  bedroom: ['wardrobe', 'feature_wall', 'wall_panelling'],
+}
+const OTHER_KINDS = ['feature_wall', 'wall_panelling']
+/** Clear floor in front of a feature: to open its doors, or to stand back from it. */
+const FEATURE_FRONT: Record<string, number> = { wardrobe: 0.7, tv_wall: 0.5 }
+/** Each try plans the whole room again, so only the likeliest places are tried. */
+const MOST_TRIES = 8
+
+/**
+ * A whole room: the best fitted feature for its style with the furniture arranged round it. A feature is kept
+ * only where everything the room cannot do without still goes in, and within the same budget.
+ */
+export function designRoom(plan: Plan): RoomDesign {
+  const bare = furnish(plan, null)
+  const { features, style, room, nodes, roomType, budgetPence = null, variant = 0 } = plan
+  if (!style || !features?.length) return bare
+  // One fitted feature makes a room; a customer who wants a second adds it from the catalogue.
+  if (Object.values(nodes).some((node) => node && featureRefOf(node))) return bare
+
+  const kinds = KINDS[roomType] ?? OTHER_KINDS
+  // Nor is a fitted wardrobe offered to a room that has a wardrobe.
+  const types = new Map(
+    plan.assets.map((one) => [one.id, (one as Partial<Known<AssetInput>>).roomFacts?.productType]),
+  )
+  const have = Object.values(nodes).map((node) => node?.type === 'item' && types.get(node.asset.id))
+  const suited = features
+    .filter(
+      (one) =>
+        !have.includes(INSTEAD_OF[one.category] ?? '') &&
+        kinds.includes(one.category) &&
+        one.styles.includes(style.code) &&
+        one.roomTypes.includes(roomType),
+    )
+    .map((feature) => ({ feature, ...bestFinish(feature, style, plan.materials ?? []) }))
+    .sort(
+      (a, b) =>
+        kinds.indexOf(a.feature.category) - kinds.indexOf(b.feature.category) ||
+        b.suits - a.suits ||
+        a.feature.id.localeCompare(b.feature.id),
+    )
+  const left = (reason: string): RoomDesign => ({
+    ...bare,
+    skipped: [...bare.skipped, { what: 'fitted feature', reason }],
+  })
+  if (!suited.length) return left(`nothing approved in ${style.name} yet`)
+
+  const turn = variant % suited.length
+  const pence = plan.featurePence ?? (() => null)
+  const walls = roomWalls(nodes, room)
+  let reason = 'no clear wall for it'
+  let tries = 0
+  let second: RoomDesign | null = null
+  for (const { feature, slots } of [...suited.slice(turn), ...suited.slice(0, turn)]) {
+    const fits = walls
+      .flatMap((wall) => {
+        const fit = fitFeature({ feature, wall, room, nodes, slots })
+        if (!fit.ok) return []
+        // A finish that would leave it without a price is not worth losing the price for.
+        const cost = pence(fit.node)
+        const plainer = cost === null ? { ...fit.node, slots: {} } : fit.node
+        const node = cost === null && pence(plainer) !== null ? plainer : fit.node
+        return [{ wall, node, width: fit.width, pence: pence(node) }]
+      })
+      .sort((a, b) => b.width - a.width)
+    for (const { wall, node, pence: cost } of fits) {
+      if (budgetPence !== null && cost === null) {
+        reason = 'it has no price yet'
+        continue
+      }
+      if (budgetPence !== null && cost! > budgetPence) {
+        reason = 'over the budget'
+        continue
+      }
+      if (tries++ >= MOST_TRIES) return second ?? left(reason)
+      const made = furnish(plan, { node, feature, wall: wall.name, pence: cost })
+      const count = (one: string[], type: string) => one.filter((other) => other === type).length
+      const covered = INSTEAD_OF[feature.category]
+      const lost = bare.essentials.some(
+        (type) => type !== covered && count(made.essentials, type) < count(bare.essentials, type),
+      )
+      if (lost) {
+        const short = made.skipped.some((one) => one.reason === 'over the budget')
+        reason = short ? 'over the budget' : 'it would leave no room for the furniture'
+        continue
+      }
+      // A TV wall is for watching, so a place the sofa can face comes before one it cannot.
+      if (feature.category !== 'tv_wall' || faces(made, wall)) return made
+      second ??= made
+    }
+  }
+  return second ?? left(reason)
+}
+
+/** Whether the sofa, if there is one, looks at this wall. */
+function faces(made: RoomDesign, wall: RoomWall) {
+  const sofa = made.items.find((one) => one.type === 'sofa')?.node
+  if (!sofa) return true
+  const ahead = turned(sofa.rotation[1], 0, 1)
+  return ahead.x * wall.normal.x + ahead.z * wall.normal.z < -0.99
+}
+
+/** The finish of each part that is made of what the style prefers; the rest stay as they come. */
+function bestFinish(
+  feature: FittedFeature,
+  style: StudioStyle,
+  materials: readonly MaterialCatalogItem[],
+) {
+  const liked = new Map(
+    fillable(materials).map((one) => [
+      one.id,
+      one.roomFacts.materials.filter((name) => style.preferredMaterials.includes(name)).length,
+    ]),
+  )
+  const slots: Record<string, string> = {}
+  let suits = 0
+  for (const slotId of new Set(feature.allowedFinishes.map((one) => one.slotId))) {
+    const best = feature.allowedFinishes
+      .filter((one) => one.slotId === slotId)
+      .flatMap((one) => one.finishAssetIds)
+      .sort((a, b) => (liked.get(b) ?? 0) - (liked.get(a) ?? 0))[0]
+    if (!best || !liked.get(best)) continue
+    slots[slotId] = toLibraryMaterialRef(best)
+    suits += liked.get(best)!
+  }
+  return { slots, suits }
+}
+
+/** The furniture and finishes of a room, round the feature it is given if there is one. */
+function furnish(
+  {
+    room,
+    nodes: before,
+    assets,
+    materials = null,
+    roomType,
+    style = null,
+    budgetPence = null,
+    variant = 0,
+    priceOf,
+    finishPence = () => 0,
+  }: Plan,
+  feature: PlannedFeature | null,
+): RoomDesign {
+  const nodes: Nodes = feature ? { ...before, [feature.node.id]: feature.node as AnyNode } : before
   const levelId = roomLevelId(nodes as never)
   const outline = roomOutline(room)
   const walls = roomWalls(nodes, room)
   const all = Object.values(nodes).filter((node): node is AnyNode => !!node)
   const doors = collectDoorKeepouts(all).map((door) => door.aabb)
-  const known = new Map(assets.map((asset) => [asset.id, (asset as { design?: unknown }).design]))
+  const known = new Map(
+    assets.map((asset) => [asset.id, (asset as { roomFacts?: unknown }).roomFacts]),
+  )
 
   const placed: Put[] = []
   /** What was there before, which nothing is put on top of. */
@@ -231,12 +391,24 @@ export function designRoom({
     const spin = node.rotation[1]
     const box = itemPlanAabb(node.position, node.asset.dimensions, spin)
     if (type) {
-      const asset = { ...node.asset, design: facts as DesignFacts } as Known<AssetInput>
+      const asset = { ...node.asset, roomFacts: facts as RoomFacts } as Known<AssetInput>
       placed.push({ asset, type, box, at: { x: node.position[0], z: node.position[2] }, spin })
     }
     if ((node.asset.dimensions?.[1] ?? 1) >= 0.05) standing.push(box)
   }
   const kept: PlanAabb[] = placed.flatMap((one) => frontOf(one.asset, one.type, one) ?? [])
+  const featureWall = feature && walls.find((wall) => wall.id === feature.node.wallId)
+  const featureBox = feature && planBoxOf(feature.node as AnyNode, nodes)
+  if (feature && featureWall && featureBox) {
+    const { normal } = featureWall
+    const out = FEATURE_FRONT[feature.feature.category] ?? 0
+    kept.push({
+      minX: Math.min(featureBox.minX, featureBox.minX + normal.x * out),
+      maxX: Math.max(featureBox.maxX, featureBox.maxX + normal.x * out),
+      minZ: Math.min(featureBox.minZ, featureBox.minZ + normal.z * out),
+      maxZ: Math.max(featureBox.maxZ, featureBox.maxZ + normal.z * out),
+    })
+  }
   const the = (...types: string[]) => placed.find((one) => types.includes(one.type))
 
   const inside = (box: PlanAabb, tall: number) => {
@@ -266,7 +438,7 @@ export function designRoom({
   /** Against one wall, facing the room, never across a door and never standing up in front of a window. */
   function againstWall(asset: Known<AssetInput>, type: string, wall: RoomWall, wanted?: number) {
     const [wide = 1, tall = 1, deep = 1] = asset.dimensions ?? []
-    const back = (asset.design.clearanceMm.back ?? 0) / 1000
+    const back = (asset.roomFacts.clearanceMm.back ?? 0) / 1000
     const spin = Math.atan2(wall.normal.x, wall.normal.z)
     for (const middle of along(wall.width, wide, wanted)) {
       if (
@@ -378,6 +550,16 @@ export function designRoom({
       const under = the('coffee_table') ?? the('bed', 'dining_table')
       return first([{ at: under?.at ?? { x: 0, z: 0 }, spin: under?.spin ?? 0 }])
     }
+    if (type === 'sofa' && feature?.feature.category === 'tv_wall' && featureWall && featureBox) {
+      // Looking at the TV: on the wall across from it, as near as can be to straight ahead.
+      const across = walls
+        .filter((wall) => {
+          const { x, z } = wall.normal
+          return x * featureWall.normal.x + z * featureWall.normal.z < -0.99
+        })
+        .map((wall) => ({ wall, wanted: middleOn(wall, featureBox) }))
+      return onWalls(asset, type, across)
+    }
     if (type === 'tv_unit' && the('sofa')) {
       // It has to be seen from the sofa, so it goes nowhere else.
       return onWalls(asset, type, facing(the('sofa')!), false)
@@ -402,7 +584,7 @@ export function designRoom({
       )
       if (spot) return spot
     }
-    if (asset.design.placement === 'free_standing') {
+    if (asset.roomFacts.placement === 'free_standing') {
       // In the middle with room to walk round, then as near to it as there is.
       const around = (spot: Spot) => {
         const box = itemPlanAabb(
@@ -435,7 +617,7 @@ export function designRoom({
       hung.ceiling = true
       return item(asset, ceiling.id, [over.x, -tall, over.z], 0)
     }
-    const fixing = asset.design.fixingHeightMm
+    const fixing = asset.roomFacts.fixingHeightMm
     const foot = fixing === null ? 1.5 - tall / 2 : fixing / 1000
     const above = the(type === 'mirror' ? 'console_table' : 'sofa')
     const order = above ? [...walls].sort((a, b) => backs(above, b) - backs(above, a)) : clearest
@@ -474,7 +656,7 @@ export function designRoom({
     ceiling: all.some((node) => node.type === 'item' && node.asset.attachTo === 'ceiling'),
     walls: [],
   }
-  /** What already takes up part of a wall: pictures, designs, and tall furniture in front of it. */
+  /** What already takes up part of a wall: pictures, features, and tall furniture in front of it. */
   const onWall = (wall: RoomWall) => [
     ...hung.walls.filter((one) => one.wall === wall.id),
     ...all.flatMap((node) => {
@@ -509,7 +691,7 @@ export function designRoom({
   }
 
   function item(
-    { design: _facts, ...asset }: Known<AssetInput>,
+    { roomFacts: _facts, ...asset }: Known<AssetInput>,
     parentId: string,
     position: [number, number, number],
     spin: number,
@@ -525,25 +707,34 @@ export function designRoom({
     })
   }
 
-  const result: RoomDesign = { items: [], finishes: [], skipped: [], pence: 0, unpriced: 0 }
+  const result: RoomDesign = {
+    feature,
+    items: [],
+    finishes: [],
+    skipped: [],
+    essentials: [],
+    pence: feature?.pence ?? 0,
+    unpriced: feature && feature.pence === null ? 1 : 0,
+  }
+  const covered = feature && INSTEAD_OF[feature.feature.category]
   const needs = (style?.rooms.find((one) => one.roomType === roomType)?.requirements ??
     (style ? [] : BASICS[roomType]) ??
     []) as StyleRequirement[]
-  const suits = (facts: DesignFacts) =>
+  const suits = (facts: RoomFacts) =>
     (!facts.roomTypes.length || facts.roomTypes.includes(roomType)) &&
     (!style || facts.styles.includes(style.code))
-  const products = fillable(assets).filter((asset) => suits(asset.design))
+  const products = fillable(assets).filter((asset) => suits(asset.roomFacts))
 
   const chosen: Known<AssetInput>[] = placed.map((one) => one.asset)
   /** How well a product goes with the style and with what is chosen already. */
-  const score = ({ design, dimensions }: Known<AssetInput>) => {
+  const score = ({ roomFacts, dimensions }: Known<AssetInput>) => {
     const shared = (other: Known<AssetInput>) =>
-      (design.collection && design.collection === other.design.collection ? 3 : 0) +
-      (design.pairsWith.includes(other.design.productType ?? '') ? 1 : 0) +
-      (design.materials.some((one) => other.design.materials.includes(one)) ? 1 : 0)
+      (roomFacts.collection && roomFacts.collection === other.roomFacts.collection ? 3 : 0) +
+      (roomFacts.pairsWith.includes(other.roomFacts.productType ?? '') ? 1 : 0) +
+      (roomFacts.materials.some((one) => other.roomFacts.materials.includes(one)) ? 1 : 0)
     const size = (dimensions?.[0] ?? 0) * (dimensions?.[2] ?? 0)
     return (
-      design.materials.filter((one) => style?.preferredMaterials.includes(one)).length * 2 +
+      roomFacts.materials.filter((one) => style?.preferredMaterials.includes(one)).length * 2 +
       chosen.reduce((sum, other) => sum + shared(other), 0) +
       // Of two that suit equally, the larger one: a small sofa in a big room looks lost.
       Math.min(1, size / (outline.area * 0.25))
@@ -551,10 +742,10 @@ export function designRoom({
   }
   const cost = (id: string) => priceOf(id)
   const limited = budgetPence !== null
-  let left = budgetPence ?? Number.POSITIVE_INFINITY
+  let left = (budgetPence ?? Number.POSITIVE_INFINITY) - (feature?.pence ?? 0)
   const offered = (type: string) =>
     products.filter(
-      (asset) => asset.design.productType === type && (!limited || cost(asset.id) !== null),
+      (asset) => asset.roomFacts.productType === type && (!limited || cost(asset.id) !== null),
     )
   const cheapest = (type: string) =>
     Math.min(Number.POSITIVE_INFINITY, ...offered(type).map((asset) => cost(asset.id) ?? 0))
@@ -567,7 +758,7 @@ export function designRoom({
   ): Known<AssetInput> | string {
     const ranked = offered(type).sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))
     if (!ranked.length)
-      return products.some((asset) => asset.design.productType === type)
+      return products.some((asset) => asset.roomFacts.productType === type)
         ? 'none of them has a price yet'
         : style
           ? `nothing approved in ${style.name} yet`
@@ -578,7 +769,7 @@ export function designRoom({
     if (!affordable.length) return 'over the budget'
     let reason = 'no clear place for it'
     for (const asset of affordable) {
-      const { placement } = asset.design
+      const { placement } = asset.roomFacts
       let node: ItemNode
       if (asset.attachTo) {
         const made = hang(asset, type)
@@ -617,7 +808,7 @@ export function designRoom({
   }
 
   const wanted = needs
-    .filter((one) => one.surface === 'object')
+    .filter((one) => one.surface === 'object' && one.productType !== covered)
     .sort((a, b) => rank(a.productType) - rank(b.productType))
     .map((one) => {
       const already = have.get(one.productType) ?? 0
@@ -642,9 +833,10 @@ export function designRoom({
       result.skipped.push({ what: plain(type), reason: got })
     } else lastOf.set(type, got)
   }
+  const essentials = result.items.map((one) => one.type)
 
   if (style && materials) {
-    const looks = fillable(materials).filter((one) => suits(one.design))
+    const looks = fillable(materials).filter((one) => suits(one.roomFacts))
     const wantedSurfaces = needs.filter((one) => one.surface !== 'object' && one.min > 0)
     for (const surface of ['wall', 'floor', 'ceiling'] as const) {
       const need = wantedSurfaces.find((one) => one.surface === surface)
@@ -655,12 +847,13 @@ export function designRoom({
       const found = looks
         .filter(
           (one) =>
-            one.design.productType === need.productType && one.surfaces?.includes(surface as never),
+            one.roomFacts.productType === need.productType &&
+            one.surfaces?.includes(surface as never),
         )
         .sort(
           (a, b) =>
-            b.design.materials.filter((m) => style.preferredMaterials.includes(m)).length -
-              a.design.materials.filter((m) => style.preferredMaterials.includes(m)).length ||
+            b.roomFacts.materials.filter((m) => style.preferredMaterials.includes(m)).length -
+              a.roomFacts.materials.filter((m) => style.preferredMaterials.includes(m)).length ||
             apart(a.previewColor, aim) - apart(b.previewColor, aim) ||
             a.id.localeCompare(b.id),
         )
@@ -694,7 +887,7 @@ export function designRoom({
       lastOf.set(one.productType, got)
     }
   }
-  return result
+  return { ...result, essentials }
 }
 
 const rgb = (hex: string | undefined) => {

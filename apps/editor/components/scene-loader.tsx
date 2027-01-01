@@ -36,14 +36,14 @@ import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { STUDIO_PAINTS } from '@/lib/studio-paints'
 import { usePublishedCatalogue, useRoomCatalogue } from '@/lib/use-published-catalogue'
 import { useThumbnailAutosave } from '@/lib/use-thumbnail-autosave'
+import { ArtworkMaker, OpenMaker } from './artwork-maker'
+import { ArtworkMoveCard, ArtworkMover } from './artwork-mover'
 import { Basket, ItemPriceLabels } from './basket'
 import { Brochure } from './brochure'
 import { BuildTab } from './build-tab'
 import { ClearWalls } from './clear-walls'
 import { CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
-import { DesignMaker, OpenMaker } from './design-maker'
-import { DesignMoveCard, DesignMover } from './design-mover'
 import { EditorNavbar } from './editor-navbar'
 import { FloorKeeper } from './floor-keeper'
 import { KitchenCommands } from './kitchen-browser'
@@ -518,7 +518,7 @@ function SceneEditor({
               <ItemPriceLabels room={room} />
               <PhotoBridge />
               <ClearWalls room={room} />
-              <DesignMover room={room} />
+              <ArtworkMover room={room} />
             </>
           ) : undefined
         }
@@ -557,8 +557,8 @@ function SceneEditor({
                 <NavPanel room={room} />
               </CurtainFreeze>
               <Brochure room={room} />
-              <DesignMoveCard />
-              <DesignMaker room={room} sceneId={meta.id} staff={Boolean(staffToken)} />
+              <ArtworkMoveCard />
+              <ArtworkMaker room={room} sceneId={meta.id} staff={Boolean(staffToken)} />
             </>
           ) : undefined
         }

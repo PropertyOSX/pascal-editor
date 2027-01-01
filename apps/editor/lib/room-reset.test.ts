@@ -8,7 +8,7 @@ const room = () => ({
     level_1: {
       id: 'level_1',
       type: 'level',
-      children: ['wall_1', 'door_1', 'slab_1', 'ceiling_1', 'zone_1', 'item_1', 'design_1'],
+      children: ['wall_1', 'door_1', 'slab_1', 'ceiling_1', 'zone_1', 'item_1', 'feature_1'],
     },
     wall_1: {
       id: 'wall_1',
@@ -23,7 +23,7 @@ const room = () => ({
     window_1: { id: 'window_1', type: 'window', parentId: 'wall_1' },
     door_1: { id: 'door_1', type: 'door', parentId: 'level_1' },
     item_1: { id: 'item_1', type: 'item', parentId: 'level_1', children: ['item_3'] },
-    design_1: { id: 'design_1', type: 'procedural-item', parentId: 'level_1' },
+    feature_1: { id: 'feature_1', type: 'procedural-item', parentId: 'level_1' },
     item_2: { id: 'item_2', type: 'item', parentId: 'wall_1' },
     item_3: { id: 'item_3', type: 'item', parentId: 'item_1' },
     slab_1: { id: 'slab_1', type: 'slab', slots: { surface: 'library:oak' }, elevation: 0.05 },
@@ -41,7 +41,7 @@ describe('resetRoomGraph', () => {
   const result = resetRoomGraph(room())
 
   test('removes items, with anything inside them, and drops them from their parents', () => {
-    expect(Object.keys(result.nodes).filter((id) => /^(item|design)_/.test(id))).toEqual([])
+    expect(Object.keys(result.nodes).filter((id) => /^(item|feature)_/.test(id))).toEqual([])
     expect(result.nodes.level_1?.children).toEqual([
       'wall_1',
       'door_1',

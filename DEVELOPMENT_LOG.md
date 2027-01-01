@@ -4,7 +4,9 @@
 
 Everything below this section is history, oldest first. This section is the summary; keep it true, and rewrite it rather than adding to it.
 
-**State.** The live site is still app code `450bec566`. On top of it, this branch now holds ready-made designs, room filling and pricing from Cocoon (entry of 1 January 2027, evening). They are built and tested but NOT deployed, and they stay hidden until Cocoon publishes designs and approved products. Cocoon's half is on `propertyos/auto-design` in `PropertyOSX/propertyos-core`; its database migration has not been applied.
+**State.** The live site is still app code `450bec566`. On top of it, this branch holds fitted features, room design and pricing from Cocoon (the two evening entries of 1 January 2027). They are built and tested but NOT deployed, and they stay hidden until Cocoon publishes features and approved products. Cocoon's half is on `propertyos/auto-design` in `PropertyOSX/propertyos-core`.
+
+**Words, in code and on screen.** A *style* is the look of a room. A *feature* is one fitted thing we build, such as a TV wall or wardrobe (`FittedFeature`). A *design* is the whole finished room, and nothing smaller. What customers make from their own pictures is *artwork*. Chimney breasts and alcoves are also called features inside `lib/room-shape.ts`; saved rooms hold that name, so it stays.
 
 **What a customer can do, all live at studio.decoratus.co.uk**
 - Properties and rooms: type sizes, or import an iPhone room scan (USDZ or JSON). L-shapes, chimney breasts, alcoves, sloping loft ceilings, roof windows, small dormers.
@@ -18,10 +20,10 @@ Everything below this section is history, oldest first. This section is the summ
 | Property page, making rooms | `app/customer/dashboard.tsx`, `lib/property-scenes.ts`, `lib/property-rooms.ts` |
 | Room outline, lofts, changing a room | `lib/room-shape.ts`, `lib/room-loft.ts`, `lib/room-parts.ts`, `lib/room-resize.ts`, `components/room-dimensions.tsx` |
 | Import room | `components/import-room.tsx`, `lib/scan-file.ts`, `lib/room-scan.ts`, `lib/room-fittings.ts` |
-| Make your own | `components/design-maker.tsx`, `components/design-mover.tsx`, `lib/design-area.ts`, `lib/design-on-wall.ts`, `lib/put-design-on-wall.ts`, `lib/maker-layout.ts` |
+| Make your own | `components/artwork-maker.tsx`, `components/artwork-mover.tsx`, `lib/artwork-area.ts`, `lib/artwork-on-wall.ts`, `lib/put-artwork-on-wall.ts`, `lib/maker-layout.ts` |
 | 3D rooms | `components/walkthrough.tsx`, `components/photo-bridge.tsx` and the service in `services/photo-render` (`walkthrough.py`, `maker.py`, `viewer/`) |
 | Basket and prices | `lib/basket.ts`, `lib/property-cart.ts`, `lib/catalogue-prices.ts` |
-| Ready-made designs | `lib/ready-design.ts` (reading and pricing), `lib/design-fit.ts` (fitting to a wall), `components/design-details.tsx`; worked examples in `lib/fixtures/ready-designs.ts` |
+| Fitted features | `lib/feature.ts` (reading and pricing), `lib/feature-fit.ts` (fitting to a wall), `components/feature-details.tsx`; worked examples in `lib/fixtures/features.ts` |
 | Filling and designing a room | `lib/auto-room.ts`, `lib/room-finishes.ts`, `lib/room-changes.ts`, `components/room-designer.tsx` |
 | Studio and Cocoon products | `lib/studio-catalogue.ts`, `lib/use-published-catalogue.ts` |
 | What a signed-in customer may reach | `customerPathAllowed` in `lib/decoratus-customer-auth.ts`. A new customer API route fails with 403 until it is added there. |
@@ -1126,3 +1128,29 @@ The live site, a signed-in customer, a real phone, a 3D room of a placed design,
 1. AWS sign-in by the owner and the catalogue migration login; back up, then apply Cocoon's migration and deploy its private preview.
 2. In Cocoon: check every file, approve tags, enter prices and fitting rates, publish one TV wall and one wardrobe made from real products.
 3. Deploy this branch to `propertyos-studio`, then make one 3D room with a design in it. To go back, redeploy `450bec566`.
+
+## 2027-01-01 · claude/auto-design to propertyos/customer-mode · features, and a feature in every room design · base 1668b2a4
+
+The owner settled the words: a design is a whole room, and one fitted thing is a feature. Renamed now, before any of it is live.
+
+### Renamed
+- Ready-made designs are features: files, types, the Features tab, `metadata.feature` on a placed one, and `features` in `/api/studio-catalogue`. They come from Cocoon's `/api/catalogue/features`. What Cocoon says about a product is `roomFacts` (was `design`).
+- Customers' picture designs are artwork, in the code and on screen.
+- **Kept, because live data or the render service use them:** the address `/api/designs`, ids starting `design-`, the tables `customer_designs` and `customer_design_access`, the cookie, and everything in `services/photo-render`. The list from `GET /api/designs` is now `artworks`; a page left open across the release needs a reload to use Make your own.
+
+### Design my room now includes a feature
+- With a style chosen it adds the best matching feature: right room and style, the kind that suits the room most (TV wall for a living room, wardrobe for a bedroom), then the finish the style prefers. It is fitted to the widest wall that works, priced, and the furniture goes round it.
+- A TV wall replaces the TV unit and the sofa faces it. A fitted wardrobe replaces a free-standing one.
+- It is kept only if all the furniture the room cannot do without still goes in, and inside the budget. Otherwise the furniture stays, and the plan says why the feature was left out.
+- One per room, never where there is one already. The customer can untick it. Kitchens, partitions and ceilings are not picked automatically.
+- Cocoon has a new kind, `tv_wall`. Rules only, no AI.
+
+### Checks
+- `bun test lib proxy.test.ts`: 367 pass, 7 fail; the same 7 fail without this work in the same test copy. New tests cover facing, budget, missing prices, style and room tags, a bedroom, and not adding a second. Type check clean on this app's own files. Production build completes in a test copy with Google's fonts replaced.
+- In Chrome against a stand-in Cocoon: designed a living room with a walnut TV wall, sofa facing it. Plan and basket both 4,336.46 pounds. All four walls, the Features tab and the basket looked at.
+
+### Not checked
+The live site, a signed-in customer, a real phone, a 3D room with a feature in it, Make your own on screen after its rename (its tests pass), the real Cocoon. Products and prices are stand-ins.
+
+### Next
+As in the entry before: Cocoon's database update, its private preview, real products and prices, then this release. To go back, redeploy `450bec566`.

@@ -1,5 +1,5 @@
 import type { Prices } from './catalogue-prices'
-import { designRefOf } from './ready-design'
+import { featureRefOf } from './feature'
 import { faceArea, flatCeilingArea, loftAreas } from './room-loft'
 import { BARE_PLASTER, partKeyOf } from './room-parts'
 import { STARTER_FLOOR } from './room-reset'
@@ -49,16 +49,16 @@ export function itemIncludes(dimensions: [number, number, number] | undefined) {
     : 'Supply and delivery'
 }
 
-/** Every item and ready-made design in the room, in the order it was added, with its price when it has one. */
+/** Every item and feature in the room, in the order it was added, with its price when it has one. */
 export function basketLines(nodes: Record<string, BasketNode>, prices: Prices): BasketLine[] {
   return Object.values(nodes).flatMap((node): BasketLine[] => {
-    if (designRefOf(node)) {
+    if (featureRefOf(node)) {
       const { width, height } = (node.parameters ?? {}) as { width?: number; height?: number }
       return [
         {
           id: node.id,
-          name: node.name?.trim() || 'Design',
-          pence: prices.design(node),
+          name: node.name?.trim() || 'Feature',
+          pence: prices.feature(node),
           includes: `Made to fit ${[width, height].map((side) => `${Math.round((side ?? 0) * 100)}`).join(' × ')} cm, supply and fit`,
         },
       ]

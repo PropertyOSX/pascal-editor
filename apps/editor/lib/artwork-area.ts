@@ -1,11 +1,11 @@
-import type { Area } from './design-on-wall'
+import type { Area } from './artwork-on-wall'
 
-// Moving and resizing a design on a wall by hand: how far it may go, where it catches, and what stops it.
+// Moving and resizing an artwork on a wall by hand: how far it may go, where it catches, and what stops it.
 // Metres, from the wall's bottom left corner as someone in the room facing it sees it.
 
 type Wall = { width: number; height: number }
 export type Corner = 'nw' | 'ne' | 'se' | 'sw'
-/** The middle lines a design has caught on, to draw them. */
+/** The middle lines an artwork has caught on, to draw them. */
 export type Guides = { across: boolean; up: boolean }
 
 export const SMALLEST = 0.1
@@ -27,7 +27,7 @@ export const keepOn = (wall: Wall, area: Area): Area => ({
   y: hold(area.y, 0, Math.max(0, wall.height - area.h)),
 })
 
-/** A dragged design, kept on the wall and caught by the wall's middle when it comes within `reach` of it. */
+/** A dragged artwork, kept on the wall and caught by the wall's middle when it comes within `reach` of it. */
 export function dragTo(wall: Wall, area: Area, reach: number): { area: Area; guides: Guides } {
   const kept = keepOn(wall, area)
   const middle = middleOf(wall, area)
@@ -63,7 +63,7 @@ export const overlaps = (a: Area, b: Area) =>
   Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > EPS
 
 /**
- * How far a design gets towards where it is dragged before another one on the wall stops it. It slides along
+ * How far an artwork gets towards where it is dragged before another one on the wall stops it. It slides along
  * what it meets. `from` must be clear of the others.
  */
 export function slideTo(from: Area, to: Area, others: readonly Area[]): Area {

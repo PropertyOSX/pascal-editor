@@ -1,11 +1,11 @@
 import type { AnyNode, WallNode } from '@pascal-app/core/schema'
-import type { DesignStyle, Hole } from './maker-layout'
+import type { ArtworkStyle, Hole } from './maker-layout'
 import { previewUrl } from './maker-layout'
 import { ceilingAlong } from './room-loft'
 import { faceKeyOf } from './room-resize'
 import { roomOutline, type ShapedRoom } from './room-shape'
 
-// Where a customer's design sits on the walls of their room: which side of each wall faces the room, where
+// Where a customer's artwork sits on the walls of their room: which side of each wall faces the room, where
 // its doors and windows are, and how to lay one picture across one part of it at real size.
 
 type Nodes = Readonly<Record<string, AnyNode | undefined>>
@@ -98,13 +98,13 @@ export const holesIn = (wall: RoomWall, area: Area): Hole[] =>
       (hole) => hole.x < area.w && hole.y < area.h && hole.x + hole.w > 0 && hole.y + hole.h > 0,
     )
 
-/** Whether one door or window takes up the whole area, so there is no wall to put a design on. */
+/** Whether one door or window takes up the whole area, so there is no wall to put an artwork on. */
 export const allHole = (holes: readonly Hole[], area: Pick<Area, 'w' | 'h'>) =>
   holes.some(
     (hole) => hole.x <= 0 && hole.y <= 0 && hole.x + hole.w >= area.w && hole.y + hole.h >= area.h,
   )
 
-/** The part of the wall face the design covers, in the wall's own measure. */
+/** The part of the wall face the artwork covers, in the wall's own measure. */
 export function areaBounds(wall: RoomWall, area: Area) {
   const ends = [wall.start + wall.along * area.x, wall.start + wall.along * (area.x + area.w)]
   return { u0: Math.min(...ends), u1: Math.max(...ends), v0: area.y, v1: area.y + area.h }
@@ -130,7 +130,7 @@ const EDGE = 0.0005
  * One picture laid once across the area. Wall surfaces carry map coordinates in metres of the room itself
  * (see applyWorldPlanarWallUVs), which run backwards on two of the walls and downwards on all of them.
  */
-export function designMaterial(wall: RoomWall, area: Area, id: string, style: DesignStyle) {
+export function artworkMaterial(wall: RoomWall, area: Area, id: string, style: ArtworkStyle) {
   const across = (distance: number) => {
     const x = wall.corner.x + wall.right.x * distance
     const z = wall.corner.z + wall.right.z * distance

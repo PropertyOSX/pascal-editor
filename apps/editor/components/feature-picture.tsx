@@ -2,15 +2,21 @@
 
 import { evaluateRecipe, parseRecipe } from '@pascal-app/core/procedural-items'
 import { useMemo } from 'react'
-import type { ReadyDesign } from '@/lib/ready-design'
+import type { FittedFeature } from '@/lib/feature'
 
-/** The design's own picture, or its front drawn from its parts at its usual size when it has none. */
-export function DesignPicture({ design, className }: { design: ReadyDesign; className?: string }) {
-  const picture = design.pictures[0]
+/** The feature's own picture, or its front drawn from its parts at its usual size when it has none. */
+export function FeaturePicture({
+  feature,
+  className,
+}: {
+  feature: FittedFeature
+  className?: string
+}) {
+  const picture = feature.pictures[0]
   const front = useMemo(() => {
     if (picture) return null
     try {
-      const recipe = parseRecipe(design.recipe)
+      const recipe = parseRecipe(feature.recipe)
       const colours = new Map(recipe.slots.map((slot) => [slot.id, slot.color]))
       const { shapes, min, max } = evaluateRecipe(recipe)
       return {
@@ -30,20 +36,25 @@ export function DesignPicture({ design, className }: { design: ReadyDesign; clas
     } catch {
       return null
     }
-  }, [design, picture])
+  }, [feature, picture])
   if (picture)
     return (
       <img
-        alt={picture.alt || design.name}
+        alt={picture.alt || feature.name}
         className={`${className} object-cover`}
         loading="lazy"
         src={picture.url}
       />
     )
   return (
-    <div className={`${className} flex items-center justify-center p-[6%]`}>
+    <div className={`${className} relative`}>
       {front && (
-        <svg aria-label={design.name} className="h-full w-full" role="img" viewBox={front.box}>
+        <svg
+          aria-label={feature.name}
+          className="absolute inset-[6%] h-[88%] w-[88%]"
+          role="img"
+          viewBox={front.box}
+        >
           {front.shapes.map(({ id, ...shape }) => (
             <rect key={id} stroke="#00000055" strokeWidth={front.line} {...shape} />
           ))}

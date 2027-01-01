@@ -1,4 +1,4 @@
-import { serviceCall } from './design-service'
+import { serviceCall } from './artwork-service'
 import type { Render } from './renders'
 
 /** The studio's side of the render service's /renders endpoints. Server only. */

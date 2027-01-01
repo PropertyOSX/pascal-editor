@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { TV_WALL } from './fixtures/ready-designs'
+import { TV_WALL } from './fixtures/features'
 import { acceptManifestPage, catalogueOrigin, fetchStudioCatalogue } from './studio-catalogue'
 
 const ORIGIN = 'https://cocoon.example.com'
@@ -78,21 +78,21 @@ describe('fetching the whole catalogue', () => {
     expect(asked.filter((url) => url.includes('/manifest?'))).toHaveLength(2)
   })
 
-  test('brings the designs and styles it can use, and none when Cocoon does not publish them yet', async () => {
+  test('brings the features and styles it can use, and none when Cocoon does not publish them yet', async () => {
     const lists: Record<string, unknown> = {
-      designs: { version: 1, designs: [TV_WALL, { ...TV_WALL, recipe: null }], next: null },
+      features: { version: 1, features: [TV_WALL, { ...TV_WALL, recipe: null }], next: null },
       styles: { version: 1, styles: [{ id: 's', code: 'warm', name: 'Warm' }, {}], next: null },
     }
     const from = (ready: boolean) =>
       fetchStudioCatalogue(ORIGIN, async (url) => {
-        const key = /catalogue\/(designs|styles)\?/.exec(url)?.[1]
+        const key = /catalogue\/(features|styles)\?/.exec(url)?.[1]
         if (!key) return fetcher(url)
         return { ok: ready, json: async () => lists[key] }
       })
     const full = await from(true)
-    expect(full.designs.map((one) => one.id)).toEqual(['design-tv-wall'])
+    expect(full.features.map((one) => one.id)).toEqual(['feature-tv-wall'])
     expect(full.styles.map((one) => one.code)).toEqual(['warm'])
-    expect(await from(false)).toMatchObject({ designs: [], styles: [] })
+    expect(await from(false)).toMatchObject({ features: [], styles: [] })
   })
 
   test('gives up when Cocoon answers with an error', async () => {

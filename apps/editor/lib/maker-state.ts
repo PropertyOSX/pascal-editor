@@ -1,31 +1,31 @@
 import { useSyncExternalStore } from 'react'
-import type { Area } from './design-on-wall'
-import type { DesignStyle } from './maker-layout'
-import type { PlacedDesign } from './put-design-on-wall'
+import type { Area } from './artwork-on-wall'
+import type { ArtworkStyle } from './maker-layout'
+import type { PlacedArtwork } from './put-artwork-on-wall'
 
-/** A placed design to make again, for a new place where doors or windows cut it differently. */
+/** A placed artwork to make again, for a new place where doors or windows cut it differently. */
 export type MakerStart = {
-  designId: string
+  artworkId: string
   wall: number
   area: Area
-  style: DesignStyle
-  replaces: PlacedDesign
+  style: ArtworkStyle
+  replaces: PlacedArtwork
 }
 
 /**
- * The placed design that one made again takes over from when it goes on the wall. Making takes minutes, so it
+ * The placed artwork that one made again takes over from when it goes on the wall. Making takes minutes, so it
  * is kept in the browser: a refresh meanwhile must not leave both on the wall.
  */
 const KEPT = 'decoratus:remade:'
 export const remadeFor = {
-  set(designId: string, replaces: PlacedDesign) {
+  set(artworkId: string, replaces: PlacedArtwork) {
     try {
-      localStorage.setItem(KEPT + designId, JSON.stringify(replaces))
+      localStorage.setItem(KEPT + artworkId, JSON.stringify(replaces))
     } catch {}
   },
-  get(designId: string): PlacedDesign | undefined {
+  get(artworkId: string): PlacedArtwork | undefined {
     try {
-      return JSON.parse(localStorage.getItem(KEPT + designId) ?? 'null') ?? undefined
+      return JSON.parse(localStorage.getItem(KEPT + artworkId) ?? 'null') ?? undefined
     } catch {
       return undefined
     }

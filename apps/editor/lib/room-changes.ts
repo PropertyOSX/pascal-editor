@@ -5,17 +5,17 @@ import {
   runWithoutNodeWriteLock,
   useScene,
 } from '@pascal-app/core'
+import type { RoomWall } from './artwork-on-wall'
 import type { RoomDesign } from './auto-room'
-import { fitDesign } from './design-fit'
-import type { RoomWall } from './design-on-wall'
+import { type FittedFeature, featureRefOf } from './feature'
+import { fitFeature } from './feature-fit'
 import type { RoomInfo } from './property-rooms'
-import { designRefOf, type ReadyDesign } from './ready-design'
 import { finishWrites } from './room-finishes'
 import type { NodeWrite } from './room-resize'
 
 type Change = { create?: AnyNode[]; update?: NodeWrite[]; remove?: string[] }
 
-/** One undo step. Designs are made to fit, so only these writes may move or change one. */
+/** One undo step. Features are made to fit, so only these writes may move or change one. */
 function write({ create = [], update = [], remove = [] }: Change) {
   runAsSingleSceneHistoryStep(useScene, () =>
     runWithoutNodeWriteLock(() =>
@@ -28,31 +28,31 @@ function write({ create = [], update = [], remove = [] }: Change) {
   )
 }
 
-/** The same design already on this wall, which a new one takes the place of. */
+/** The same feature already on this wall, which a new one takes the place of. */
 export const placedOn = (
   nodes: Readonly<Record<string, AnyNode | undefined>>,
-  design: ReadyDesign,
+  feature: FittedFeature,
   wall: RoomWall,
 ) =>
   Object.values(nodes).find(
     (node) =>
       node?.type === 'procedural-item' &&
       node.wallId === wall.id &&
-      designRefOf(node)?.id === design.id,
+      featureRefOf(node)?.id === feature.id,
   )
 
-/** Put a ready-made design on a wall, made to fit it; the reason when it cannot be. */
-export function putReadyDesign(
-  design: ReadyDesign,
+/** Put a feature on a wall, made to fit it; the reason when it cannot be. */
+export function putFeature(
+  feature: FittedFeature,
   wall: RoomWall,
   room: RoomInfo,
   slots: Record<string, string>,
 ): string | null {
   const { nodes, readOnly } = useScene.getState()
   if (readOnly) return 'This room can only be looked at.'
-  const old = placedOn(nodes, design, wall)
-  const fit = fitDesign({
-    design,
+  const old = placedOn(nodes, feature, wall)
+  const fit = fitFeature({
+    feature,
     wall,
     room,
     nodes,
@@ -64,12 +64,15 @@ export function putReadyDesign(
   return null
 }
 
-/** Put a planned room in: its furniture and its finishes together, so one undo takes it all out. */
+/** Put a planned room in: its feature, furniture and finishes together, so one undo takes it all out. */
 export function applyRoomDesign(room: RoomInfo, planned: RoomDesign) {
   const { nodes, readOnly } = useScene.getState()
   if (readOnly) return
   write({
-    create: planned.items.map((one) => one.node),
+    create: [
+      ...(planned.feature ? [planned.feature.node as AnyNode] : []),
+      ...planned.items.map((one) => one.node),
+    ],
     update: finishWrites(nodes, room, planned.finishes),
   })
 }

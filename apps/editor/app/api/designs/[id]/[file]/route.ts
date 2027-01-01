@@ -1,27 +1,27 @@
-import { designReaders } from '@/lib/design-access'
-import { designService, storageLink } from '@/lib/design-service'
-import { designStoreFor } from '@/lib/design-store'
-import { DESIGN_ID, json, problem } from '../../reply'
+import { artworkReaders } from '@/lib/artwork-access'
+import { artworkService, storageLink } from '@/lib/artwork-service'
+import { artworkStoreFor } from '@/lib/artwork-store'
+import { ARTWORK_ID, json, problem } from '../../reply'
 
 export const dynamic = 'force-dynamic'
 const PICTURE = /^(picture|preview-(mural|wallprint|tiles|mosaic))\.jpg$/
 const FOR_PRODUCTION = new Set(['wall-print.jpg', 'mural-panels.zip', 'tiles.zip', 'mosaic.zip'])
 
-/** Pictures for the design's owner and the back office; the files to print from for the back office only. */
+/** Pictures for the artwork's owner and the back office; the files to print from for the back office only. */
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string; file: string }> },
 ) {
   const { id, file } = await params
   const production = FOR_PRODUCTION.has(file)
-  if (!DESIGN_ID.test(id) || !(production || PICTURE.test(file)))
+  if (!ARTWORK_ID.test(id) || !(production || PICTURE.test(file)))
     return json({ error: 'Not found.' }, 404)
   try {
-    for (const { workspace, staff } of designReaders(request)) {
+    for (const { workspace, staff } of artworkReaders(request)) {
       if (production && !staff) continue
-      const store = await designStoreFor(workspace)
+      const store = await artworkStoreFor(workspace)
       if (!(await store.get(id))) continue
-      const link = storageLink(await designService.fileUrl(workspace, id, file))
+      const link = storageLink(await artworkService.fileUrl(workspace, id, file))
       if (!link) continue
       if (production) {
         await store.logAccess(`download ${file}`, id)
@@ -38,7 +38,7 @@ export async function GET(
       })
       if (!(picture.ok && picture.body)) return json({ error: 'Not found.' }, 404)
       return new Response(picture.body, {
-        // A finished design never changes, but it is private: only this browser may keep a copy.
+        // A finished artwork never changes, but it is private: only this browser may keep a copy.
         headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' },
       })
     }

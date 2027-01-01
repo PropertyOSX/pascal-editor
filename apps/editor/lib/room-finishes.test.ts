@@ -1,21 +1,21 @@
 import { expect, test } from 'bun:test'
 import type { AnyNode } from '@pascal-app/core'
+import { roomWalls } from './artwork-on-wall'
 import { basketLines } from './basket'
 import { cataloguePrices } from './catalogue-prices'
-import { fitDesign } from './design-fit'
-import { roomWalls } from './design-on-wall'
-import { TV_WALL } from './fixtures/ready-designs'
+import { readFeature } from './feature'
+import { fitFeature } from './feature-fit'
+import { TV_WALL } from './fixtures/features'
 import { apiGraphSchema } from './graph-schema'
 import { roomCart } from './property-cart'
 import { blankRoom } from './property-scenes'
-import { readDesign } from './ready-design'
 import { finishFittingPence, finishWrites } from './room-finishes'
 import { CUSTOMER_ROOM_LOCK } from './room-lock'
 
 const info = { number: 1, width: 4, length: 5, height: 2.4 }
 const graph = blankRoom(info)
 const nodes = graph.nodes as unknown as Record<string, AnyNode>
-const design = readDesign(TV_WALL, 'https://cocoon.example.com')!
+const feature = readFeature(TV_WALL, 'https://cocoon.example.com')!
 
 test('a finish goes on the room side of every wall, and is charged as the basket charges it', () => {
   const writes = finishWrites(nodes, info, [{ surface: 'wall', material: { id: 'sage' } }])
@@ -29,18 +29,18 @@ test('a finish goes on the room side of every wall, and is charged as the basket
   expect(finishFittingPence(painted, info, 'wall')).toBe(0)
 })
 
-test('a placed design saves with the room, is priced from the live list, and cannot be stretched by hand', () => {
-  const fit = fitDesign({ design, wall: roomWalls(nodes, info)[0]!, room: info, nodes })
+test('a placed feature saves with the room, is priced from the live list, and cannot be stretched by hand', () => {
+  const fit = fitFeature({ feature, wall: roomWalls(nodes, info)[0]!, room: info, nodes })
   if (!fit.ok) throw new Error(fit.reason)
   const saved = JSON.parse(JSON.stringify(fit.node))
   expect(
     apiGraphSchema.safeParse({ ...graph, nodes: { ...nodes, [saved.id]: saved } }).success,
   ).toBe(true)
-  const price = (designs = [design]) =>
-    basketLines({ d: saved }, cataloguePrices({ assets: [], materials: [], designs }))[0]!.pence
+  const price = (features = [feature]) =>
+    basketLines({ d: saved }, cataloguePrices({ assets: [], materials: [], features }))[0]!.pence
   expect(price()).toBeGreaterThan(0)
   expect(price([])).toBeNull()
-  expect(price([{ ...design, version: 2 }])).toBeNull()
+  expect(price([{ ...feature, version: 2 }])).toBeNull()
   expect(CUSTOMER_ROOM_LOCK.lockedFields(saved)).toEqual(
     expect.arrayContaining(['parameters', 'position', 'recipe', 'slots']),
   )
@@ -62,7 +62,7 @@ test('a product is priced only when its price is for one and says whether VAT is
       asset('none', { vatIncluded: true, salePence: null }),
     ] as never,
     materials: [],
-    designs: [],
+    features: [],
   })
   expect(['in', 'plus', 'unknown', 'none'].map(item)).toEqual([10000, 12000, null, null])
 })

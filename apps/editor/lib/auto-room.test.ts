@@ -2,9 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import type { AnyNode, AssetInput, ItemNode, MaterialCatalogItem } from '@pascal-app/core'
 import { aabbsOverlap, collectDoorKeepouts, itemPlanAabb } from '@pascal-app/core/agent-operations'
 import { designRoom, fillable } from './auto-room'
+import { cataloguePrices } from './catalogue-prices'
+import type { StudioStyle } from './feature'
+import { readFeature } from './feature'
+import { planBoxOf } from './feature-fit'
+import { TV_WALL, WARDROBE } from './fixtures/features'
 import { type NewRoom, newRoom, type RoomInfo } from './property-rooms'
 import { blankRoom } from './property-scenes'
-import type { StudioStyle } from './ready-design'
 
 const PRICES: Record<string, number> = {}
 function product(
@@ -23,7 +27,7 @@ function product(
     thumbnail: '',
     dimensions,
     ...(attachTo ? { attachTo } : {}),
-    design: {
+    roomFacts: {
       productType,
       roomTypes: [],
       styles: ['warm'],
@@ -196,7 +200,9 @@ describe('filling a room', () => {
         ? product('coffee', 'coffee_table', [1, 0.4, 0.6], { fillable: false })
         : asset,
     )
-    expect(fillable([{ id: 'x' }, { design: null }, { design: { readiness: {} } }])).toEqual([])
+    expect(fillable([{ id: 'x' }, { roomFacts: null }, { roomFacts: { readiness: {} } }])).toEqual(
+      [],
+    )
     const made = designRoom({ ...set, assets: waiting, roomType: 'living_room', priceOf })
     expect(types(made)).not.toContain('coffee_table')
     expect(made.skipped).toContainEqual({
@@ -239,7 +245,8 @@ describe('designing a room in a style, to a budget', () => {
       surfaces,
       previewColor: colour,
       preset: { maps: {} },
-      design: (product(id, productType, [1, 1, 1]) as unknown as { design: object }).design,
+      roomFacts: (product(id, productType, [1, 1, 1]) as unknown as { roomFacts: object })
+        .roomFacts,
     }) as unknown as MaterialCatalogItem
   const materials = [
     paint('white', '#F7F3EC'),
@@ -304,5 +311,133 @@ describe('designing a room in a style, to a budget', () => {
     expect(other.items).toEqual([])
     expect(other.skipped[0]).toEqual({ what: 'sofa', reason: 'nothing approved in Deco yet' })
     expect(design({ variant: 1 }).items[0]!.name).not.toBe(design().items[0]!.name)
+  })
+})
+
+describe('a fitted feature in the room', () => {
+  const tv = readFeature(TV_WALL, 'https://cocoon.example.com')!
+  const wardrobe = readFeature(
+    { ...WARDROBE, styles: ['warm'], roomTypes: ['bedroom'] },
+    'https://cocoon.example.com',
+  )!
+  const features = [{ ...tv, styles: ['warm'] }, wardrobe]
+  const { feature: featurePence } = cataloguePrices({ assets: [], materials: [], features })
+  const plan = (
+    size: { width: number; length: number; height: number },
+    more: object = {},
+    fittings: unknown[] = [],
+  ) => {
+    const set = room(size, fittings)
+    return {
+      ...set,
+      made: designRoom({
+        ...set,
+        assets: CATALOGUE,
+        features,
+        roomType: 'living_room',
+        style: WARM,
+        priceOf,
+        featurePence,
+        ...more,
+      }),
+    }
+  }
+  const SIZE = { width: 4, length: 5, height: 2.4 }
+
+  test('a TV wall goes up first, the sofa faces it, and there is no TV unit as well', () => {
+    for (const fittings of [[], [door('n', 0.4)], [door('e', 0.3), glass('s', 0.6, 1.4)]]) {
+      const { made, nodes } = plan(SIZE, {}, fittings)
+      expect(made.feature?.feature.name).toBe('Slatted TV wall')
+      expect(types(made)).toEqual(expect.arrayContaining(['sofa', 'coffee_table']))
+      expect(types(made)).not.toContain('tv_unit')
+      const box = planBoxOf(made.feature!.node as AnyNode, nodes)!
+      const sofa = made.items.find((one) => one.type === 'sofa')!.node
+      const to = [
+        (box.minX + box.maxX) / 2 - sofa.position[0],
+        (box.minZ + box.maxZ) / 2 - sofa.position[2],
+      ] as const
+      const ahead = Math.sin(sofa.rotation[1]) * to[0] + Math.cos(sofa.rotation[1]) * to[1]
+      expect(ahead / Math.hypot(...to)).toBeGreaterThan(0.8)
+      for (const { node } of made.items)
+        if (!node.asset.attachTo) expect(aabbsOverlap(boxOf(node), box)).toBe(false)
+    }
+  })
+
+  test('its price is in the total, and the budget still holds', () => {
+    const { made } = plan(SIZE)
+    expect(made.feature!.pence).toBeGreaterThan(0)
+    expect(made.pence).toBe(
+      made.feature!.pence! + made.items.reduce((sum, one) => sum + one.pence!, 0),
+    )
+    for (const budgetPence of [50000, 120000, 200000, 250000, 300000, 600000])
+      expect(plan(SIZE, { budgetPence }).made.pence).toBeLessThanOrEqual(budgetPence)
+    // Enough for the furniture and not for both: the sofa stays and the feature goes.
+    const tight = plan(SIZE, { budgetPence: 150000 }).made
+    expect(types(tight)).toEqual(expect.arrayContaining(['sofa', 'coffee_table']))
+    expect(tight.feature).toBeNull()
+    expect(tight.skipped).toContainEqual({ what: 'fitted feature', reason: 'over the budget' })
+    expect(plan(SIZE, { budgetPence: 600000 }).made.feature).not.toBeNull()
+  })
+
+  test('one without a price is left out of a budget, and shown on request when there is none', () => {
+    const unpriced = { featurePence: () => null }
+    expect(plan(SIZE, unpriced).made).toMatchObject({ unpriced: 1, feature: { pence: null } })
+    const made = plan(SIZE, { ...unpriced, budgetPence: 900000 }).made
+    expect(made.feature).toBeNull()
+    expect(made.skipped).toContainEqual({ what: 'fitted feature', reason: 'it has no price yet' })
+  })
+
+  test('only a feature tagged with the style and the room is used', () => {
+    const other = plan(SIZE, { features: [tv, wardrobe] }).made
+    expect(other.feature).toBeNull()
+    expect(other.skipped).toContainEqual({
+      what: 'fitted feature',
+      reason: 'nothing approved in Warm yet',
+    })
+    expect(plan(SIZE, { style: null }).made.feature).toBeNull()
+    expect(plan(SIZE, { features: null }).made.feature).toBeNull()
+  })
+
+  test('a bedroom gets a fitted wardrobe in place of a free-standing one, with the bed still in', () => {
+    const style = {
+      ...WARM,
+      rooms: [
+        {
+          roomType: 'bedroom',
+          requirements: [
+            { productType: 'bed', surface: 'object', min: 1, max: 1 },
+            { productType: 'bedside_table', surface: 'object', min: 1, max: 2 },
+            { productType: 'wardrobe', surface: 'object', min: 0, max: 1 },
+          ],
+        },
+      ],
+    }
+    const { made } = plan(SIZE, { roomType: 'bedroom', style }, [door('n', 0.4)])
+    expect(made.feature?.feature.name).toBe('Fitted wardrobe')
+    expect(types(made)).toEqual(expect.arrayContaining(['bed', 'bedside_table']))
+    expect(types(made)).not.toContain('wardrobe')
+    // Too small for both: the bed wins.
+    const small = plan(
+      { width: 2.4, length: 2.8, height: 2.4 },
+      { roomType: 'bedroom', style },
+    ).made
+    expect(types(small)).toContain('bed')
+  })
+
+  test('a room that has a feature is not given another', () => {
+    const { made, nodes, room: size } = plan(SIZE)
+    const filled = { ...nodes, [made.feature!.node.id]: made.feature!.node as AnyNode }
+    for (const { node } of made.items) filled[node.id] = node
+    const again = designRoom({
+      room: size,
+      nodes: filled,
+      assets: CATALOGUE,
+      features,
+      roomType: 'living_room',
+      style: WARM,
+      priceOf,
+      featurePence,
+    })
+    expect(again.feature).toBeNull()
   })
 })

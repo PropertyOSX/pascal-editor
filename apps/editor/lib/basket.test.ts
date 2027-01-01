@@ -33,7 +33,7 @@ const nodes = {
   level_1: { id: 'level_1', type: 'level' },
 }
 const pence: Record<string, number> = { chair: 89900 }
-const prices = { item: (id: string) => pence[id] ?? null, design: () => 250000 }
+const prices = { item: (id: string) => pence[id] ?? null, feature: () => 250000 }
 
 import { STARTER_FLOOR } from './room-reset'
 
@@ -51,14 +51,14 @@ describe('the basket', () => {
     ])
   })
 
-  test('lists a ready-made design with the size it was made to, and no other authored piece', () => {
+  test('lists a feature with the size it was made to, and no other authored piece', () => {
     const made = {
       id: 'd',
       type: 'procedural-item',
       name: 'TV wall',
       parameters: { width: 3, height: 2.4 },
     }
-    const wall = { ...made, metadata: { readyDesign: { id: 'x', version: 1 } } }
+    const wall = { ...made, metadata: { feature: { id: 'x', version: 1 } } }
     expect(basketLines({ wall, other: { ...made, id: 'o' } }, prices)).toEqual([
       {
         id: 'd',

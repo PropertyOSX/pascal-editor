@@ -1,8 +1,8 @@
-import type { Area, RoomWall } from './design-on-wall'
+import type { Area, RoomWall } from './artwork-on-wall'
 import {
+  type ArtworkSpec,
+  type ArtworkStyle,
   type Crop,
-  type DesignSpec,
-  type DesignStyle,
   mosaicGrid,
   PANEL,
   PANEL_OVERLAP,
@@ -13,7 +13,7 @@ import {
 // The live picture of the wall on the Make your own screen. Everything here is only for looking at: the
 // real files are made at full size by the service.
 
-type Look = Pick<DesignSpec, 'tile' | 'mosaic' | 'holes'>
+type Look = Pick<ArtworkSpec, 'tile' | 'mosaic' | 'holes'>
 export type WallDrawing = { scale: number; left: number; top: number }
 
 /** How big the wall is drawn in a canvas, leaving a margin. */
@@ -113,7 +113,7 @@ export function drawWall(
   area: Area,
   picture: (CanvasImageSource & { width: number; height: number }) | null,
   crop: Crop,
-  style: DesignStyle,
+  style: ArtworkStyle,
   look: Look,
 ) {
   const context = canvas.getContext('2d')!

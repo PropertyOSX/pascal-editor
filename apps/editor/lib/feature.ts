@@ -1,6 +1,6 @@
 import { evaluateRecipe, parseRecipe, type Recipe } from '@pascal-app/core/procedural-items'
 
-// Ready-made designs as the Cocoon back office publishes them: a drawing that works out its own parts at any
+// Features as the Cocoon back office publishes them: a drawing that works out its own parts at any
 // size, the sizes it may be made in, the finishes it may be made with, and what it is built from.
 
 export type Offer = {
@@ -11,7 +11,7 @@ export type Offer = {
 }
 type Limit = { min: number | null; max: number | null }
 type MaterialRule = 'fixed' | 'part_count' | 'part_length' | 'part_area'
-export type DesignMaterialLine = {
+export type FeatureMaterialLine = {
   name: string
   variantId: string
   packCode: string | null
@@ -24,7 +24,7 @@ export type DesignMaterialLine = {
   wastagePercent: number | null
   offer: Offer | null
 }
-export type ReadyDesign = {
+export type FittedFeature = {
   id: string
   version: number
   name: string
@@ -36,7 +36,7 @@ export type ReadyDesign = {
   limitsMm: { width: Limit; height: Limit; depth: Limit }
   recipe: unknown
   allowedFinishes: { partId: string; slotId: string; finishAssetIds: string[] }[]
-  materials: DesignMaterialLine[]
+  materials: FeatureMaterialLine[]
   fitting: {
     minutes: number | null
     rate: { saleMinor: number; unit: string } | null
@@ -78,8 +78,8 @@ export function readOffer(value: unknown): Offer | null {
 const limit = (value: unknown): Limit =>
   isRecord(value) ? { min: number(value.min), max: number(value.max) } : { min: null, max: null }
 
-/** A published design the studio can draw and fit, or null for one it cannot. */
-export function readDesign(value: unknown, origin: string): ReadyDesign | null {
+/** A published feature the studio can draw and fit, or null for one it cannot. */
+export function readFeature(value: unknown, origin: string): FittedFeature | null {
   if (!isRecord(value)) return null
   const [id, name, version] = [text(value.id), text(value.name), number(value.version)]
   if (!id || !name || version === null) return null
@@ -124,7 +124,7 @@ export function readDesign(value: unknown, origin: string): ReadyDesign | null {
       name: text(one.name),
       variantId: text(one.variantId),
       packCode: text(one.packCode) || null,
-      // An unknown rule is kept, without a quantity, so the design is never priced as if it were not there.
+      // An unknown rule is kept, without a quantity, so the feature is never priced as if it were not there.
       rule: (RULES.includes(text(one.rule)) ? one.rule : 'fixed') as MaterialRule,
       partId: text(one.partId) || null,
       shapeId: text(one.shapeId) || null,
@@ -164,13 +164,13 @@ export function readStyle(value: unknown): StudioStyle | null {
   }
 }
 
-/** What a placed design remembers of the one it was made from. */
-export type DesignRef = { id: string; version: number }
+/** What a placed feature remembers of the one it was made from. */
+export type FeatureRef = { id: string; version: number }
 type PlacedNode = { type: string; metadata?: unknown }
 
-export function designRefOf(node: PlacedNode): DesignRef | null {
+export function featureRefOf(node: PlacedNode): FeatureRef | null {
   if (node.type !== 'procedural-item' || !isRecord(node.metadata)) return null
-  const ref = node.metadata.readyDesign
+  const ref = node.metadata.feature
   if (!isRecord(ref) || typeof ref.id !== 'string' || typeof ref.version !== 'number') return null
   return { id: ref.id, version: ref.version }
 }
@@ -184,8 +184,8 @@ export const withVat = (offer: Offer): number | null =>
 
 type Evaluated = ReturnType<typeof evaluateRecipe>
 
-/** How much of a material the design takes at this size, in the unit of the line; null when it cannot be told. */
-function measure(line: DesignMaterialLine, built: Evaluated): number | null {
+/** How much of a material the feature takes at this size, in the unit of the line; null when it cannot be told. */
+function measure(line: FeatureMaterialLine, built: Evaluated): number | null {
   if (line.quantity === null || !(line.quantity > 0)) return null
   if (line.rule === 'fixed') return line.quantity
   const shapes = built.shapes.filter((shape) => shape.partId === line.partId)
@@ -201,7 +201,7 @@ function measure(line: DesignMaterialLine, built: Evaluated): number | null {
   )
 }
 
-export type DesignPrice = {
+export type FeaturePrice = {
   /** Supply and fit, VAT included; null when any part of it has no price. */
   pence: number | null
   materials: { name: string; quantity: number; unit: string; packs: number; pence: number }[]
@@ -209,7 +209,7 @@ export type DesignPrice = {
 }
 
 function fittingPence(
-  { minutes, rate }: ReadyDesign['fitting'],
+  { minutes, rate }: FittedFeature['fitting'],
   width: number,
   height: number,
 ): number | null {
@@ -225,12 +225,12 @@ function fittingPence(
 
 /** A finish whose price is not the same as its alternatives changes the cost by an amount we do not hold. */
 function finishChangesPrice(
-  design: ReadyDesign,
+  feature: FittedFeature,
   slots: Record<string, string>,
   finishPrice: (assetId: string) => string,
 ) {
   return Object.entries(slots).some(([slotId, ref]) => {
-    const allowed = design.allowedFinishes
+    const allowed = feature.allowedFinishes
       .filter((one) => one.slotId === slotId)
       .flatMap((one) => one.finishAssetIds)
     if (!allowed.includes(ref.replace(/^library:/, ''))) return true
@@ -239,16 +239,16 @@ function finishChangesPrice(
 }
 
 /** Count the parts, add the waste, round up to whole packs, then add the fitting. */
-export function priceDesign(
-  design: ReadyDesign,
+export function priceFeature(
+  feature: FittedFeature,
   placed: { recipe: Recipe; parameters: Record<string, number>; slots?: Record<string, string> },
   finishPrice: (assetId: string) => string = () => '',
-): DesignPrice {
+): FeaturePrice {
   const built = evaluateRecipe(placed.recipe, placed.parameters)
-  const needs = new Map<string, { line: DesignMaterialLine; quantity: number }>()
+  const needs = new Map<string, { line: FeatureMaterialLine; quantity: number }>()
   let known =
-    design.materials.length > 0 && !finishChangesPrice(design, placed.slots ?? {}, finishPrice)
-  for (const line of design.materials) {
+    feature.materials.length > 0 && !finishChangesPrice(feature, placed.slots ?? {}, finishPrice)
+  for (const line of feature.materials) {
     const amount = measure(line, built)
     const same = line.offer && unitOf(line.offer.unit) === unitOf(line.quantityUnit)
     if (amount === null || line.wastagePercent === null || !same) {
@@ -277,7 +277,7 @@ export function priceDesign(
       },
     ]
   })
-  const fitting = fittingPence(design.fitting, built.dimensions[0], built.dimensions[1])
+  const fitting = fittingPence(feature.fitting, built.dimensions[0], built.dimensions[1])
   const supply = materials.reduce((sum, line) => sum + line.pence, 0)
   return {
     pence: known && fitting !== null ? supply + fitting : null,

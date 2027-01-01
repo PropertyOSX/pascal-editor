@@ -1,5 +1,5 @@
 import type { NodeWriteLock } from '@pascal-app/core'
-import { designRefOf } from './ready-design'
+import { featureRefOf } from './feature'
 import { partKeyOf } from './room-parts'
 
 // The customer's room keeps its shape: its walls, the storey height and the number of walls are
@@ -28,8 +28,8 @@ function lockedPart(node: { metadata?: unknown }) {
 // left alone so Pascal can finish putting it on its wall or ceiling.
 const HUNG_ITEM_FIELDS = ['position', 'rotation', 'wallId', 'wallT', 'side'] as const
 
-// A ready-made design is made to fit its wall, in the finishes it is sold in: it is changed only by making it again.
-const DESIGN_FIELDS = [
+// A feature is made to fit its wall, in the finishes it is sold in: it is changed only by making it again.
+const FEATURE_FIELDS = [
   'position',
   'rotation',
   'parentId',
@@ -46,14 +46,14 @@ export function isSettledHungItem(node: { type: string }) {
     asset?: { attachTo?: string }
     metadata?: { isTransient?: boolean } | null
   }
-  if (designRefOf(node)) return !item.metadata?.isTransient
+  if (featureRefOf(node)) return !item.metadata?.isTransient
   return node.type === 'item' && !!item.asset?.attachTo && !item.metadata?.isTransient
 }
 
 export const CUSTOMER_ROOM_LOCK: NodeWriteLock = {
   lockedFields: (node) =>
-    designRefOf(node)
-      ? DESIGN_FIELDS
+    featureRefOf(node)
+      ? FEATURE_FIELDS
       : isSettledHungItem(node)
         ? HUNG_ITEM_FIELDS
         : (lockedPart(node) ?? LOCKED_FIELDS[node.type] ?? []),

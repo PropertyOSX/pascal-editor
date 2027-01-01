@@ -1,7 +1,7 @@
 import { type AnyNode, toLibraryMaterialRef } from '@pascal-app/core'
+import { roomWalls } from './artwork-on-wall'
 import type { PlannedFinish } from './auto-room'
 import { basketTotal, serviceLines } from './basket'
-import { roomWalls } from './design-on-wall'
 import type { NodeWrite } from './room-resize'
 import type { ShapedRoom } from './room-shape'
 import { SERVICE_RATES_PENCE_PER_M2 } from './studio-prices'

@@ -1,7 +1,7 @@
+import { artworkReaders } from '@/lib/artwork-access'
+import { storageLink } from '@/lib/artwork-service'
+import { artworkStoreFor } from '@/lib/artwork-store'
 import { customerPrincipal } from '@/lib/decoratus-customer-auth'
-import { designReaders } from '@/lib/design-access'
-import { storageLink } from '@/lib/design-service'
-import { designStoreFor } from '@/lib/design-store'
 import { renderService } from '@/lib/render-service'
 import { RENDER_FILES, RENDER_ID } from '@/lib/renders'
 import { json, problem } from '../../../designs/reply'
@@ -14,7 +14,7 @@ const MAX_THUMB = 150_000
 export async function GET(request: Request, { params }: Params) {
   const { id, file } = await params
   // Files are looked up in the reader's own folder only, so one customer can never name another's.
-  const reader = designReaders(request)[0]
+  const reader = artworkReaders(request)[0]
   if (!reader || !RENDER_ID.test(id) || !(RENDER_FILES as readonly string[]).includes(file))
     return json({ error: 'Not found.' }, 404)
   try {
@@ -22,7 +22,7 @@ export async function GET(request: Request, { params }: Params) {
     const link = storageLink(await renderService.fileUrl(reader.workspace, id, file, saveAs))
     if (!link) return json({ error: 'Not found.' }, 404)
     if (reader.staff && file !== 'thumb')
-      await (await designStoreFor(reader.workspace)).logAccess(`open ${file}`, id)
+      await (await artworkStoreFor(reader.workspace)).logAccess(`open ${file}`, id)
     // Rooms are too big to pass through this server: the browser loads them from storage itself.
     return new Response(null, {
       status: 302,

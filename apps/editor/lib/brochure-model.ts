@@ -1,6 +1,6 @@
 import type { AssetInput, MaterialCatalogItem } from '@pascal-app/core'
 import type { Prices } from './catalogue-prices'
-import type { ReadyDesign } from './ready-design'
+import type { FittedFeature } from './feature'
 
 // What the brochure shows, built only from what the catalogue really holds. A filter appears only
 // when the entries carry what it needs; a missing price is "Price on request", never a guess.
@@ -30,12 +30,12 @@ export type BrochureEntry =
       asset: AssetInput
     }
   | {
-      kind: 'design'
+      kind: 'feature'
       id: string
       name: string
       category: string
       tags: string[]
-      design: ReadyDesign
+      feature: FittedFeature
     }
 
 export const PAGE_SIZE = 12
@@ -112,18 +112,18 @@ export function itemEntries(assets: readonly AssetInput[]): BrochureEntry[] {
 }
 
 const sentence = (code: string) => {
-  const words = code.replaceAll('_', ' ')
+  const words = code.replaceAll('_', ' ').replace(/\btv\b/, 'TV')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-export function designEntries(designs: readonly ReadyDesign[]): BrochureEntry[] {
-  return designs.map((design) => ({
-    kind: 'design' as const,
-    id: design.id,
-    name: design.name,
-    category: sentence(design.category),
-    tags: [...design.roomTypes, ...design.styles].map(sentence),
-    design,
+export function featureEntries(features: readonly FittedFeature[]): BrochureEntry[] {
+  return features.map((feature) => ({
+    kind: 'feature' as const,
+    id: feature.id,
+    name: feature.name,
+    category: sentence(feature.category),
+    tags: [...feature.roomTypes, ...feature.styles].map(sentence),
+    feature,
   }))
 }
 
@@ -192,7 +192,7 @@ export type ApplyAction =
 /** The buttons that make sense for this entry; nothing is offered that the studio cannot do with it. */
 export function actionsFor(entry: BrochureEntry): ApplyAction[] {
   if (entry.kind === 'item') return [{ id: 'place', label: 'Place in room' }]
-  if (entry.kind === 'design') return []
+  if (entry.kind === 'feature') return []
   const actions: ApplyAction[] = []
   if (entry.surfaces.includes('wall')) {
     actions.push({ id: 'wall', label: 'Apply to selected wall' })
@@ -204,8 +204,8 @@ export function actionsFor(entry: BrochureEntry): ApplyAction[] {
 }
 
 export function priceText(entry: BrochureEntry, prices: Prices): string {
-  // What a design costs depends on the wall, so the price is beside each wall.
-  if (entry.kind === 'design') return 'Made to fit'
+  // What a feature costs depends on the wall, so the price is beside each wall.
+  if (entry.kind === 'feature') return 'Made to fit'
   if (entry.kind !== 'item') return 'Price on request'
   const pence = prices.item(entry.id)
   return pence === null ? 'Price on request' : `£${(pence / 100).toFixed(2)}`

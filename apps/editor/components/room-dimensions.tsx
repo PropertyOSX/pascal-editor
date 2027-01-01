@@ -16,9 +16,9 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { VIEW_EVENT } from '@/components/customer-camera'
 import { depthOf, FACING, Plan } from '@/components/room-plan'
-import { refitDesigns } from '@/lib/design-fit'
+import type { FittedFeature } from '@/lib/feature'
+import { refitFeatures } from '@/lib/feature-fit'
 import { type RoomInfo, roomInfo } from '@/lib/property-rooms'
-import type { ReadyDesign } from '@/lib/ready-design'
 import { roomLevelId } from '@/lib/room-level'
 import { loftProblem } from '@/lib/room-loft'
 import {
@@ -68,7 +68,7 @@ function movePicture(finish: string, by: number) {
   updateSceneMaterial(id, { material: { ...material, texture: { ...texture, offset } } })
 }
 
-function applyResize(current: RoomDims, next: RoomDims, designs: readonly ReadyDesign[]) {
+function applyResize(current: RoomDims, next: RoomDims, features: readonly FittedFeature[]) {
   const { nodes, rootNodeIds } = useScene.getState()
   const siteId = rootNodeIds[0]
   const levelId = roomLevelId(nodes as never)
@@ -81,7 +81,7 @@ function applyResize(current: RoomDims, next: RoomDims, designs: readonly ReadyD
     next,
     newId: generateId,
   })
-  const { update, create, remove, slide } = refitDesigns(nodes, plan, current, next, designs)
+  const { update, create, remove, slide } = refitFeatures(nodes, plan, current, next, features)
   runAsSingleSceneHistoryStep(useScene, () => {
     // All in one: with old and new walls standing together Pascal would see two rooms.
     runWithoutNodeWriteLock(() =>
@@ -438,12 +438,12 @@ function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => vo
   const edit = (id: string, next: Partial<Draft['features'][number]>) =>
     change({ features: draft.features.map((one) => (one.id === id ? { ...one, ...next } : one)) })
 
-  const { designs } = usePublishedCatalogue()
+  const { features } = usePublishedCatalogue()
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!read.ok) return
     try {
-      applyResize(room, read.dims, designs)
+      applyResize(room, read.dims, features)
       // Frame the whole room again: it is a different size now.
       window.dispatchEvent(new CustomEvent(VIEW_EVENT, { detail: 'room' }))
       onClose()

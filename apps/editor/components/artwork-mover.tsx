@@ -15,29 +15,29 @@ import {
   Vector3,
 } from 'three'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
-import { dragTo, fitsOn, type Guides, keepOn, overlaps, slideTo } from '@/lib/design-area'
-import { moveNote, useMoveNote } from '@/lib/design-move-state'
-import { type Area, allHole, holesIn, type RoomWall } from '@/lib/design-on-wall'
+import { dragTo, fitsOn, type Guides, keepOn, overlaps, slideTo } from '@/lib/artwork-area'
+import { moveNote, useMoveNote } from '@/lib/artwork-move-state'
+import { type Area, allHole, holesIn, type RoomWall } from '@/lib/artwork-on-wall'
 import { previewUrl } from '@/lib/maker-layout'
 import { maker } from '@/lib/maker-state'
 import type { RoomInfo } from '@/lib/property-rooms'
 import {
+  type ArtworkOnWall,
   currentWalls,
-  type DesignOnWall,
-  moveDesign,
-  placedDesigns,
-} from '@/lib/put-design-on-wall'
+  moveArtwork,
+  placedArtworks,
+} from '@/lib/put-artwork-on-wall'
 import { useGoneWalls } from './clear-walls'
 
-/** How close to the middle of the wall a design catches on it. */
+/** How close to the middle of the wall an artwork catches on it. */
 const CATCH = 0.05
 const CLICK_PIXELS = 4
 const LINE = 0.012
 
 type Spot = { x: number; y: number }
 type Held = {
-  design: DesignOnWall
-  /** Where on the design it was taken hold of. */
+  artwork: ArtworkOnWall
+  /** Where on the artwork it was taken hold of. */
   grab: Spot
   from: { x: number; y: number }
   at: { wall: RoomWall; area: Area }
@@ -76,10 +76,10 @@ const inside = (area: Area, { x, y }: Spot) =>
   x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h
 
 /**
- * Lets a design that is already on a wall be taken hold of and dragged along it, or to another wall. The
+ * Lets an artwork that is already on a wall be taken hold of and dragged along it, or to another wall. The
  * wall is only written when it is let go, as one undo step.
  */
-export function DesignMover({ room }: { room: RoomInfo }) {
+export function ArtworkMover({ room }: { room: RoomInfo }) {
   const { gl, camera, invalidate } = useThree()
   const gone = useGoneWalls()
   const [chosen, setChosen] = useState<string | null>(null)
@@ -91,19 +91,19 @@ export function DesignMover({ room }: { room: RoomInfo }) {
   // Read again whenever the room changes, so an undo moves the frame too.
   const nodes = useScene((state) => state.nodes)
   const materials = useScene((state) => state.materials)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: placedDesigns reads the nodes and materials itself
-  const design = useMemo(
+  // biome-ignore lint/correctness/useExhaustiveDependencies: placedArtworks reads the nodes and materials itself
+  const artwork = useMemo(
     () =>
       chosen
-        ? (placedDesigns(currentWalls(room)).find((one) => one.regionId === chosen) ?? null)
+        ? (placedArtworks(currentWalls(room)).find((one) => one.regionId === chosen) ?? null)
         : null,
     [chosen, room, nodes, materials],
   )
   const mode = useEditor((state) => state.mode)
 
   useEffect(() => {
-    if (chosen && (!design || mode !== 'select')) setChosen(null)
-  }, [chosen, design, mode])
+    if (chosen && (!artwork || mode !== 'select')) setChosen(null)
+  }, [chosen, artwork, mode])
   useEffect(() => {
     if (!chosen) moveNote.set(null)
     invalidate()
@@ -132,12 +132,12 @@ export function DesignMover({ room }: { room: RoomInfo }) {
       !getMovingNode() &&
       !useScene.getState().readOnly &&
       !useViewer.getState().isExporting
-    /** The design under the pointer, unless furniture stands in front of it. */
-    const designUnder = (event: PointerEvent, checkFurniture: boolean) => {
+    /** The artwork under the pointer, unless furniture stands in front of it. */
+    const artworkUnder = (event: PointerEvent, checkFurniture: boolean) => {
       const walls = currentWalls(live.current.room)
       const hit = wallUnder(aim(event), walls, live.current.gone)
       if (!hit) return null
-      const found = placedDesigns([hit.wall])
+      const found = placedArtworks([hit.wall])
         .filter((one) => inside(one.area, hit))
         .at(-1)
       if (!found) return null
@@ -149,9 +149,9 @@ export function DesignMover({ room }: { room: RoomInfo }) {
         }
         if (hits.some((one) => one.distance < hit.distance - 0.03)) return null
       }
-      return { design: found, x: hit.x, y: hit.y }
+      return { artwork: found, x: hit.x, y: hit.y }
     }
-    // Escape puts the design back while the button is still down; the rest of that press is ours too.
+    // Escape puts the artwork back while the button is still down; the rest of that press is ours too.
     let escaped = false
     const swallow = (event: Event) => {
       event.stopImmediatePropagation()
@@ -161,26 +161,26 @@ export function DesignMover({ room }: { room: RoomInfo }) {
     const show = (next: Held, guides: Guides) => {
       const crossing =
         holesIn(next.at.wall, next.at.area).length > 0 ||
-        holesIn(next.design.wall, next.design.area).length > 0
+        holesIn(next.artwork.wall, next.artwork.area).length > 0
       setShown({ ...next.at, guides, crossing })
       invalidate()
       return crossing
     }
     const begin = (next: Held) => {
       next.moving = true
-      const wall = useScene.getState().nodes[next.design.wallId as never] as
+      const wall = useScene.getState().nodes[next.artwork.wallId as never] as
         | { faceRegions?: { id: string }[] }
         | undefined
       // The one on the wall steps aside for the one in the hand.
-      useLiveNodeOverrides.getState().set(next.design.wallId, {
-        faceRegions: wall?.faceRegions?.filter((one) => one.id !== next.design.regionId),
+      useLiveNodeOverrides.getState().set(next.artwork.wallId, {
+        faceRegions: wall?.faceRegions?.filter((one) => one.id !== next.artwork.regionId),
       })
-      useScene.getState().markDirty(next.design.wallId as never)
+      useScene.getState().markDirty(next.artwork.wallId as never)
     }
     const end = (next: Held) => {
       if (next.moving) {
-        useLiveNodeOverrides.getState().clearFields(next.design.wallId, ['faceRegions'])
-        useScene.getState().markDirty(next.design.wallId as never)
+        useLiveNodeOverrides.getState().clearFields(next.artwork.wallId, ['faceRegions'])
+        useScene.getState().markDirty(next.artwork.wallId as never)
       }
       held = null
       setShown(null)
@@ -190,17 +190,17 @@ export function DesignMover({ room }: { room: RoomInfo }) {
 
     const onDown = (event: PointerEvent) => {
       if (event.target !== canvas || event.button !== 0 || held || !idle()) return
-      const found = designUnder(event, true)
+      const found = artworkUnder(event, true)
       if (!found) return setChosen(null)
       swallow(event)
       canvas.setPointerCapture?.(event.pointerId)
       useViewer.getState().setSelection({ selectedIds: [] })
       useViewer.getState().setHoveredId(null)
-      const { design: taken } = found
+      const { artwork: taken } = found
       setChosen(taken.regionId)
       moveNote.set({ text: null })
       held = {
-        design: taken,
+        artwork: taken,
         grab: { x: found.x - taken.area.x, y: found.y - taken.area.y },
         from: { x: event.clientX, y: event.clientY },
         at: { wall: taken.wall, area: taken.area },
@@ -213,7 +213,7 @@ export function DesignMover({ room }: { room: RoomInfo }) {
       if (escaped) return swallow(event)
       if (!held) {
         if (event.target === canvas && !event.buttons && idle())
-          canvas.style.cursor = designUnder(event, false) ? 'grab' : ''
+          canvas.style.cursor = artworkUnder(event, false) ? 'grab' : ''
         return
       }
       swallow(event)
@@ -224,7 +224,7 @@ export function DesignMover({ room }: { room: RoomInfo }) {
       }
       const ray = aim(event)
       const walls = currentWalls(live.current.room)
-      const placed = placedDesigns(walls).filter((one) => one.regionId !== held!.design.regionId)
+      const placed = placedArtworks(walls).filter((one) => one.regionId !== held!.artwork.regionId)
       const others = (wall: RoomWall) =>
         placed.filter((one) => one.wallId === wall.id).map((one) => one.area)
       const { grab, at } = held
@@ -235,7 +235,7 @@ export function DesignMover({ room }: { room: RoomInfo }) {
         const there = dragTo(over.wall, { ...size, x: over.x - grab.x, y: over.y - grab.y }, CATCH)
         if (!fitsOn(over.wall, size)) text = `It is too big for ${over.wall.name}.`
         else if (others(over.wall).some((one) => overlaps(one, there.area)))
-          text = `There is already a design there on ${over.wall.name}.`
+          text = `There is already an artwork there on ${over.wall.name}.`
         else {
           held.at = { wall: over.wall, area: there.area }
           const crossing = show(held, there.guides)
@@ -253,7 +253,7 @@ export function DesignMover({ room }: { room: RoomInfo }) {
         up: wanted.guides.up && Math.abs(area.y - wanted.area.y) < 1e-6,
       })
       moveNote.set({
-        text: text ?? (stopped ? 'Another design is in the way.' : crossing ? CROSSING : null),
+        text: text ?? (stopped ? 'Another artwork is in the way.' : crossing ? CROSSING : null),
       })
     }
 
@@ -265,7 +265,7 @@ export function DesignMover({ room }: { room: RoomInfo }) {
       setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
       escaped = false
       if (!held) return
-      const { design: taken, at, moving } = held
+      const { artwork: taken, at, moving } = held
       end(held)
       const still =
         at.wall.id === taken.wall.id &&
@@ -283,14 +283,14 @@ export function DesignMover({ room }: { room: RoomInfo }) {
             ? 'It is cut to fit round a door or window where it is, so it has to be made again for the new place. It has not moved.'
             : 'There it goes across a door or window, so it has to be made again to fit. It has not moved.',
           remake: {
-            designId: taken.designId,
+            artworkId: taken.artworkId,
             wall: at.wall.index,
             area: at.area,
             style: taken.style,
             replaces: { wallId: taken.wallId, regionId: taken.regionId },
           },
         })
-      const moved = moveDesign(taken, at.wall, at.area)
+      const moved = moveArtwork(taken, at.wall, at.area)
       moveNote.set({ text: moved ? null : 'It could not be moved. Please try again.' })
     }
     const onCancel = () => {
@@ -323,8 +323,8 @@ export function DesignMover({ room }: { room: RoomInfo }) {
     }
   }, [gl, camera, invalidate])
 
-  if (!design || (!shown && gone.has(design.wallId))) return null
-  const { wall, area } = shown ?? design
+  if (!artwork || (!shown && gone.has(artwork.wallId))) return null
+  const { wall, area } = shown ?? artwork
   return (
     <group
       position={[
@@ -334,7 +334,7 @@ export function DesignMover({ room }: { room: RoomInfo }) {
       ]}
       rotation={[0, Math.atan2(wall.normal.x, wall.normal.z), 0]}
     >
-      {shown && <Ghost area={area} url={previewUrl(design.designId, design.style)} />}
+      {shown && <Ghost area={area} url={previewUrl(artwork.artworkId, artwork.style)} />}
       <Frame area={area} colour={shown?.crossing ? '#f0a020' : '#1f6feb'} />
       {shown?.guides.across && (
         <Bar colour="#e5484d" h={wall.height} w={LINE} x={wall.width / 2} y={wall.height / 2} />
@@ -390,7 +390,7 @@ function Frame({ area, colour }: { area: Area; colour: string }) {
   )
 }
 
-/** The design itself while it is in the hand. */
+/** The artwork itself while it is in the hand. */
 function Ghost({ area, url }: { area: Area; url: string }) {
   const invalidate = useThree((state) => state.invalidate)
   const [picture, setPicture] = useState<Texture | null>(null)
@@ -431,8 +431,8 @@ function Ghost({ area, url }: { area: Area; url: string }) {
   )
 }
 
-/** What can be done with the design that is chosen, or why it stopped. */
-export function DesignMoveCard() {
+/** What can be done with the artwork that is chosen, or why it stopped. */
+export function ArtworkMoveCard() {
   const note = useMoveNote()
   if (!note) return null
   const { remake } = note
@@ -441,7 +441,7 @@ export function DesignMoveCard() {
       className="dark pointer-events-auto absolute bottom-16 left-1/2 z-30 w-max max-w-[min(26rem,calc(100vw-2rem))] -translate-x-1/2 rounded-xl border border-border bg-background/95 px-4 py-2.5 text-center text-foreground text-sm shadow-xl"
       role="status"
     >
-      <p>{note.text ?? 'Drag your design along the wall, or on to another one.'}</p>
+      <p>{note.text ?? 'Drag your artwork along the wall, or on to another one.'}</p>
       {remake && (
         <div className="mt-2 flex justify-center gap-2">
           <button

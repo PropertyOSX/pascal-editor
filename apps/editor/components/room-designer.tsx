@@ -4,6 +4,7 @@ import { useScene } from '@pascal-app/core'
 import { Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { FeaturePicture } from '@/components/feature-picture'
 import { designRoom, fillable, type PlannedFinish, ROOM_TYPES } from '@/lib/auto-room'
 import { formatPence } from '@/lib/basket'
 import type { RoomInfo } from '@/lib/property-rooms'
@@ -13,6 +14,7 @@ import { usePrices, usePublishedCatalogue } from '@/lib/use-published-catalogue'
 import { BAR_BUTTON } from './render-viewer'
 
 const SURFACES = { wall: 'Walls', floor: 'Floor', ceiling: 'Ceiling' } as const
+const cm = (metres = 0) => Math.round(metres * 100)
 const FIELD = 'mt-1 w-full rounded-lg border border-white/15 bg-zinc-900 px-3 py-2 text-sm'
 
 /** Fills or designs the room from approved products. It shows its plan and the price first; nothing changes until it is put in. */
@@ -43,13 +45,14 @@ export function RoomDesigner({ room }: { room: RoomInfo }) {
 }
 
 function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
-  const { assets, materials, styles } = usePublishedCatalogue()
+  const { assets, features, materials, styles } = usePublishedCatalogue()
   const prices = usePrices()
   const nodes = useScene((state) => state.nodes)
   const [roomType, setRoomType] = useState('living_room')
   const [styleId, setStyleId] = useState('')
   const [budget, setBudget] = useState('')
   const [surfaces, setSurfaces] = useState(true)
+  const [fitted, setFitted] = useState(true)
   const [variant, setVariant] = useState(0)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
@@ -68,11 +71,13 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
             nodes,
             assets,
             materials: surfaces ? materials : null,
+            features: fitted ? features : null,
             roomType,
             style: styles.find((one) => one.id === styleId) ?? null,
             budgetPence: budget.trim() ? Math.round(pounds * 100) : null,
             variant,
             priceOf: prices.item,
+            featurePence: prices.feature,
             finishPence: (surface) => finishFittingPence(nodes, room, surface),
           }),
     [
@@ -81,6 +86,8 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
       assets,
       materials,
       surfaces,
+      features,
+      fitted,
       roomType,
       styles,
       styleId,
@@ -92,7 +99,7 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
     ],
   )
   const skipped = planned?.skipped
-  const nothing = !planned?.items.length && !planned?.finishes.length
+  const nothing = !planned?.feature && !planned?.items.length && !planned?.finishes.length
   const change = (apply: () => void) => {
     apply()
     setVariant(0)
@@ -163,14 +170,26 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
           </label>
         </div>
         {styleId && (
-          <label className="mt-3 flex items-center gap-2 text-xs">
-            <input
-              checked={surfaces}
-              onChange={(event) => setSurfaces(event.target.checked)}
-              type="checkbox"
-            />
-            Change the walls, floor and ceiling too
-          </label>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs">
+            <label className="flex items-center gap-2">
+              <input
+                checked={surfaces}
+                onChange={(event) => setSurfaces(event.target.checked)}
+                type="checkbox"
+              />
+              Change the walls, floor and ceiling too
+            </label>
+            {features.length > 0 && (
+              <label className="flex items-center gap-2">
+                <input
+                  checked={fitted}
+                  onChange={(event) => setFitted(event.target.checked)}
+                  type="checkbox"
+                />
+                Add a fitted feature
+              </label>
+            )}
+          </div>
         )}
         <div className="mt-4 min-h-32 flex-1 overflow-auto border-white/10 border-t pt-3">
           {wrong && <p className="text-rose-300">Type the budget as a number of pounds.</p>}
@@ -178,6 +197,26 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
             <p className="text-zinc-400">Nothing to add to this room with these choices.</p>
           )}
           <ul className="divide-y divide-white/5">
+            {planned?.feature && (
+              <li className="flex items-center gap-3 py-2">
+                <FeaturePicture
+                  className="h-10 w-12 rounded bg-white"
+                  feature={planned.feature.feature}
+                />
+                <span className="min-w-0 flex-1 truncate">
+                  {planned.feature.feature.name}{' '}
+                  <span className="text-zinc-400">
+                    on {planned.feature.wall}, {cm(planned.feature.node.parameters.width)} ×{' '}
+                    {cm(planned.feature.node.parameters.height)} cm, supply and fit
+                  </span>
+                </span>
+                <span className="text-zinc-300">
+                  {planned.feature.pence === null
+                    ? 'Price on request'
+                    : formatPence(planned.feature.pence)}
+                </span>
+              </li>
+            )}
             {planned?.items.map((one) => (
               <li className="flex items-center gap-3 py-2" key={one.node.id}>
                 <img

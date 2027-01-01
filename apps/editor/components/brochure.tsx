@@ -14,14 +14,14 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { DesignDetails } from '@/components/design-details'
-import { DesignPicture } from '@/components/design-picture'
+import { FeatureDetails } from '@/components/feature-details'
+import { FeaturePicture } from '@/components/feature-picture'
 import {
   type ApplyAction,
   actionsFor,
   type BrochureEntry,
   type BrochureFilters,
-  designEntries,
+  featureEntries,
   filterEntries,
   filterOptions,
   itemEntries,
@@ -188,14 +188,14 @@ function Select({
 const TAB_NAMES = {
   paint: 'Paint and finishes',
   items: 'Furniture and items',
-  designs: 'Designs',
+  features: 'Features',
 } as const
 
 export function Brochure({ room }: { room: RoomInfo }) {
   const isOpen = useBrochureOpen()
   const tab = useBrochureTab()
   const favourites = useFavourites()
-  const { assets, materials, designs } = usePublishedCatalogue()
+  const { assets, materials, features } = usePublishedCatalogue()
   const prices = usePrices()
   const [size, setSize] = useState<'normal' | 'full' | 'min'>('normal')
   const [filters, setFilters] = useState<BrochureFilters>(NO_FILTERS)
@@ -213,9 +213,9 @@ export function Brochure({ room }: { room: RoomInfo }) {
     return {
       paint: paintEntries(paints),
       items: itemEntries(unique),
-      designs: designEntries(designs),
+      features: featureEntries(features),
     }
-  }, [assets, materials, designs])
+  }, [assets, materials, features])
 
   const pool = all[tab]
   const options = useMemo(() => filterOptions(pool), [pool])
@@ -314,24 +314,24 @@ export function Brochure({ room }: { room: RoomInfo }) {
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-2">
           <section className="flex min-h-0 flex-col border-stone-300 p-5 md:border-r">
             <nav className="mb-3 flex gap-5 text-sm" style={SERIF}>
-              {/* Designs are shown once Cocoon has published one. */}
-              {(['paint', 'items', ...(designs.length ? (['designs'] as const) : [])] as const).map(
-                (id) => (
-                  <button
-                    className={`pb-1 ${tab === id ? 'border-stone-800 border-b-2' : 'text-stone-500'}`}
-                    key={id}
-                    onClick={() => {
-                      brochure.setTab(id)
-                      setFilters(NO_FILTERS)
-                      setPage(0)
-                      setChosen(null)
-                    }}
-                    type="button"
-                  >
-                    {TAB_NAMES[id]}
-                  </button>
-                ),
-              )}
+              {/* Features are shown once Cocoon has published one. */}
+              {(
+                ['paint', 'items', ...(features.length ? (['features'] as const) : [])] as const
+              ).map((id) => (
+                <button
+                  className={`pb-1 ${tab === id ? 'border-stone-800 border-b-2' : 'text-stone-500'}`}
+                  key={id}
+                  onClick={() => {
+                    brochure.setTab(id)
+                    setFilters(NO_FILTERS)
+                    setPage(0)
+                    setChosen(null)
+                  }}
+                  type="button"
+                >
+                  {TAB_NAMES[id]}
+                </button>
+              ))}
             </nav>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <input
@@ -403,10 +403,10 @@ export function Brochure({ room }: { room: RoomInfo }) {
                       className="aspect-[4/3] rounded border border-stone-200"
                       style={{ backgroundColor: candidate.colour ?? '#ddd' }}
                     />
-                  ) : candidate.kind === 'design' ? (
-                    <DesignPicture
+                  ) : candidate.kind === 'feature' ? (
+                    <FeaturePicture
                       className="aspect-[4/3] w-full rounded bg-white"
-                      design={candidate.design}
+                      feature={candidate.feature}
                     />
                   ) : (
                     <img
@@ -462,8 +462,8 @@ export function Brochure({ room }: { room: RoomInfo }) {
             <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-stone-200">
               {tab === 'paint' ? (
                 <Showroom colour={showroomColour} />
-              ) : entry?.kind === 'design' ? (
-                <DesignPicture className="h-full w-full bg-white" design={entry.design} />
+              ) : entry?.kind === 'feature' ? (
+                <FeaturePicture className="h-full w-full bg-white" feature={entry.feature} />
               ) : entry?.kind === 'item' ? (
                 <img
                   alt={entry.name}
@@ -472,7 +472,7 @@ export function Brochure({ room }: { room: RoomInfo }) {
                 />
               ) : (
                 <div className="flex h-full items-center justify-center p-6 text-center text-sm text-stone-500">
-                  Choose a {tab === 'designs' ? 'design' : 'piece'} to see it here.
+                  Choose a {tab === 'features' ? 'feature' : 'piece'} to see it here.
                 </div>
               )}
               {tab === 'paint' && (
@@ -492,7 +492,7 @@ export function Brochure({ room }: { room: RoomInfo }) {
                       <p className="text-stone-500 text-xs">
                         {entry.kind === 'paint'
                           ? [entry.finish, entry.colour].filter(Boolean).join(' · ')
-                          : entry.kind === 'design'
+                          : entry.kind === 'feature'
                             ? [entry.category, ...entry.tags].join(' · ')
                             : `${entry.category} · ${entry.dimensions.map((side) => `${Math.round(side * 100)}`).join(' × ')} cm`}
                       </p>
@@ -505,9 +505,9 @@ export function Brochure({ room }: { room: RoomInfo }) {
                   {entry.kind === 'paint' && entry.description && (
                     <p className="mt-1 text-stone-600 text-xs">{entry.description}</p>
                   )}
-                  {entry.kind === 'design' && (
-                    <DesignDetails
-                      design={entry.design}
+                  {entry.kind === 'feature' && (
+                    <FeatureDetails
+                      feature={entry.feature}
                       key={entry.id}
                       materials={materials}
                       onPlaced={brochure.close}
@@ -531,8 +531,8 @@ export function Brochure({ room }: { room: RoomInfo }) {
                 <p className="text-stone-500 text-xs">
                   {tab === 'paint'
                     ? 'Pick a colour to see it on the showroom walls.'
-                    : tab === 'designs'
-                      ? 'Pick a design to see which of your walls it fits.'
+                    : tab === 'features'
+                      ? 'Pick a feature to see which of your walls it fits.'
                       : 'Pick a piece for its details.'}
                 </p>
               )}

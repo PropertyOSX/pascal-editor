@@ -1,4 +1,4 @@
-// Two worked examples of a ready-made design that remakes itself at any size. They are used by the tests and
+// Two worked examples of a feature that remakes itself at any size. They are used by the tests and
 // as the pattern to follow in the back office; the products, prices and sizes in them are stand-ins.
 
 type Expression = string | number | { op: string; args: Expression[] }
@@ -197,12 +197,12 @@ const line = (variantId: string, rule: string, more: Record<string, unknown>) =>
 })
 
 export const TV_WALL = {
-  id: 'design-tv-wall',
+  id: 'feature-tv-wall',
   version: 1,
   code: 'slatted_tv_wall',
   name: 'Slatted TV wall',
   description: tvWall.description,
-  category: 'feature_wall',
+  category: 'tv_wall',
   roomTypes: ['living_room'],
   styles: ['warm_contemporary'],
   pictures: [] as { url: string; alt: string }[],
@@ -250,7 +250,7 @@ export const TV_WALL = {
 
 export const WARDROBE = {
   ...TV_WALL,
-  id: 'design-wardrobe',
+  id: 'feature-wardrobe',
   code: 'fitted_wardrobe',
   name: 'Fitted wardrobe',
   description: wardrobe.description,

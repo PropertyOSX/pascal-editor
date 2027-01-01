@@ -1,18 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import { type AnyNode, ItemNode } from '@pascal-app/core'
 import { evaluateRecipe } from '@pascal-app/core/procedural-items'
-import { fitDesign, planBoxOf, refitDesigns } from './design-fit'
-import { roomWalls } from './design-on-wall'
-import { TV_WALL, WARDROBE } from './fixtures/ready-designs'
+import { roomWalls } from './artwork-on-wall'
+import { priceFeature, readFeature } from './feature'
+import { fitFeature, planBoxOf, refitFeatures } from './feature-fit'
+import { TV_WALL, WARDROBE } from './fixtures/features'
 import { type NewRoom, newRoom, type RoomInfo } from './property-rooms'
 import { blankRoom } from './property-scenes'
-import { priceDesign, readDesign } from './ready-design'
 import { roomLevelId } from './room-level'
 import { planRoomResize } from './room-resize'
 
 const ORIGIN = 'https://cocoon.example.com'
-const tv = readDesign(TV_WALL, ORIGIN)!
-const wardrobe = readDesign(WARDROBE, ORIGIN)!
+const tv = readFeature(TV_WALL, ORIGIN)!
+const wardrobe = readFeature(WARDROBE, ORIGIN)!
 type Fittings = Parameters<typeof blankRoom>[1]
 type Nodes = Record<string, AnyNode>
 
@@ -40,7 +40,7 @@ const sofa = (x: number, z: number) =>
     position: [x, 0, z],
   })
 
-describe('fitting a design to a wall', () => {
+describe('fitting a feature to a wall', () => {
   test('makes it wall to wall and floor to ceiling, adding slats and never widening one', () => {
     for (const [width, slats] of [
       [2.4, 40],
@@ -49,7 +49,7 @@ describe('fitting a design to a wall', () => {
       [6, 100],
     ] as const) {
       const { info, nodes, walls } = room({ width, length: 4, height: 2.4 })
-      const fit = fitDesign({ design: tv, wall: walls[0]!, room: info, nodes })
+      const fit = fitFeature({ feature: tv, wall: walls[0]!, room: info, nodes })
       if (!fit.ok) throw new Error(fit.reason)
       expect([fit.width, fit.height]).toEqual([width, 2.4])
       const made = evaluateRecipe(fit.node.recipe, fit.node.parameters)
@@ -64,7 +64,7 @@ describe('fitting a design to a wall', () => {
   test('stands on the room side of every wall, inside the room', () => {
     const { info, nodes, walls } = room({ width: 4, length: 5, height: 2.4 })
     for (const wall of walls) {
-      const fit = fitDesign({ design: wardrobe, wall, room: info, nodes })
+      const fit = fitFeature({ feature: wardrobe, wall, room: info, nodes })
       if (!fit.ok) throw new Error(fit.reason)
       const box = planBoxOf(fit.node as AnyNode, nodes)!
       expect(box.minX).toBeGreaterThan(-2.001)
@@ -78,12 +78,12 @@ describe('fitting a design to a wall', () => {
 
   test('keeps clear of a door and a window on its wall, and uses the widest part left', () => {
     const { info, nodes, walls } = room({ width: 5, length: 4, height: 2.4 }, [door('n', 0.3)])
-    const fit = fitDesign({ design: tv, wall: walls[0]!, room: info, nodes })
+    const fit = fitFeature({ feature: tv, wall: walls[0]!, room: info, nodes })
     if (!fit.ok) throw new Error(fit.reason)
     expect(fit.width).toBeCloseTo(5 - 1.25, 1)
     const glazed = room({ width: 5, length: 4, height: 2.4 }, [windowAt('n', 1.5, 2)])
-    const refused = fitDesign({
-      design: tv,
+    const refused = fitFeature({
+      feature: tv,
       wall: glazed.walls[0]!,
       room: glazed.info,
       nodes: glazed.nodes,
@@ -98,10 +98,10 @@ describe('fitting a design to a wall', () => {
     const { info, nodes, walls } = room({ width: 4, length: 4, height: 2.4 }, [
       windowAt('e', 0.5, 1),
     ])
-    const fit = fitDesign({ design: wardrobe, wall: walls[0]!, room: info, nodes })
+    const fit = fitFeature({ feature: wardrobe, wall: walls[0]!, room: info, nodes })
     if (!fit.ok) throw new Error(fit.reason)
     expect(fit.width).toBeLessThan(4)
-    expect(fitDesign({ design: tv, wall: walls[0]!, room: info, nodes })).toMatchObject({
+    expect(fitFeature({ feature: tv, wall: walls[0]!, room: info, nodes })).toMatchObject({
       width: 4,
     })
   })
@@ -109,36 +109,41 @@ describe('fitting a design to a wall', () => {
   test('is refused outside the sizes it may be made in, in plain words', () => {
     const narrow = room({ width: 1.5, length: 4, height: 2.4 })
     expect(
-      fitDesign({ design: tv, wall: narrow.walls[0]!, room: narrow.info, nodes: narrow.nodes }),
+      fitFeature({ feature: tv, wall: narrow.walls[0]!, room: narrow.info, nodes: narrow.nodes }),
     ).toMatchObject({ ok: false })
     const low = room({ width: 4, length: 4, height: 2 })
     expect(
-      fitDesign({ design: tv, wall: low.walls[0]!, room: low.info, nodes: low.nodes }),
+      fitFeature({ feature: tv, wall: low.walls[0]!, room: low.info, nodes: low.nodes }),
     ).toEqual({
       ok: false,
       reason: 'Needs a ceiling of at least 2.10 m; this wall is 2.00 m.',
     })
     const tall = room({ width: 7, length: 4, height: 3.5 })
-    const fit = fitDesign({ design: tv, wall: tall.walls[0]!, room: tall.info, nodes: tall.nodes })
+    const fit = fitFeature({
+      feature: tv,
+      wall: tall.walls[0]!,
+      room: tall.info,
+      nodes: tall.nodes,
+    })
     expect(fit).toMatchObject({ ok: true, width: 6, height: 3 })
   })
 
-  test('names furniture that is in the way, and two designs never share a place', () => {
+  test('names furniture that is in the way, and two features never share a place', () => {
     const { info, nodes, walls } = room({ width: 4, length: 4, height: 2.4 })
     const level = roomLevelId(nodes as never)!
     const seat = { ...sofa(0, -1.5), parentId: level } as AnyNode
-    const fit = fitDesign({
-      design: wardrobe,
+    const fit = fitFeature({
+      feature: wardrobe,
       wall: walls[0]!,
       room: info,
       nodes: { ...nodes, [seat.id]: seat },
     })
     expect(fit).toEqual({ ok: false, reason: 'Sofa is in the way. Move it first.' })
-    const first = fitDesign({ design: wardrobe, wall: walls[0]!, room: info, nodes })
+    const first = fitFeature({ feature: wardrobe, wall: walls[0]!, room: info, nodes })
     if (!first.ok) throw new Error(first.reason)
     const filled = { ...nodes, [first.node.id]: first.node as AnyNode }
-    expect(fitDesign({ design: tv, wall: walls[0]!, room: info, nodes: filled }).ok).toBe(false)
-    const side = fitDesign({ design: wardrobe, wall: walls[1]!, room: info, nodes: filled })
+    expect(fitFeature({ feature: tv, wall: walls[0]!, room: info, nodes: filled }).ok).toBe(false)
+    const side = fitFeature({ feature: wardrobe, wall: walls[1]!, room: info, nodes: filled })
     expect(side).toMatchObject({ ok: true })
     if (side.ok) expect(side.width).toBeLessThan(3.45)
   })
@@ -150,7 +155,7 @@ describe('changing the room size', () => {
     nodes: Nodes,
     next: { width: number; length: number; height: number },
   ) =>
-    refitDesigns(
+    refitFeatures(
       nodes,
       planRoomResize({
         nodes: nodes as never,
@@ -166,12 +171,17 @@ describe('changing the room size', () => {
     )
   const withWall = () => {
     const from = room({ width: 3, length: 4, height: 2.4 })
-    const fit = fitDesign({ design: tv, wall: from.walls[0]!, room: from.info, nodes: from.nodes })
+    const fit = fitFeature({
+      feature: tv,
+      wall: from.walls[0]!,
+      room: from.info,
+      nodes: from.nodes,
+    })
     if (!fit.ok) throw new Error(fit.reason)
     return { from, id: fit.node.id, nodes: { ...from.nodes, [fit.node.id]: fit.node as AnyNode } }
   }
 
-  test('makes the design again at the new size', () => {
+  test('makes the feature again at the new size', () => {
     const { from, id, nodes } = withWall()
     const write = resize(from, nodes, { width: 4.2, length: 4, height: 2.6 }).update.filter(
       (one) => one.id === id,
@@ -180,7 +190,7 @@ describe('changing the room size', () => {
     expect(write[0]!.data.parameters).toEqual({ width: 4.2, height: 2.6 })
   })
 
-  test('is stopped, with the reason, when the design could not be made there', () => {
+  test('is stopped, with the reason, when the feature could not be made there', () => {
     const { from, nodes } = withWall()
     expect(() => resize(from, nodes, { width: 1.8, length: 4, height: 2.4 })).toThrow(
       'Slatted TV wall would not fit. Needs 2.00 m of clear wall; the widest clear part here is 1.80 m. Take it out first.',
@@ -188,10 +198,10 @@ describe('changing the room size', () => {
   })
 })
 
-describe('pricing a design', () => {
+describe('pricing a feature', () => {
   const at = (width: number, height: number, slots = {}) => {
     const { info, nodes, walls } = room({ width, length: 4, height })
-    const fit = fitDesign({ design: tv, wall: walls[0]!, room: info, nodes, slots })
+    const fit = fitFeature({ feature: tv, wall: walls[0]!, room: info, nodes, slots })
     if (!fit.ok) throw new Error(fit.reason)
     return fit.node
   }
@@ -201,7 +211,7 @@ describe('pricing a design', () => {
     const slats = evaluateRecipe(node.recipe, node.parameters).shapes.filter(
       (one) => one.partId === 'slats',
     ).length
-    const price = priceDesign(tv, node)
+    const price = priceFeature(tv, node)
     // 3 x 2.4 = 7.2 m2 + 10% = 7.92, in packs of 2.88: three. Slats: whole 2.4 m lengths, 5% over, plus VAT.
     const lengths = Math.ceil((slats * 2.4 * 1.05) / 2.4 - 1e-9)
     expect(price.materials.map((one) => one.packs)).toEqual([3, lengths, 1])
@@ -209,12 +219,12 @@ describe('pricing a design', () => {
   })
 
   test('a wider wall costs more because it takes more, not by stretching a price', () => {
-    expect(priceDesign(tv, at(4, 2.4)).pence!).toBeGreaterThan(priceDesign(tv, at(3, 2.4)).pence!)
+    expect(priceFeature(tv, at(4, 2.4)).pence!).toBeGreaterThan(priceFeature(tv, at(3, 2.4)).pence!)
   })
 
   test('has no price when any part, the fitting or the VAT basis is not known', () => {
     const node = at(3, 2.4)
-    const without = (change: object) => priceDesign({ ...tv, ...change } as never, node).pence
+    const without = (change: object) => priceFeature({ ...tv, ...change } as never, node).pence
     expect(without({ fitting: { ...tv.fitting, rate: null } })).toBeNull()
     expect(without({ materials: [] })).toBeNull()
     const [board, ...rest] = tv.materials
@@ -231,13 +241,13 @@ describe('pricing a design', () => {
 
   test('a finish keeps the price only when every finish offered costs the same', () => {
     const node = at(3, 2.4, { slat: 'library:propertyos-oak' })
-    expect(priceDesign(tv, node, () => 'same').pence).not.toBeNull()
-    expect(priceDesign(tv, node, (id) => id).pence).toBeNull()
-    expect(priceDesign(tv, at(3, 2.4, { slat: 'library:other' }), () => 'same').pence).toBeNull()
+    expect(priceFeature(tv, node, () => 'same').pence).not.toBeNull()
+    expect(priceFeature(tv, node, (id) => id).pence).toBeNull()
+    expect(priceFeature(tv, at(3, 2.4, { slat: 'library:other' }), () => 'same').pence).toBeNull()
   })
 })
 
-describe('reading a published design', () => {
+describe('reading a published feature', () => {
   test('keeps one the studio can draw and refuses one it cannot', () => {
     expect(tv.name).toBe('Slatted TV wall')
     for (const broken of [
@@ -247,15 +257,15 @@ describe('reading a published design', () => {
       { limitsMm: { ...TV_WALL.limitsMm, width: { min: null, max: null } } },
       { id: undefined },
     ])
-      expect(readDesign({ ...TV_WALL, ...broken }, ORIGIN)).toBeNull()
+      expect(readFeature({ ...TV_WALL, ...broken }, ORIGIN)).toBeNull()
   })
 
   test('drops pictures that are not served from Cocoon', () => {
     const pictures = [
-      { url: `${ORIGIN}/api/catalogue/design-picture/1`, alt: 'ours' },
+      { url: `${ORIGIN}/api/catalogue/feature-picture/1`, alt: 'ours' },
       { url: 'https://evil.example.com/x.png', alt: 'not ours' },
     ]
-    expect(readDesign({ ...TV_WALL, pictures }, ORIGIN)!.pictures.map((one) => one.alt)).toEqual([
+    expect(readFeature({ ...TV_WALL, pictures }, ORIGIN)!.pictures.map((one) => one.alt)).toEqual([
       'ours',
     ])
   })

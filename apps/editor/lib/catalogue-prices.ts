@@ -1,15 +1,15 @@
 import type { Recipe } from '@pascal-app/core/procedural-items'
-import { designRefOf, priceDesign, type ReadyDesign, readOffer, withVat } from './ready-design'
+import { type FittedFeature, featureRefOf, priceFeature, readOffer, withVat } from './feature'
 import type { StudioCatalogue } from './studio-catalogue'
 import { priceInPence } from './studio-prices'
 
 export type Prices = {
   /** One of a product, VAT included; null is "Price on request". */
   item: (assetId: string) => number | null
-  /** A ready-made design as it stands in the room, supplied and fitted; null is "Price on request". */
-  design: (node: PlacedDesign) => number | null
+  /** A feature as it stands in the room, supplied and fitted; null is "Price on request". */
+  feature: (node: PlacedFeature) => number | null
 }
-type PlacedDesign = {
+type PlacedFeature = {
   type: string
   metadata?: unknown
   recipe?: unknown
@@ -17,14 +17,14 @@ type PlacedDesign = {
   slots?: Record<string, string>
 }
 
-const NONE: Pick<StudioCatalogue, 'assets' | 'materials' | 'designs'> = {
+const NONE: Pick<StudioCatalogue, 'assets' | 'materials' | 'features'> = {
   assets: [],
   materials: [],
-  designs: [],
+  features: [],
 }
 
 /** What things cost now, from what Cocoon publishes. Nothing is guessed: a gap in the facts is no price. */
-export function cataloguePrices({ assets, materials, designs } = NONE): Prices {
+export function cataloguePrices({ assets, materials, features } = NONE): Prices {
   const items = new Map(
     assets.map((asset) => {
       const offer = readOffer(asset)
@@ -42,17 +42,17 @@ export function cataloguePrices({ assets, materials, designs } = NONE): Prices {
       ]
     }),
   )
-  const byId = new Map<string, ReadyDesign>(designs.map((design) => [design.id, design]))
+  const byId = new Map<string, FittedFeature>(features.map((feature) => [feature.id, feature]))
   return {
     item: (id) => (items.has(id) ? items.get(id)! : priceInPence(id)),
-    design: (node) => {
-      const ref = designRefOf(node)
-      const design = ref && byId.get(ref.id)
-      // A design that has changed since it was placed is not the one its price is for.
-      if (!design || design.version !== ref.version) return null
+    feature: (node) => {
+      const ref = featureRefOf(node)
+      const feature = ref && byId.get(ref.id)
+      // A feature that has changed since it was placed is not the one its price is for.
+      if (!feature || feature.version !== ref.version) return null
       try {
-        const { pence } = priceDesign(
-          design,
+        const { pence } = priceFeature(
+          feature,
           {
             recipe: node.recipe as Recipe,
             parameters: node.parameters as Record<string, number>,
