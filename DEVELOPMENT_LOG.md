@@ -4,7 +4,7 @@
 
 Everything below this section is history, oldest first. This section is the summary; keep it true, and rewrite it rather than adding to it.
 
-**State.** The live site is still app code `450bec566`. On top of it, this branch holds fitted features, room design and pricing from Cocoon (the two evening entries of 1 January 2027). They are built and tested but NOT deployed, and they stay hidden until Cocoon publishes features and approved products. Cocoon's half is on `propertyos/auto-design` in `PropertyOSX/propertyos-core`.
+**State.** Live site: app code `01bfb20c`, deployment `jjukly2cxn`, 1 January 2027. It includes fitted features, room design and pricing from Cocoon, which stay hidden until Cocoon publishes features and approved products. Cocoon runs `propertyos/catalogue-live` at `78ccce1`, deployment `5g9t4nzht6`, with its database updated.
 
 **Words, in code and on screen.** A *style* is the look of a room. A *feature* is one fitted thing we build, such as a TV wall or wardrobe (`FittedFeature`). A *design* is the whole finished room, and nothing smaller. What customers make from their own pictures is *artwork*. Chimney breasts and alcoves are also called features inside `lib/room-shape.ts`; saved rooms hold that name, so it stays.
 
@@ -1154,3 +1154,12 @@ The live site, a signed-in customer, a real phone, a 3D room with a feature in i
 
 ### Next
 As in the entry before: Cocoon's database update, its private preview, real products and prices, then this release. To go back, redeploy `450bec566`.
+
+## 2027-01-01 · released: studio 01bfb20c, Cocoon 78ccce1
+
+On the owner's go. The owner ran Cocoon's database update; then Cocoon was deployed to its private preview (`5g9t4nzht6`) and this app to production (`jjukly2cxn`). Both SUCCEEDED.
+
+Checked live: Cocoon's styles and features lists answer, empty as expected, which proves the new tables are there and readable; a product keeps its id and now carries `roomFacts`; Cocoon's private page and API still need the owner's sign-in; the studio address still leads to sign-in; its catalogue API refuses a visitor; no errors in either runtime log just after release.
+NOT checked: anything behind a sign-in, on a real phone, or a 3D room with a feature.
+To go back: redeploy `450bec566` here and `276a51a` for Cocoon. The database update only added tables, so it can stay.
+Next: in Cocoon press "Check every file", approve tags, enter prices and fitting rates, publish a style and a first real feature.
