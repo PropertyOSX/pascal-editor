@@ -43,15 +43,17 @@ Everything below this section is history, oldest first. This section is the summ
 - A real scan by the owner or a builder. Only public samples have been tried.
 - A 3D room made from an imported room.
 - How smooth dragging feels: the test machines had no graphics card.
+- Features, Design my room and the renamed Make your own, seen signed in on the live site, and a 3D room with a feature in it.
 
 **Waiting on the owner**
-- Supplier models and finishes. The catalogue is thin, and there is no supplier floor finish, so a customer who changes the starter floor can only paint it.
+- Supplier models, finishes and prices, expected during January. Nothing in the catalogue had a price on 1 January 2027, and there is no supplier floor finish.
+- His own features: one TV wall and one wardrobe he has really built, with sizes, materials, costs and fitting time. Claude writes the drawing. The two in `lib/fixtures/features.ts` are examples with made-up prices.
 - Whether the builder or the homeowner pays. The basket adds up prices, but there is no checkout, order or payment.
 - Prices for Make your own designs, which add nothing to the basket yet.
 - The wall printer's make and model, for its file format.
 - Whether to raise the limits of 5 3D rooms and 10 Make your own designs a day for each customer.
 
-**Agreed next, when work resumes:** two or three builders each try it on a real job, and what they get stuck on comes first. **Planned, not started (1 January 2027 entry):** ready-made designs that fit the room without stretching, and auto design that fills a room from our own catalogue. The catalogue tagging they need is being handed to the Cocoon developer first; the studio side waits for the owner's go. **Offered, not asked for:** painting a whole main wall in one click.
+**Agreed next, when work resumes:** two or three builders each try it on a real job, and what they get stuck on comes first. **Catalogue plan:** one style first (Warm Contemporary), one living room with about 10 pieces that can be supplied, then a bedroom. **AI, later and only on his go:** the rules stay in charge of placing, sizes and prices. An AI may one day read a customer's wishes or photo and choose among approved products. Compare models on the same rooms first, give him the price, and send no names, addresses or contact details. **Offered, not asked for:** painting a whole main wall in one click.
 
 **Working with the owner.** Plain words, no jargon. Build only what he has asked for. New AWS spend and secrets need his yes. This repository is public: no customer pictures, scans, names or credentials in it.
 
@@ -1163,3 +1165,10 @@ Checked live: Cocoon's styles and features lists answer, empty as expected, whic
 NOT checked: anything behind a sign-in, on a real phone, or a 3D room with a feature.
 To go back: redeploy `450bec566` here and `276a51a` for Cocoon. The database update only added tables, so it can stay.
 Next: in Cocoon press "Check every file", approve tags, enter prices and fitting rates, publish a style and a first real feature.
+
+## 2027-01-01 · after the release: decisions and handover · no code change
+
+- Words settled by the owner: style, feature, design, artwork (see START HERE).
+- Supplier files need textures, exact sizes and finishes, prices with the VAT basis, and written permission to show them on a customer website. Check size, materials, file weight and rights before publishing any.
+- A handover was written for the Cocoon developer. Only one of us edits a repository at a time.
+- Open jobs for Cocoon are in its own private log.
