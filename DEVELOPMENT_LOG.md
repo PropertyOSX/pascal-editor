@@ -1,6 +1,6 @@
 # PropertyOS development log
 
-## START HERE: where things stand (29 December 2026)
+## START HERE: where things stand (1 January 2027)
 
 Everything below this section is history, oldest first. This section is the summary; keep it true, and rewrite it rather than adding to it.
 
@@ -24,7 +24,7 @@ Everything below this section is history, oldest first. This section is the summ
 | Studio and Cocoon products | `lib/studio-catalogue.ts`, `lib/use-published-catalogue.ts` |
 | What a signed-in customer may reach | `customerPathAllowed` in `lib/decoratus-customer-auth.ts`. A new customer API route fails with 403 until it is added there. |
 
-**Adding supplier products.** Publish them in Cocoon (the back office, repository `PropertyOSX/property-osx-admin`). The studio reads its published list and shows items and finishes beside its own pieces, with no studio release. A finish published this way has not been seen in the live picker yet: check the first one. What was learned about supplier CAD files is in the 21 December showroom entry.
+**Adding supplier products.** Publish them in Cocoon (the back office: repository `PropertyOSX/propertyos-core`, Amplify app `property-osx-admin`). The studio reads its published list and shows items and finishes beside its own pieces, with no studio release. A finish published this way has not been seen in the live picker yet: check the first one. What was learned about supplier CAD files is in the 21 December showroom entry.
 
 **Putting a change live**
 1. Work on a `claude/*` branch from `origin/propertyos/customer-mode`. Fetch again before pushing: other sessions share the branch.
@@ -47,7 +47,7 @@ Everything below this section is history, oldest first. This section is the summ
 - The wall printer's make and model, for its file format.
 - Whether to raise the limits of 5 3D rooms and 10 Make your own designs a day for each customer.
 
-**Agreed next, when work resumes:** two or three builders each try it on a real job, and what they get stuck on comes first. **Discussed, not approved:** an AI designer that uses only our catalogue. **Offered, not asked for:** painting a whole main wall in one click.
+**Agreed next, when work resumes:** two or three builders each try it on a real job, and what they get stuck on comes first. **Planned, not started (1 January 2027 entry):** ready-made designs that fit the room without stretching, and auto design that fills a room from our own catalogue. The catalogue tagging they need is being handed to the Cocoon developer first; the studio side waits for the owner's go. **Offered, not asked for:** painting a whole main wall in one click.
 
 **Working with the owner.** Plain words, no jargon. Build only what he has asked for. New AWS spend and secrets need his yes. This repository is public: no customer pictures, scans, names or credentials in it.
 
@@ -1031,3 +1031,63 @@ Next: owner tries a real scan.
 Branch `propertyos/customer-mode`. Owner asked to wrap up until supplier models and leads arrive. Added "START HERE" at the top of this log and brought `PROPERTYOS_CUSTOMER_MODE.md` up to date; it still described the first day's plan. Documents only: no code change, no deployment.
 Checked on AWS: live deployment `wb5tkzs737` SUCCEEDED at `450bec566`; no render tasks running; no test task definitions left; service images are `latest` and `previous` only.
 Next: see "START HERE".
+
+## 2027-01-01 - Plan: ready-made designs, auto fit, auto design and catalogue tagging (nothing built)
+
+Branch `propertyos/customer-mode`. Research and planning with the owner. Document only: no app code, database, catalogue or deployment changed.
+
+### What the owner wants
+- A third catalogue layer beside finishes and single items: complete designs (TV feature walls, fitted wardrobes, panelling, ceilings, partitions, kitchens, later whole-room packages).
+- The customer picks one, it fits their room by itself, they change its finishes from our supplier catalogue, and the basket prices it.
+- Auto design: the customer picks a room, style and budget, and the room is filled with a matching set from our catalogue only. Then the same, room by room, for a whole property.
+
+### Decision recommended to the owner
+Keep Pascal and build this inside it. Outside SketchUp design libraries were reviewed: they need desktop SketchUp, and an export keeps the shape at one size but loses the resizing. They may still be a source of commissioned designs. No licensed design files go in this repository, which is public.
+
+### Auto fit without stretching
+Use Pascal's design recipes (`procedural-item`, `packages/core/src/procedural-items/recipe.ts`): JSON saved inside the room, with sizes, rules, repeated parts and paintable parts. Every design states four kinds of rule:
+- Fixed: never changes size (slat section, handle, TV recess).
+- Repeated: counted to fit (slats, doors, shelves).
+- Trimmed: cut to length (backing board, rails, end fillers).
+- Refused: limits outside which the design says it does not fit.
+
+Checked with two trial recipes run through Pascal's own evaluator in a throwaway copy, 2.45 m high. They are not in the repository.
+
+| Design | Width | Result |
+|---|---|---|
+| Slatted TV wall | 2.40 / 3.00 / 3.65 m | 41 / 51 / 62 slats, each still 40 mm; TV panel unchanged |
+| Fitted wardrobe | 1.80 / 2.40 / 3.37 m | 4 / 5 / 7 doors, 447 / 477 / 478 mm wide |
+
+Recipe limits: 16 settings, 8 finish groups, 64 parts, 24 KB. A whole room is a set of designs, not one recipe. Ordinary GLB models are never stretched to fit: another size is another product.
+
+### Auto design and filling a room
+1. Customer picks room type, style and budget.
+2. AI chooses a matching set from published, tagged products only.
+3. Fixed rules, not AI, place everything at real size, clear of doors, windows and walkways.
+4. Customer swaps pieces within the same style; the basket follows.
+
+Pascal already has `furnish_room` (`packages/core/src/agent-operations/furnish-room.ts`): layouts for 9 room types that keep clear of doors and other items. It asks for Pascal's own model ids, which the studio removed, so it must choose by product type from Cocoon instead. Pascal can also send a floor-plan picture to an AI for walls and rooms, but it returns no doors or windows. Import room (iPhone scan) stays the better way in. Neither is connected to the customer studio.
+
+### Tagging the catalogue needs
+Product type, room types, styles, collection, main colours and materials, price level, placement (against a wall, free-standing, corner, wall-hung, ceiling), space to keep clear, and what it pairs with. Pick-lists, not free typing. Each style also needs a style recipe: its palette and what a finished room of each type should contain. Start with three styles and about 50 products.
+
+### Catalogue today
+The public Cocoon list was read on 1 January 2027: 16 models and 10 finishes, no sale price on any of them, 7 models with no tags, and no style, collection or room-type fields.
+
+### Gaps on the studio side (this repository)
+1. `lib/basket.ts` lists only `item` nodes, so cabinets, shelves and recipes are not priced.
+2. `lib/studio-prices.ts` holds two test prices and placeholder fitting rates. The basket does not read the `salePence` Cocoon already sends.
+3. Nothing fits a recipe to a chosen wall, clear of its doors and windows.
+4. No material list: parts to packs, waste and fitting time.
+5. No Designs tab in the brochure, which was built for paint and items.
+6. Wall finish scripts are not usable by customers: `/api/artifacts` is not in `customerPathAllowed`, and the files go to local disk. Recipes avoid both.
+
+### Contract for the Cocoon work
+- The studio accepts only `version: 1` of `/api/catalogue/manifest`. New fields are optional additions inside each entry; existing fields and ids do not change.
+- Changing a tag must not change a product's id, because saved rooms refer to it.
+- Ready-made designs and style recipes come from new addresses, not inside the existing list.
+- Trade prices, licence notes and supplier contacts stay private.
+
+Checks: existing tests run in a throwaway copy: core `procedural-items` 250 pass; `geometry-script` 68 pass, 2 skipped; nodes `cabinet`, `procedural-item` and `shelf` 976 pass, 1 skipped; studio basket, cart, brochure and catalogue 31 pass. Two plug-ins that could not be downloaded there were left out.
+NOT checked: a recipe in the live studio or a 3D room, on a tablet, or signed in as a customer; real prices.
+Next: the Cocoon developer adds the tagging, the upload changes and the file check. Then, on the owner's go, a proof of concept here: one TV feature wall and one fitted wardrobe, using real products.
