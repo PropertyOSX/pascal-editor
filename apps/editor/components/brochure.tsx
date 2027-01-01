@@ -13,11 +13,15 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { DesignDetails } from '@/components/design-details'
+import { DesignPicture } from '@/components/design-picture'
 import {
   type ApplyAction,
   actionsFor,
   type BrochureEntry,
   type BrochureFilters,
+  designEntries,
   filterEntries,
   filterOptions,
   itemEntries,
@@ -34,10 +38,11 @@ import {
   useBrochureTab,
   useFavourites,
 } from '@/lib/brochure-state'
+import type { RoomInfo } from '@/lib/property-rooms'
 import { parseHex, recolour } from '@/lib/showroom-recolour'
 import { STUDIO_ITEMS } from '@/lib/studio-items'
 import { STUDIO_PAINTS } from '@/lib/studio-paints'
-import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
+import { usePrices, usePublishedCatalogue } from '@/lib/use-published-catalogue'
 
 // Branding is read here so another business can run the studio under its own name.
 const BRAND = process.env.NEXT_PUBLIC_BRAND_NAME || 'Decoratus'
@@ -51,7 +56,7 @@ const PAINT_TARGET = { wall: 'wall', walls: 'wall', ceiling: 'ceiling', floor: '
 function apply(entry: BrochureEntry, action: ApplyAction['id']) {
   if (entry.kind === 'item') {
     activateCatalogItem(entry.asset as never)
-  } else if (action !== 'place') {
+  } else if (entry.kind === 'paint' && action !== 'place') {
     const target = PAINT_TARGET[action]
     const editor = useEditor.getState()
     editor.setActivePaintTarget(target)
@@ -180,11 +185,18 @@ function Select({
   )
 }
 
-export function Brochure() {
+const TAB_NAMES = {
+  paint: 'Paint and finishes',
+  items: 'Furniture and items',
+  designs: 'Designs',
+} as const
+
+export function Brochure({ room }: { room: RoomInfo }) {
   const isOpen = useBrochureOpen()
   const tab = useBrochureTab()
   const favourites = useFavourites()
-  const { assets, materials } = usePublishedCatalogue()
+  const { assets, materials, designs } = usePublishedCatalogue()
+  const prices = usePrices()
   const [size, setSize] = useState<'normal' | 'full' | 'min'>('normal')
   const [filters, setFilters] = useState<BrochureFilters>(NO_FILTERS)
   const [page, setPage] = useState(0)
@@ -198,8 +210,12 @@ export function Brochure() {
     const paints = [...STUDIO_PAINTS, ...materials].filter((material) =>
       (material.surfaces ?? []).some((surface) => ['wall', 'ceiling', 'floor'].includes(surface)),
     )
-    return { paint: paintEntries(paints), items: itemEntries(unique) }
-  }, [assets, materials])
+    return {
+      paint: paintEntries(paints),
+      items: itemEntries(unique),
+      designs: designEntries(designs),
+    }
+  }, [assets, materials, designs])
 
   const pool = all[tab]
   const options = useMemo(() => filterOptions(pool), [pool])
@@ -228,19 +244,21 @@ export function Brochure() {
     setPage(next)
   }
 
+  // Over the whole page: inside the room view it would open underneath the side panel.
   if (size === 'min')
-    return (
+    return createPortal(
       <button
         className="pointer-events-auto fixed bottom-14 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-full bg-stone-900/90 px-4 py-2 text-stone-100 text-xs shadow-xl backdrop-blur"
         onClick={() => setSize('normal')}
         type="button"
       >
         <BookOpen className="h-4 w-4" /> {BRAND} catalogue
-      </button>
+      </button>,
+      document.body,
     )
 
   const inset = size === 'full' ? 'inset-0' : 'inset-3 md:inset-8'
-  return (
+  return createPortal(
     <div
       className="pointer-events-auto fixed inset-0 z-[60] bg-black/55 backdrop-blur-[2px]"
       onClick={() => brochure.close()}
@@ -296,21 +314,24 @@ export function Brochure() {
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-2">
           <section className="flex min-h-0 flex-col border-stone-300 p-5 md:border-r">
             <nav className="mb-3 flex gap-5 text-sm" style={SERIF}>
-              {(['paint', 'items'] as const).map((id) => (
-                <button
-                  className={`pb-1 ${tab === id ? 'border-stone-800 border-b-2' : 'text-stone-500'}`}
-                  key={id}
-                  onClick={() => {
-                    brochure.setTab(id)
-                    setFilters(NO_FILTERS)
-                    setPage(0)
-                    setChosen(null)
-                  }}
-                  type="button"
-                >
-                  {id === 'paint' ? 'Paint and finishes' : 'Furniture and items'}
-                </button>
-              ))}
+              {/* Designs are shown once Cocoon has published one. */}
+              {(['paint', 'items', ...(designs.length ? (['designs'] as const) : [])] as const).map(
+                (id) => (
+                  <button
+                    className={`pb-1 ${tab === id ? 'border-stone-800 border-b-2' : 'text-stone-500'}`}
+                    key={id}
+                    onClick={() => {
+                      brochure.setTab(id)
+                      setFilters(NO_FILTERS)
+                      setPage(0)
+                      setChosen(null)
+                    }}
+                    type="button"
+                  >
+                    {TAB_NAMES[id]}
+                  </button>
+                ),
+              )}
             </nav>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <input
@@ -382,6 +403,11 @@ export function Brochure() {
                       className="aspect-[4/3] rounded border border-stone-200"
                       style={{ backgroundColor: candidate.colour ?? '#ddd' }}
                     />
+                  ) : candidate.kind === 'design' ? (
+                    <DesignPicture
+                      className="aspect-[4/3] w-full rounded bg-white"
+                      design={candidate.design}
+                    />
                   ) : (
                     <img
                       alt={candidate.name}
@@ -436,6 +462,8 @@ export function Brochure() {
             <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-stone-200">
               {tab === 'paint' ? (
                 <Showroom colour={showroomColour} />
+              ) : entry?.kind === 'design' ? (
+                <DesignPicture className="h-full w-full bg-white" design={entry.design} />
               ) : entry?.kind === 'item' ? (
                 <img
                   alt={entry.name}
@@ -444,7 +472,7 @@ export function Brochure() {
                 />
               ) : (
                 <div className="flex h-full items-center justify-center p-6 text-center text-sm text-stone-500">
-                  Choose a piece to see it here.
+                  Choose a {tab === 'designs' ? 'design' : 'piece'} to see it here.
                 </div>
               )}
               {tab === 'paint' && (
@@ -464,18 +492,29 @@ export function Brochure() {
                       <p className="text-stone-500 text-xs">
                         {entry.kind === 'paint'
                           ? [entry.finish, entry.colour].filter(Boolean).join(' · ')
-                          : `${entry.category} · ${entry.dimensions.map((side) => `${Math.round(side * 100)}`).join(' × ')} cm`}
+                          : entry.kind === 'design'
+                            ? [entry.category, ...entry.tags].join(' · ')
+                            : `${entry.category} · ${entry.dimensions.map((side) => `${Math.round(side * 100)}`).join(' × ')} cm`}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
-                      <span className="text-sm">{priceText(entry)}</span>
+                      <span className="text-sm">{priceText(entry, prices)}</span>
                       <Heart_ id={entry.id} />
                     </div>
                   </div>
                   {entry.kind === 'paint' && entry.description && (
                     <p className="mt-1 text-stone-600 text-xs">{entry.description}</p>
                   )}
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  {entry.kind === 'design' && (
+                    <DesignDetails
+                      design={entry.design}
+                      key={entry.id}
+                      materials={materials}
+                      onPlaced={brochure.close}
+                      room={room}
+                    />
+                  )}
+                  <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
                     {actionsFor(entry).map((action) => (
                       <button
                         className="rounded-full bg-stone-900 px-4 py-1.5 text-stone-50 text-xs hover:bg-stone-700"
@@ -492,13 +531,16 @@ export function Brochure() {
                 <p className="text-stone-500 text-xs">
                   {tab === 'paint'
                     ? 'Pick a colour to see it on the showroom walls.'
-                    : 'Pick a piece for its details.'}
+                    : tab === 'designs'
+                      ? 'Pick a design to see which of your walls it fits.'
+                      : 'Pick a piece for its details.'}
                 </p>
               )}
             </div>
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

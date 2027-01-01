@@ -46,7 +46,8 @@ export function resetRoomGraph<G extends { nodes: object }>(scene: G): G {
     const children = graph.nodes[id]?.children
     if (Array.isArray(children)) for (const child of children) remove(String(child))
   }
-  for (const [id, node] of Object.entries(graph.nodes)) if (node.type === 'item') remove(id)
+  for (const [id, node] of Object.entries(graph.nodes))
+    if (node.type === 'item' || node.type === 'procedural-item') remove(id)
 
   const nodes: Record<string, Json> = {}
   for (const [id, node] of Object.entries(graph.nodes)) {

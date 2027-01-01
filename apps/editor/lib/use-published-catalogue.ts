@@ -1,10 +1,11 @@
 'use client'
 
 import { registerLibraryMaterials } from '@pascal-app/core'
-import { useEffect, useSyncExternalStore } from 'react'
-import type { StudioCatalogue } from './studio-catalogue'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { cataloguePrices } from './catalogue-prices'
+import { EMPTY_CATALOGUE, type StudioCatalogue } from './studio-catalogue'
 
-const empty: StudioCatalogue = { assets: [], materials: [] }
+const empty = EMPTY_CATALOGUE
 let current = empty
 let pending = false
 let checkedAt = 0
@@ -16,14 +17,24 @@ export async function refresh(staffToken?: string) {
   if (pending || Date.now() - checkedAt < 30_000) return
   pending = true
   try {
-    const response = await fetch(staffToken ? '/api/staff-room?catalogue=1' : '/api/studio-catalogue', {
-      ...(staffToken ? { headers: { Authorization: 'Room ' + staffToken }, credentials: 'omit' as const, redirect: 'error' as const } : {}),
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15_000),
-    })
+    const response = await fetch(
+      staffToken ? '/api/staff-room?catalogue=1' : '/api/studio-catalogue',
+      {
+        ...(staffToken
+          ? {
+              headers: { Authorization: 'Room ' + staffToken },
+              credentials: 'omit' as const,
+              redirect: 'error' as const,
+            }
+          : {}),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
+      },
+    )
     if (!response.ok) return
-    const next: StudioCatalogue = await response.json()
-    if (!Array.isArray(next.assets) || !Array.isArray(next.materials)) return
+    const found: StudioCatalogue = await response.json()
+    if (!Array.isArray(found.assets) || !Array.isArray(found.materials)) return
+    const next = { ...empty, ...found }
     checkedAt = Date.now()
     if (JSON.stringify(next) === JSON.stringify(current)) return
     // Keep previously used presets resolvable in already-open rooms.
@@ -65,4 +76,10 @@ export function usePublishedCatalogue() {
     void refresh()
   }, [])
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot)
+}
+
+/** The prices of the list as it is now. */
+export function usePrices() {
+  const catalogue = usePublishedCatalogue()
+  return useMemo(() => cataloguePrices(catalogue), [catalogue])
 }

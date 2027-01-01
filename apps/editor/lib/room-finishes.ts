@@ -1,0 +1,40 @@
+import { type AnyNode, toLibraryMaterialRef } from '@pascal-app/core'
+import type { PlannedFinish } from './auto-room'
+import { basketTotal, serviceLines } from './basket'
+import { roomWalls } from './design-on-wall'
+import type { NodeWrite } from './room-resize'
+import type { ShapedRoom } from './room-shape'
+import { SERVICE_RATES_PENCE_PER_M2 } from './studio-prices'
+
+type Nodes = Readonly<Record<string, AnyNode | undefined>>
+type Room = ShapedRoom & { height: number }
+
+/** The writes that put a finish on every wall, the floor or the flat ceiling, as painting them by hand does. */
+export function finishWrites(
+  nodes: Nodes,
+  room: Room,
+  finishes: readonly { surface: PlannedFinish['surface']; material: { id: string } }[],
+): NodeWrite[] {
+  return finishes.flatMap(({ surface, material }) => {
+    const ref = toLibraryMaterialRef(material.id)
+    const onSlot = (id: string, slot: string): NodeWrite => ({
+      id,
+      data: { slots: { ...(nodes[id] as { slots?: object }).slots, [slot]: ref } },
+    })
+    if (surface === 'wall') return roomWalls(nodes, room).map((wall) => onSlot(wall.id, wall.face))
+    const type = surface === 'floor' ? 'slab' : 'ceiling'
+    return Object.values(nodes).flatMap((node) =>
+      node?.type === type ? [onSlot(node.id, 'surface')] : [],
+    )
+  })
+}
+
+/** What fitting a finish adds to the room's basket; nothing where there is one already. */
+export function finishFittingPence(nodes: Nodes, room: Room, surface: PlannedFinish['surface']) {
+  const after: Record<string, AnyNode | undefined> = { ...nodes }
+  for (const { id, data } of finishWrites(nodes, room, [{ surface, material: { id: 'any' } }]))
+    after[id] = { ...after[id], ...data } as AnyNode
+  const total = (all: Nodes) =>
+    basketTotal(serviceLines(all as never, room, SERVICE_RATES_PENCE_PER_M2))
+  return Math.max(0, total(after) - total(nodes))
+}

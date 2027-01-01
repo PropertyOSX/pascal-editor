@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { TV_WALL } from './fixtures/ready-designs'
 import { acceptManifestPage, catalogueOrigin, fetchStudioCatalogue } from './studio-catalogue'
 
 const ORIGIN = 'https://cocoon.example.com'
@@ -74,7 +75,24 @@ describe('fetching the whole catalogue', () => {
     expect(result.assets.map((a) => a.id)).toEqual(['a', 'b'])
     expect(result.materials.map((m) => m.id)).toEqual(['m'])
     expect(asked[0]).toContain('brand=decoratus')
-    expect(asked).toHaveLength(2)
+    expect(asked.filter((url) => url.includes('/manifest?'))).toHaveLength(2)
+  })
+
+  test('brings the designs and styles it can use, and none when Cocoon does not publish them yet', async () => {
+    const lists: Record<string, unknown> = {
+      designs: { version: 1, designs: [TV_WALL, { ...TV_WALL, recipe: null }], next: null },
+      styles: { version: 1, styles: [{ id: 's', code: 'warm', name: 'Warm' }, {}], next: null },
+    }
+    const from = (ready: boolean) =>
+      fetchStudioCatalogue(ORIGIN, async (url) => {
+        const key = /catalogue\/(designs|styles)\?/.exec(url)?.[1]
+        if (!key) return fetcher(url)
+        return { ok: ready, json: async () => lists[key] }
+      })
+    const full = await from(true)
+    expect(full.designs.map((one) => one.id)).toEqual(['design-tv-wall'])
+    expect(full.styles.map((one) => one.code)).toEqual(['warm'])
+    expect(await from(false)).toMatchObject({ designs: [], styles: [] })
   })
 
   test('gives up when Cocoon answers with an error', async () => {
@@ -85,8 +103,8 @@ describe('fetching the whole catalogue', () => {
 
   test('stops a catalogue that never ends', async () => {
     let calls = 0
-    await fetchStudioCatalogue(ORIGIN, async () => {
-      calls++
+    await fetchStudioCatalogue(ORIGIN, async (url) => {
+      if (url.includes('/manifest?')) calls++
       return { ok: true, json: async () => ({ version: 1, assets: [], materials: [], next: 'x' }) }
     })
     expect(calls).toBe(20)

@@ -1,5 +1,6 @@
 import type { AssetInput, MaterialCatalogItem } from '@pascal-app/core'
-import { priceInPence } from './studio-prices'
+import type { Prices } from './catalogue-prices'
+import type { ReadyDesign } from './ready-design'
 
 // What the brochure shows, built only from what the catalogue really holds. A filter appears only
 // when the entries carry what it needs; a missing price is "Price on request", never a guess.
@@ -27,6 +28,14 @@ export type BrochureEntry =
       dimensions: [number, number, number]
       tags: string[]
       asset: AssetInput
+    }
+  | {
+      kind: 'design'
+      id: string
+      name: string
+      category: string
+      tags: string[]
+      design: ReadyDesign
     }
 
 export const PAGE_SIZE = 12
@@ -102,6 +111,22 @@ export function itemEntries(assets: readonly AssetInput[]): BrochureEntry[] {
   }))
 }
 
+const sentence = (code: string) => {
+  const words = code.replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+export function designEntries(designs: readonly ReadyDesign[]): BrochureEntry[] {
+  return designs.map((design) => ({
+    kind: 'design' as const,
+    id: design.id,
+    name: design.name,
+    category: sentence(design.category),
+    tags: [...design.roomTypes, ...design.styles].map(sentence),
+    design,
+  }))
+}
+
 export type BrochureFilters = {
   search: string
   category: string
@@ -132,7 +157,7 @@ export function filterEntries(
     if (filters.family && (entry.kind !== 'paint' || entry.family !== filters.family)) return false
     if (filters.finish && (entry.kind !== 'paint' || entry.finish !== filters.finish)) return false
     if (!search) return true
-    const text = [entry.name, entry.category, entry.kind === 'item' ? entry.tags.join(' ') : '']
+    const text = [entry.name, entry.category, entry.kind === 'paint' ? '' : entry.tags.join(' ')]
     return text.join(' ').toLowerCase().includes(search)
   })
   kept.sort((a, b) => a.name.localeCompare(b.name))
@@ -167,6 +192,7 @@ export type ApplyAction =
 /** The buttons that make sense for this entry; nothing is offered that the studio cannot do with it. */
 export function actionsFor(entry: BrochureEntry): ApplyAction[] {
   if (entry.kind === 'item') return [{ id: 'place', label: 'Place in room' }]
+  if (entry.kind === 'design') return []
   const actions: ApplyAction[] = []
   if (entry.surfaces.includes('wall')) {
     actions.push({ id: 'wall', label: 'Apply to selected wall' })
@@ -177,8 +203,10 @@ export function actionsFor(entry: BrochureEntry): ApplyAction[] {
   return actions
 }
 
-export function priceText(entry: BrochureEntry): string {
+export function priceText(entry: BrochureEntry, prices: Prices): string {
+  // What a design costs depends on the wall, so the price is beside each wall.
+  if (entry.kind === 'design') return 'Made to fit'
   if (entry.kind !== 'item') return 'Price on request'
-  const pence = priceInPence(entry.id)
+  const pence = prices.item(entry.id)
   return pence === null ? 'Price on request' : `£${(pence / 100).toFixed(2)}`
 }

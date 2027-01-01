@@ -4,7 +4,7 @@
 
 Everything below this section is history, oldest first. This section is the summary; keep it true, and rewrite it rather than adding to it.
 
-**State.** The owner calls this a working MVP and has paused building. Do not start new features. Work resumes when supplier models or real leads arrive (most suppliers are shut over Christmas), and changes will then be made against what real people do on the live site. Nothing is half finished: live site, branch and log match at app code `450bec566`. No jobs were running on AWS when this was written.
+**State.** The live site is still app code `450bec566`. On top of it, this branch now holds ready-made designs, room filling and pricing from Cocoon (entry of 1 January 2027, evening). They are built and tested but NOT deployed, and they stay hidden until Cocoon publishes designs and approved products. Cocoon's half is on `propertyos/auto-design` in `PropertyOSX/propertyos-core`; its database migration has not been applied.
 
 **What a customer can do, all live at studio.decoratus.co.uk**
 - Properties and rooms: type sizes, or import an iPhone room scan (USDZ or JSON). L-shapes, chimney breasts, alcoves, sloping loft ceilings, roof windows, small dormers.
@@ -20,7 +20,9 @@ Everything below this section is history, oldest first. This section is the summ
 | Import room | `components/import-room.tsx`, `lib/scan-file.ts`, `lib/room-scan.ts`, `lib/room-fittings.ts` |
 | Make your own | `components/design-maker.tsx`, `components/design-mover.tsx`, `lib/design-area.ts`, `lib/design-on-wall.ts`, `lib/put-design-on-wall.ts`, `lib/maker-layout.ts` |
 | 3D rooms | `components/walkthrough.tsx`, `components/photo-bridge.tsx` and the service in `services/photo-render` (`walkthrough.py`, `maker.py`, `viewer/`) |
-| Basket and prices | `lib/basket.ts`, `lib/property-cart.ts` |
+| Basket and prices | `lib/basket.ts`, `lib/property-cart.ts`, `lib/catalogue-prices.ts` |
+| Ready-made designs | `lib/ready-design.ts` (reading and pricing), `lib/design-fit.ts` (fitting to a wall), `components/design-details.tsx`; worked examples in `lib/fixtures/ready-designs.ts` |
+| Filling and designing a room | `lib/auto-room.ts`, `lib/room-finishes.ts`, `lib/room-changes.ts`, `components/room-designer.tsx` |
 | Studio and Cocoon products | `lib/studio-catalogue.ts`, `lib/use-published-catalogue.ts` |
 | What a signed-in customer may reach | `customerPathAllowed` in `lib/decoratus-customer-auth.ts`. A new customer API route fails with 403 until it is added there. |
 
@@ -1091,3 +1093,36 @@ The public Cocoon list was read on 1 January 2027: 16 models and 10 finishes, no
 Checks: existing tests run in a throwaway copy: core `procedural-items` 250 pass; `geometry-script` 68 pass, 2 skipped; nodes `cabinet`, `procedural-item` and `shelf` 976 pass, 1 skipped; studio basket, cart, brochure and catalogue 31 pass. Two plug-ins that could not be downloaded there were left out.
 NOT checked: a recipe in the live studio or a 3D room, on a tablet, or signed in as a customer; real prices.
 Next: the Cocoon developer adds the tagging, the upload changes and the file check. Then, on the owner's go, a proof of concept here: one TV feature wall and one fitted wardrobe, using real products.
+
+## 2027-01-01 · claude/auto-design to propertyos/customer-mode · ready-made designs, room filling and real prices · base 1cf3ce15
+
+The owner gave the go to build. This is the studio half; Cocoon's is `propertyos-core` `049b048`, described in its `AUTO_DESIGN_CONTRACT.md`.
+
+### What was built
+- **Designs tab** in the catalogue, shown once Cocoon publishes a design. Each wall is listed with the size and price the design would have there, or the reason it does not fit. Designs without a picture are drawn from their own parts.
+- **Fitting.** A design is made to the widest clear part of the wall, clear of doors, windows (also round the corner for a deep one), pictures, other designs and furniture. Parts are added or trimmed, never stretched. Outside its allowed sizes it is refused. Changing the room size makes it again, or stops with the reason.
+- **Pricing.** Parts are counted, waste added, whole packs bought, VAT added where the price excludes it, then fitting. Anything missing makes it "Price on request". A finish keeps the price only when all the finishes offered cost the same. Products now use Cocoon's price when it is for one and says whether VAT is in it.
+- **Design my room.** Room type, style and budget give a plan with prices first; nothing changes until the customer puts it in, and it is one undo step. It uses only products Cocoon marks `fillable`, says what it left out and why, and never goes over the budget. Rules only: no AI service, no running cost.
+- **Put right on the way:** the catalogue opened underneath the side panel, and "reset room" would have left designs behind.
+
+### Decisions
+- `GET /api/studio-catalogue` carries designs and styles too, so no new customer address was needed. If Cocoon does not publish them yet, the studio is as before.
+- A placed design keeps its own drawing and `metadata.readyDesign` `{id, version}`. If Cocoon publishes a newer version, the placed one stays but becomes "Price on request".
+- Customers cannot move, resize or repaint a placed design by hand, only make it again.
+- A fitting rate by the day is charged as eight hours. Fitting rates are taken as what the customer pays; Cocoon does not say whether VAT is in them.
+
+### To know when drawing a design
+Pascal repeats any one part 64 times at most. Slats at 60 mm centres need two per repeat above about 3.9 m; the example does this. Only designs that stand against a wall can be placed so far: ceilings and free-standing partitions say our team places them.
+
+### Checks
+- New and changed tests pass: `design-fit`, `auto-room`, `room-finishes`, `studio-catalogue`, `basket`, `brochure-model`, `room-reset`. All of `bun test lib proxy.test.ts`: 361 pass, 7 fail; the same 7 fail without this work in the same test copy.
+- Type check clean on this app's own files. Production build completes in a test copy with Google's fonts replaced, because that network blocks them.
+- In Chrome against a stand-in Cocoon with five real models: designed a living room, saved and reopened it, put the TV wall up beside a door, changed its finish, changed the room size twice. Quote and basket agreed (2,842.46, then 4,150.46 pounds with the wall at 1,308.00, checked by hand). Desktop and phone sizes looked at.
+
+### Not checked
+The live site, a signed-in customer, a real phone, a 3D room of a placed design, the real Cocoon API (its migration is not applied), real products and prices. The example designs and all prices used here are stand-ins. Fitting a finish still uses the placeholder rates in `lib/studio-prices.ts`.
+
+### Next
+1. AWS sign-in by the owner and the catalogue migration login; back up, then apply Cocoon's migration and deploy its private preview.
+2. In Cocoon: check every file, approve tags, enter prices and fitting rates, publish one TV wall and one wardrobe made from real products.
+3. Deploy this branch to `propertyos-studio`, then make one 3D room with a design in it. To go back, redeploy `450bec566`.

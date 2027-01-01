@@ -16,7 +16,9 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { VIEW_EVENT } from '@/components/customer-camera'
 import { depthOf, FACING, Plan } from '@/components/room-plan'
+import { refitDesigns } from '@/lib/design-fit'
 import { type RoomInfo, roomInfo } from '@/lib/property-rooms'
+import type { ReadyDesign } from '@/lib/ready-design'
 import { roomLevelId } from '@/lib/room-level'
 import { loftProblem } from '@/lib/room-loft'
 import {
@@ -38,6 +40,7 @@ import {
   type SlopeWall,
   shapeProblem,
 } from '@/lib/room-shape'
+import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
 
 /** The room's size and shape as the scene holds them now, so an undo or a remote change is followed too. */
 export function useLiveRoom(initial: RoomInfo | undefined): RoomInfo | undefined {
@@ -65,12 +68,12 @@ function movePicture(finish: string, by: number) {
   updateSceneMaterial(id, { material: { ...material, texture: { ...texture, offset } } })
 }
 
-function applyResize(current: RoomDims, next: RoomDims) {
+function applyResize(current: RoomDims, next: RoomDims, designs: readonly ReadyDesign[]) {
   const { nodes, rootNodeIds } = useScene.getState()
   const siteId = rootNodeIds[0]
   const levelId = roomLevelId(nodes as never)
   if (!siteId || !levelId) throw new Error('The room is not loaded yet.')
-  const { update, create, remove, slide } = planRoomResize({
+  const plan = planRoomResize({
     nodes: nodes as never,
     siteId,
     levelId,
@@ -78,6 +81,7 @@ function applyResize(current: RoomDims, next: RoomDims) {
     next,
     newId: generateId,
   })
+  const { update, create, remove, slide } = refitDesigns(nodes, plan, current, next, designs)
   runAsSingleSceneHistoryStep(useScene, () => {
     // All in one: with old and new walls standing together Pascal would see two rooms.
     runWithoutNodeWriteLock(() =>
@@ -434,11 +438,12 @@ function DimensionsDialog({ room, onClose }: { room: RoomInfo; onClose: () => vo
   const edit = (id: string, next: Partial<Draft['features'][number]>) =>
     change({ features: draft.features.map((one) => (one.id === id ? { ...one, ...next } : one)) })
 
+  const { designs } = usePublishedCatalogue()
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!read.ok) return
     try {
-      applyResize(room, read.dims)
+      applyResize(room, read.dims, designs)
       // Frame the whole room again: it is a different size now.
       window.dispatchEvent(new CustomEvent(VIEW_EVENT, { detail: 'room' }))
       onClose()

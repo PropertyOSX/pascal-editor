@@ -1,5 +1,6 @@
 import { type BasketLine, basketLines, basketTotal, type ServiceLine, serviceLines } from './basket'
-import { priceInPence, SERVICE_RATES_PENCE_PER_M2 } from './studio-prices'
+import { cataloguePrices, type Prices } from './catalogue-prices'
+import { SERVICE_RATES_PENCE_PER_M2 } from './studio-prices'
 
 type Nodes = Parameters<typeof basketLines>[0]
 type RoomSize = Parameters<typeof serviceLines>[1]
@@ -26,8 +27,9 @@ export function roomCart(
   room: { id: string; name: string },
   nodes: Nodes,
   size: RoomSize,
+  prices: Prices = cataloguePrices(),
 ): RoomCart {
-  const items = basketLines(nodes, priceInPence)
+  const items = basketLines(nodes, prices)
   const services = serviceLines(nodes, size, SERVICE_RATES_PENCE_PER_M2)
   const itemsTotal = basketTotal(items)
   const servicesTotal = basketTotal(services)

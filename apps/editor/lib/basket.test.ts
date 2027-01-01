@@ -32,13 +32,14 @@ const nodes = {
   item_2: picture,
   level_1: { id: 'level_1', type: 'level' },
 }
-const prices: Record<string, number> = { chair: 89900 }
+const pence: Record<string, number> = { chair: 89900 }
+const prices = { item: (id: string) => pence[id] ?? null, design: () => 250000 }
 
 import { STARTER_FLOOR } from './room-reset'
 
 describe('the basket', () => {
   test('lists every item with its price, and none of the other nodes', () => {
-    const lines = basketLines(nodes, (id) => prices[id] ?? null)
+    const lines = basketLines(nodes, prices)
     expect(lines).toEqual([
       {
         id: 'item_1',
@@ -47,6 +48,24 @@ describe('the basket', () => {
         includes: 'Supply and fit, old one taken away if needed',
       },
       { id: 'item_2', name: 'Picture', pence: null, includes: 'Supply and delivery' },
+    ])
+  })
+
+  test('lists a ready-made design with the size it was made to, and no other authored piece', () => {
+    const made = {
+      id: 'd',
+      type: 'procedural-item',
+      name: 'TV wall',
+      parameters: { width: 3, height: 2.4 },
+    }
+    const wall = { ...made, metadata: { readyDesign: { id: 'x', version: 1 } } }
+    expect(basketLines({ wall, other: { ...made, id: 'o' } }, prices)).toEqual([
+      {
+        id: 'd',
+        name: 'TV wall',
+        pence: 250000,
+        includes: 'Made to fit 300 × 240 cm, supply and fit',
+      },
     ])
   })
 
@@ -155,8 +174,6 @@ describe('services', () => {
   })
 
   test('services and items add up in one total', () => {
-    expect(basketTotal([...basketLines(nodes, (id) => prices[id] ?? null), { pence: 10000 }])).toBe(
-      99900,
-    )
+    expect(basketTotal([...basketLines(nodes, prices), { pence: 10000 }])).toBe(99900)
   })
 })

@@ -14,6 +14,7 @@ import {
   paintEntries,
   priceText,
 } from './brochure-model'
+import { cataloguePrices } from './catalogue-prices'
 
 const paint = (id: string, label: string, color: string, roughness: number, surfaces: string[]) =>
   ({
@@ -114,8 +115,8 @@ describe('brochure model', () => {
   })
 
   test('a missing price says so', () => {
-    expect(priceText(entries[3]!)).toBe('£899.00')
-    expect(priceText(entries[4]!)).toBe('Price on request')
-    expect(priceText(entries[0]!)).toBe('Price on request')
+    expect(priceText(entries[3]!, cataloguePrices())).toBe('£899.00')
+    expect(priceText(entries[4]!, cataloguePrices())).toBe('Price on request')
+    expect(priceText(entries[0]!, cataloguePrices())).toBe('Price on request')
   })
 })

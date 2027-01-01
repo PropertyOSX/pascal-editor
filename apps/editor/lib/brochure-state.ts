@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 // Whether the brochure is open, and the customer's favourites. Favourites live in this browser for
 // now; saving them against the customer account is the next step. They never touch the basket.
 const KEY = 'studio-favourites-v1'
-export type BrochureTab = 'paint' | 'items'
+export type BrochureTab = 'paint' | 'items' | 'designs'
 
 let open = false
 let tab: BrochureTab = 'paint'

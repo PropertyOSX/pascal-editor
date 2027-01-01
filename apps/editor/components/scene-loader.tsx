@@ -53,6 +53,7 @@ import { PaintPanel } from './paint-panel'
 import { PhotoBridge } from './photo-bridge'
 import { RenderGalleryButton } from './render-gallery'
 import { BAR_BUTTON } from './render-viewer'
+import { RoomDesigner } from './room-designer'
 import { RoomDimensionsButton, useLiveRoom } from './room-dimensions'
 import { VersionHistoryButton } from './version-history'
 import { EditorViewerToolbarLeft, EditorViewerToolbarRight } from './viewer-toolbar'
@@ -536,6 +537,7 @@ function SceneEditor({
                 <a href={`/customer?property=${meta.projectId}`}>← All rooms</a>
               )}
               <strong className="min-w-0 truncate">{meta.name}</strong>
+              <RoomDesigner room={room} />
               <Basket room={room} />
             </div>
           ) : (
@@ -554,7 +556,7 @@ function SceneEditor({
               <CurtainFreeze>
                 <NavPanel room={room} />
               </CurtainFreeze>
-              <Brochure />
+              <Brochure room={room} />
               <DesignMoveCard />
               <DesignMaker room={room} sceneId={meta.id} staff={Boolean(staffToken)} />
             </>

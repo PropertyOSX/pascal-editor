@@ -1,9 +1,21 @@
 import type { AssetInput, MaterialCatalogItem } from '@pascal-app/core'
+import { type ReadyDesign, readDesign, readStyle, type StudioStyle } from './ready-design'
 
 // The Cocoon back office publishes the items customers may use as a paged manifest. The studio
 // asks for it and shows what comes back next to its own pieces. Nothing is read from Cocoon's
 // database directly, and anything not served from Cocoon's own address is dropped.
-export type StudioCatalogue = { assets: AssetInput[]; materials: MaterialCatalogItem[] }
+export type StudioCatalogue = {
+  assets: AssetInput[]
+  materials: MaterialCatalogItem[]
+  designs: ReadyDesign[]
+  styles: StudioStyle[]
+}
+export const EMPTY_CATALOGUE: StudioCatalogue = {
+  assets: [],
+  materials: [],
+  designs: [],
+  styles: [],
+}
 
 const MAX_PAGES = 20
 
@@ -65,13 +77,52 @@ export function acceptManifestPage(page: unknown, origin: string) {
   }
 }
 
+type Fetcher = (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>
+
+/** A list Cocoon may not publish yet. Without it the studio is as it was, so a fault only leaves it out. */
+async function optionalList<T>(
+  origin: string,
+  fetcher: Fetcher,
+  brand: string,
+  key: 'designs' | 'styles',
+  read: (value: unknown, origin: string) => T | null,
+): Promise<T[]> {
+  const found: T[] = []
+  let after: string | null = null
+  try {
+    for (let pages = 0; pages < MAX_PAGES; pages++) {
+      const query = new URLSearchParams({ brand })
+      if (after) query.set('after', after)
+      const response = await fetcher(`${origin}/api/catalogue/${key}?${query}`)
+      if (!response.ok) return []
+      const page = await response.json()
+      if (!isRecord(page) || page.version !== 1 || !Array.isArray(page[key])) return []
+      found.push(
+        ...page[key].flatMap((one) => {
+          const good = read(one, origin)
+          return good ? [good] : []
+        }),
+      )
+      after = typeof page.next === 'string' && page.next ? page.next : null
+      if (!after) break
+    }
+  } catch {
+    return []
+  }
+  return found
+}
+
 /** Every published item for the brand, page by page, keeping the ones that pass the checks. */
 export async function fetchStudioCatalogue(
   origin: string,
-  fetcher: (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>,
+  fetcher: Fetcher,
   brand = 'decoratus',
 ): Promise<StudioCatalogue> {
-  const result: StudioCatalogue = { assets: [], materials: [] }
+  const extras = Promise.all([
+    optionalList(origin, fetcher, brand, 'designs', readDesign),
+    optionalList(origin, fetcher, brand, 'styles', readStyle),
+  ])
+  const result = { assets: [] as AssetInput[], materials: [] as MaterialCatalogItem[] }
   let after: string | null = null
   for (let pages = 0; pages < MAX_PAGES; pages++) {
     const query = new URLSearchParams({ brand })
@@ -81,8 +132,9 @@ export async function fetchStudioCatalogue(
     const page = acceptManifestPage(await response.json(), origin)
     result.assets.push(...page.assets)
     result.materials.push(...page.materials)
-    if (!page.next) return result
+    if (!page.next) break
     after = page.next
   }
-  return result
+  const [designs, styles] = await extras
+  return { ...result, designs, styles }
 }

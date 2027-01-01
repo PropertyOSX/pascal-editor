@@ -1,3 +1,5 @@
+import type { Prices } from './catalogue-prices'
+import { designRefOf } from './ready-design'
 import { faceArea, flatCeilingArea, loftAreas } from './room-loft'
 import { BARE_PLASTER, partKeyOf } from './room-parts'
 import { STARTER_FLOOR } from './room-reset'
@@ -24,6 +26,8 @@ type BasketNode = {
   wallOverrides?: { wallId: string; face: string; finish: string }[]
   metadata?: unknown
   floor?: { finish?: unknown } | null
+  recipe?: unknown
+  parameters?: unknown
 }
 
 export type ServiceRates = { walls: number; ceiling: number; floor: number }
@@ -45,19 +49,30 @@ export function itemIncludes(dimensions: [number, number, number] | undefined) {
     : 'Supply and delivery'
 }
 
-/** Every item in the room, in the order it was added, with its price when it has one. */
-export function basketLines(
-  nodes: Record<string, BasketNode>,
-  priceOf: (assetId: string) => number | null,
-): BasketLine[] {
-  return Object.values(nodes)
-    .filter((node) => node.type === 'item' && node.asset)
-    .map((node) => ({
-      id: node.id,
-      name: node.name?.trim() || node.asset?.name || 'Item',
-      pence: priceOf(node.asset!.id),
-      includes: itemIncludes(node.asset!.dimensions),
-    }))
+/** Every item and ready-made design in the room, in the order it was added, with its price when it has one. */
+export function basketLines(nodes: Record<string, BasketNode>, prices: Prices): BasketLine[] {
+  return Object.values(nodes).flatMap((node): BasketLine[] => {
+    if (designRefOf(node)) {
+      const { width, height } = (node.parameters ?? {}) as { width?: number; height?: number }
+      return [
+        {
+          id: node.id,
+          name: node.name?.trim() || 'Design',
+          pence: prices.design(node),
+          includes: `Made to fit ${[width, height].map((side) => `${Math.round((side ?? 0) * 100)}`).join(' × ')} cm, supply and fit`,
+        },
+      ]
+    }
+    if (node.type !== 'item' || !node.asset) return []
+    return [
+      {
+        id: node.id,
+        name: node.name?.trim() || node.asset.name || 'Item',
+        pence: prices.item(node.asset.id),
+        includes: itemIncludes(node.asset.dimensions),
+      },
+    ]
+  })
 }
 
 /** The total of the priced lines; items without a price add nothing. */

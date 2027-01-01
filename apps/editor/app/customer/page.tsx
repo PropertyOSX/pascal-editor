@@ -1,10 +1,12 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { cataloguePrices } from '@/lib/catalogue-prices'
 import { STUDIO_ORIGIN } from '@/lib/decoratus-handoff'
 import { PROPERTY_ID, propertySummaries } from '@/lib/property-admin'
 import { propertyCart, type RoomCart, roomCart } from '@/lib/property-cart'
 import { roomInfo } from '@/lib/property-rooms'
 import { getSceneOperations } from '@/lib/scene-store-server'
+import { publishedCatalogue } from '@/lib/studio-catalogue-server'
 import Dashboard from './dashboard'
 
 export const dynamic = 'force-dynamic'
@@ -28,6 +30,8 @@ export default async function Customer({
   const propertyRooms = scenes
     .filter((scene) => scene.projectId === requested)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  // Cocoon being slow only means prices on request here; it never holds the page up for long.
+  const prices = cataloguePrices(current ? await publishedCatalogue(2_500) : undefined)
   // A basket that cannot be read must not stop the page opening.
   const cart = current
     ? await Promise.all(
@@ -40,7 +44,12 @@ export default async function Customer({
               | undefined
             const size = roomInfo.safeParse(site?.metadata?.propertyRoom)
             if (!size.success) return null
-            return roomCart({ id: meta.id, name: meta.name }, scene.graph.nodes as never, size.data)
+            return roomCart(
+              { id: meta.id, name: meta.name },
+              scene.graph.nodes as never,
+              size.data,
+              prices,
+            )
           } catch (error) {
             console.error('Reading a room for the property basket failed', error)
             return null

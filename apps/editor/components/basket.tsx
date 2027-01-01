@@ -9,7 +9,8 @@ import { createPortal } from 'react-dom'
 import { basketLines, basketTotal, formatPence, itemLabelPoint, serviceLines } from '@/lib/basket'
 import { useCurtainOpen } from '@/lib/curtain-state'
 import type { RoomInfo } from '@/lib/property-rooms'
-import { priceInPence, SERVICE_RATES_PENCE_PER_M2 } from '@/lib/studio-prices'
+import { SERVICE_RATES_PENCE_PER_M2 } from '@/lib/studio-prices'
+import { usePrices } from '@/lib/use-published-catalogue'
 import { useGoneWalls } from './clear-walls'
 import { BAR_BUTTON } from './render-viewer'
 
@@ -31,7 +32,8 @@ export function Basket({ room }: { room: RoomInfo }) {
   const [open, setOpen] = useState(false)
   const hidden = useCurtainOpen()
   const nodes = useNodes()
-  const lines = useMemo(() => basketLines(nodes, priceInPence), [nodes])
+  const prices = usePrices()
+  const lines = useMemo(() => basketLines(nodes, prices), [nodes, prices])
   const services = useMemo(
     () => serviceLines(nodes, room, SERVICE_RATES_PENCE_PER_M2),
     [nodes, room],
@@ -51,7 +53,7 @@ export function Basket({ room }: { room: RoomInfo }) {
     <>
       <button
         aria-haspopup="dialog"
-        className={`${BAR_BUTTON} -my-1 mr-2 ml-auto shrink-0 whitespace-nowrap`}
+        className={`${BAR_BUTTON} -my-1 mr-2 shrink-0 first-of-type:ml-auto whitespace-nowrap`}
         onClick={() => setOpen(true)}
         type="button"
       >
@@ -156,16 +158,17 @@ export function ItemPriceLabels({ room }: { room: RoomInfo }) {
   const hidden = useCurtainOpen()
   const gone = useGoneWalls()
   const nodes = useNodes()
+  const prices = usePrices()
   const labels = useMemo(
     () =>
       Object.values(nodes).flatMap((node) => {
-        const pence = node.type === 'item' && node.asset ? priceInPence(node.asset.id) : null
+        const pence = node.type === 'item' && node.asset ? prices.item(node.asset.id) : null
         const point = pence === null ? null : itemLabelPoint(nodes, node, room.height)
         return pence !== null && point
           ? [{ id: node.id, pence, point, wall: node.parentId ?? '' }]
           : []
       }),
-    [nodes, room.height],
+    [nodes, room.height, prices],
   )
   if (hidden) return null
   return (
