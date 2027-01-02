@@ -1214,3 +1214,18 @@ Checks: `bun test lib proxy.test.ts` 389 pass, 8 fail (all failing before); core
 NOT checked: real products with several places (none are published yet), a real graphics card or phone.
 NOT included: Make your own artworks still go on walls only. Printing on a floor from a customer's picture is a separate job.
 NOT deployed: waiting for the owner. Cocoon first, then the studio; each works without the other.
+
+## 2027-01-02 · propertyos/customer-mode · LATER: fitted pieces that work in most spaces
+
+Live first: `9fa1bde` went out on the owner's yes, deployment `xutpdz9p1f` SUCCEEDED. Not yet seen signed in on the live site. To go back, redeploy `7967618f`.
+
+Owner's decision: park this and come back to it. Notes only, nothing here is built. Today a fitted feature is rebuilt to its wall by its recipe (fixed parts stay, runs grow, repeats are added), and whole products are never stretched. Still needed for it to work without fuss in most rooms:
+
+1. **Collection tagging.** Units that belong together need a shared collection, door style and finish, plus their role (base, drawer, sink, oven, corner, tall, filler, end panel), width, and what they may stand next to. The `collection` tag exists; the roles and the rules between units do not.
+2. **Choosing units from a range.** Fill a run from the sizes a supplier makes: must-haves first, then the best fit with the fewest fillers, one worktop and plinth along the run, one door style, one total. The customer can swap a unit and the rest refits.
+3. **Pull-outs as gap fillers.** Spice, bottle and tray pull-outs (150, 200, 300 mm) before blank fillers; a pair either side of the oven or hob where there is room; never tight in a corner; a filler only under 150 mm.
+4. **Corners, angles and slopes.** Corner unit first with clearance beside it, then outwards along each wall. Angled walls (bays) as separate runs joined by a shaped filler. Units step down under a loft slope and stop where none fits. Curved walls go to a person for a quote.
+5. **Order of work.** Wardrobes first (a plain run, no water, gas or ovens), then straight kitchen walls, corners, slopes. Kitchens stay out of Fill my room until then.
+6. **Needs from the owner:** a real supplier range with sizes and prices.
+
+Also for later: a style with several colour combinations, and colours that choose furniture as well as walls and ceiling (today only style and materials choose furniture). The "Courtyard at Dusk" TV wall made today is a fixed 3.2 m model; as a recipe its arches would keep their shape while slats, bench and mosaic run to length. It and its coffee table are trial files, in neither Cocoon nor this repository.
