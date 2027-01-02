@@ -36,6 +36,7 @@ import { hasActivePaintMaterial } from './material-paint'
 import { paintIsolationFloorClear } from './paint-isolation'
 import { isPaintErasing, usePaintRegionMode } from './paint-region-mode'
 import { addCeilingRegion, addFloorRegion } from './paint-regions'
+import { paintSurfaceRefusal } from './paint-surface-guard'
 
 // An outline drawn on one room's floor: a rectangle (press, drag, release; a
 // persistent tool also takes two clicks) or a polygon (click points, close on
@@ -296,6 +297,15 @@ export function commitFloorRegion(room: FloorRegionRoom, polygon: readonly Floor
     setNotice(SPLIT_SURFACE_MESSAGE)
     return false
   }
+  const refusal = paintSurfaceRefusal(
+    useScene.getState().nodes[room.zoneId as AnyNodeId],
+    null,
+    paint.materialPreset,
+  )
+  if (refusal) {
+    setNotice(refusal)
+    return false
+  }
   const result = addFloorRegion(room.zoneId, clip.polygon, paint)
   setNotice(result.ok ? null : result.message)
   return result.ok
@@ -338,6 +348,15 @@ export function commitCeilingRegion(room: FloorRegionRoom, polygon: readonly Flo
   }
   if (room.drawsOn && !floorRegionClipFaithful(clip, room.drawsOn)) {
     setNotice(SPLIT_SURFACE_MESSAGE)
+    return false
+  }
+  const refusal = paintSurfaceRefusal(
+    useScene.getState().nodes[room.ceilingId as AnyNodeId],
+    null,
+    paint.materialPreset,
+  )
+  if (refusal) {
+    setNotice(refusal)
     return false
   }
   const result = addCeilingRegion(room.ceilingId, clip.polygon, paint)

@@ -1197,3 +1197,20 @@ Now, in the customer room only:
 Checks, in a browser on a local copy: drag to walls, over another piece, above the horizon; on, along and off a table; undo of each; click only selects; reopened after saving; a finger at phone size; empty space still turns the view; placing from the catalogue. 15 new tests; `bun test lib proxy.test.ts` has only the failures it had before; editor component tests, types and Biome clean.
 NOT checked: how smooth it is on a real computer or phone (no graphics card here), L-shaped rooms and lofts in the browser (tests only), dragging an artwork again after this change.
 Live on the owner's yes: deployment `s0pupi4m2v` of `7967618f` SUCCEEDED and the health check answers. Not yet seen signed in on the live site. To go back, redeploy `0812908d`.
+
+## 2027-01-02 · propertyos/customer-mode · where things can go
+
+Cocoon now lists the places a product may go (`places`, additive). In the customer room:
+- `lib/places.ts` turns a product for another of its places (same id, so the same price). When there is a choice, the "Placing" label offers Wall, Ceiling, or Floor or table.
+- Our own paints and finishes are refused on a surface they are not for, with a short note. `setPaintSurfaceGuard` in the editor package is the hook; nothing sets it in the professional editor. Erasing, skirting, doors, furniture, sloped ceilings and Pascal's own library are not limited.
+- Fill my room tries the usual place, then the others, and stands table lamps and ornaments on tables, one to a table. They are optional extras when a style does not ask for them. An existing table with no top height given is taken to be flat at its full height, except desks, TV units and cabinets.
+- Dragging follows Cocoon on what may go on a table; the size rule is only for products that do not say.
+
+Two older faults fixed on the way:
+- Items hung from a ceiling by hand were upside down: the surface pose turned them to face down. `itemSurfacePose` now hangs them plumb below the ceiling. Shallow fixtures (15 cm or less) keep Pascal's rule unless `asset.hangs` is set (new, optional), which the studio sets for Cocoon products.
+- The Move item buttons did nothing to things placed on a wall or ceiling by hand, as the surface they are fixed to put them back.
+
+Checks: `bun test lib proxy.test.ts` 389 pass, 8 fail (all failing before); core pose, intent and agent-operation tests pass but for 3 that need a model file absent from the test copy; 226 item tests and 2304 editor tests pass; no type errors, Biome clean. In a browser on a local copy: a light on the ceiling and on a wall, moved and spun; a lamp on a table by hand and by Fill my room; wallpaper refused on the floor and taken on a wall; mosaic on both; the label at phone size.
+NOT checked: real products with several places (none are published yet), a real graphics card or phone.
+NOT included: Make your own artworks still go on walls only. Printing on a floor from a customer's picture is a separate job.
+NOT deployed: waiting for the owner. Cocoon first, then the studio; each works without the other.

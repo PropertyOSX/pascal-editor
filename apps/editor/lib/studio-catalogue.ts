@@ -68,7 +68,10 @@ export function acceptManifestPage(page: unknown, origin: string) {
   const materials = Array.isArray(page.materials) ? page.materials : []
   const next = typeof page.next === 'string' && page.next ? page.next : null
   return {
-    assets: assets.filter((asset) => goodAsset(asset, origin)) as AssetInput[],
+    // Cocoon asks for a ceiling piece to be drawn the way it hangs.
+    assets: assets
+      .filter((asset) => goodAsset(asset, origin))
+      .map((asset) => (asset.attachTo === 'ceiling' ? { ...asset, hangs: true } : asset)),
     materials: materials.filter((material) =>
       goodMaterial(material, origin),
     ) as MaterialCatalogItem[],

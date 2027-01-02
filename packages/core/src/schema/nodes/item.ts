@@ -120,6 +120,9 @@ const assetSchema = z.object({
   // (its body rising into the void above) and the ceiling is cut out around
   // the item's footprint. Ignored unless `attachTo === 'ceiling'`.
   recessed: z.boolean().optional(),
+  // The model stands the way it hangs, with its fixing at the top, however shallow it is. Without it a
+  // shallow fixture is taken to be drawn standing on its fixing (see `mountsFlush`).
+  hangs: z.boolean().optional(),
   tags: z.array(z.string()).optional(),
   // Function-axis tag slugs from the taxonomy. Drives the hierarchical
   // Items-tab browse: a tree node matches when any of its descendant slugs

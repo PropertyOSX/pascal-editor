@@ -872,6 +872,7 @@ export {
 } from './lib/node-rotation'
 export { eyedropperMaterial } from './lib/paint-eyedropper'
 export { usePaintRegionMode } from './lib/paint-region-mode'
+export { type PaintSurfaceGuard, setPaintSurfaceGuard } from './lib/paint-surface-guard'
 export {
   cyclePaintScope,
   type PaintHoverInfo,

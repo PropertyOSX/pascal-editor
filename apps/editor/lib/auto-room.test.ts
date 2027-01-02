@@ -441,3 +441,63 @@ describe('a fitted feature in the room', () => {
     expect(again.feature).toBeNull()
   })
 })
+
+describe('where things go', () => {
+  const lamp = product('lamp', 'table_lamp', [0.25, 0.45, 0.25], {
+    pence: 5000,
+    placement: 'on_furniture',
+  })
+  const spot = {
+    ...product('spot', 'ceiling_light', [0.2, 0.3, 0.1], {
+      pence: 4000,
+      placement: 'ceiling',
+      attachTo: 'ceiling',
+    }),
+    places: ['ceiling', 'wall'],
+  } as AssetInput
+  const design = (roomType: string, more: AssetInput[], style: unknown = null) => {
+    const { room: info, nodes } = room({ width: 4, length: 4.5, height: 2.4 } as never)
+    return designRoom({
+      room: info,
+      nodes,
+      assets: [...CATALOGUE, ...more],
+      roomType,
+      style: style as StudioStyle | null,
+      priceOf,
+    })
+  }
+  test('a lamp stands on a bedside table, one to a table, and comes after it', () => {
+    const made = design('bedroom', [lamp])
+    const lamps = made.items.filter((one) => one.type === 'table_lamp')
+    const tables = made.items.filter((one) => one.type === 'bedside_table')
+    expect(lamps.length).toBe(Math.min(2, tables.length))
+    expect(new Set(lamps.map((one) => one.node.parentId)).size).toBe(lamps.length)
+    for (const one of lamps) {
+      const table = tables.find((other) => other.node.id === one.node.parentId)!
+      expect(one.node.position).toEqual([0, 0.55, 0])
+      expect(made.items.indexOf(table)).toBeLessThan(made.items.indexOf(one))
+      expect(table.node.asset.surface?.height).toBe(0.55)
+    }
+  })
+  test('a light goes on the ceiling first, and on a wall when the ceiling is taken', () => {
+    const style = {
+      id: 's',
+      code: 'warm',
+      name: 'Warm',
+      palette: ['#ffffff'],
+      preferredMaterials: [],
+      rooms: [
+        {
+          roomType: 'hallway',
+          requirements: [{ productType: 'ceiling_light', surface: 'object', min: 2, max: 2 }],
+        },
+      ],
+    }
+    const { items } = design('hallway', [spot], style)
+    expect(items.map((one) => one.node.asset.attachTo)).toEqual(['ceiling', 'wall-side'])
+    expect(items.every((one) => one.node.asset.id === 'spot')).toBe(true)
+  })
+  test('nothing is said about small touches the catalogue does not have', () => {
+    expect(design('bedroom', []).skipped.some((one) => /lamp/.test(one.what))).toBe(false)
+  })
+})

@@ -46,7 +46,9 @@ import {
   type Spot,
   type Standing,
 } from '@/lib/furniture-drag'
+import { placesOf } from '@/lib/places'
 import type { RoomInfo } from '@/lib/property-rooms'
+import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
 
 const CLICK_PIXELS = { mouse: 4, touch: 9 }
 
@@ -117,6 +119,9 @@ export function FurnitureMover({ room }: { room: RoomInfo }) {
   const { gl, camera, invalidate } = useThree()
   const live = useRef(room)
   live.current = room
+  const { assets } = usePublishedCatalogue()
+  const published = useRef(assets)
+  published.current = assets
   const tint = useRef(new Group())
   const tinted = useRef<{ from: Object3D; to: Mesh }[]>([])
 
@@ -232,7 +237,8 @@ export function FurnitureMover({ room }: { room: RoomInfo }) {
         canHostSurfaceChild(host as AnyNode, 'item', one.item.id)
       ) {
         const top = sizeOf(host as Item)
-        if (goesOnTop(one.size, top)) {
+        const places = placesOf(published.current.find((asset) => asset.id === one.item.asset.id))
+        if (goesOnTop(one.size, top, places?.includes('table'))) {
           const height =
             pose.position[1] + (host as Item).asset.surface!.height * (host as Item).scale[1]
           const want = reach(height + one.grip.y)

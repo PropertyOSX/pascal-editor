@@ -114,6 +114,7 @@ import {
   paintRegionModeActive,
   usePaintRegionMode,
 } from '../../lib/paint-region-mode'
+import { paintSurfaceRefusal } from '../../lib/paint-surface-guard'
 import {
   commitPaintScopeFanout,
   effectivePaintScope,
@@ -961,6 +962,9 @@ export const SelectionManager = () => {
         if (hitPassesThrough(node, role, event)) return null
         if (isPaintPicking()) return pickInteraction(node, role, event, materialIndex ?? null)
         const compatible = role !== null && paintEnabled
+        const offLimits = compatible
+          ? paintSurfaceRefusal(node, role, paintSpec.materialPreset)
+          : null
         // Derive the node's slots (declared, else mesh tags) once — drives both
         // the chip's available scopes and the whole-object fan-out.
         const slotRoles = compatible && role ? nodeSlotRoles(node, meshSlotRoles) : []
@@ -1019,9 +1023,10 @@ export const SelectionManager = () => {
           .sort()
           .join(',')
         return {
-          key: `${node.type}:${node.id}:${role ?? 'unsupported'}:${eraser ? 'erase' : 'paint'}:${scope}:${scopeTargetKey}`,
+          key: `${node.type}:${node.id}:${role ?? 'unsupported'}:${offLimits ? 'refused' : eraser ? 'erase' : 'paint'}:${scope}:${scopeTargetKey}`,
           hoveredId: node.id as AnyNodeId,
-          hoverMode: compatible ? (eraser ? 'erase-ready' : 'paint-ready') : 'paint-disabled',
+          hoverMode:
+            compatible && !offLimits ? (eraser ? 'erase-ready' : 'paint-ready') : 'paint-disabled',
           paintHover: hover,
           apply:
             compatible && role
@@ -1030,9 +1035,13 @@ export const SelectionManager = () => {
                   // top where no room stands), or one a script builds, says
                   // so instead of painting.
                   const refusal =
-                    floorPlatePaintRefusal(useScene.getState().nodes, node, role) ??
-                    wallFaceScriptPaintRefusal(node, role)
-                  usePaintRegionMode.getState().setNotice(refusal?.message ?? null)
+                    offLimits ??
+                    (
+                      floorPlatePaintRefusal(useScene.getState().nodes, node, role) ??
+                      wallFaceScriptPaintRefusal(node, role)
+                    )?.message ??
+                    null
+                  usePaintRegionMode.getState().setNotice(refusal)
                   if (refusal) return
                   const paintMark = beginPaintMark(node.type, event.nativeEvent?.timeStamp)
                   // Spread targets are all the same slot-model kind, so one
@@ -1072,7 +1081,7 @@ export const SelectionManager = () => {
                 }
               : null,
           preview:
-            compatible && role
+            compatible && role && !offLimits
               ? () => {
                   // Preview every surface the click would paint, so room /
                   // whole-item / all-matching show the full spread, not just the

@@ -11,6 +11,7 @@ import {
   type WallRegionBounds,
   wallFaceHasRoom,
 } from './paint-regions'
+import { paintSurfaceRefusal } from './paint-surface-guard'
 import type { WallFaceExtent } from './wall-region-face'
 import {
   DEFAULT_WAINSCOT_HEIGHT,
@@ -219,6 +220,16 @@ export function releaseWallRegion(): RegionWriteResult | null {
     return null
   }
   const paint = useEditor.getState().activePaintMaterial
+  const refusal = paintSurfaceRefusal(
+    useScene.getState().nodes[current.hit.wallId as AnyNodeId],
+    current.hit.face,
+    paint?.materialPreset,
+  )
+  if (refusal) {
+    current.owner.cancel()
+    usePaintRegionMode.getState().setNotice(refusal)
+    return { ok: false, message: refusal }
+  }
   const result =
     current.owner.finish(() =>
       addWallRegion(current.hit.wallId, current.hit.face, bounds, {

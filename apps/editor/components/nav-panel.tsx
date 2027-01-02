@@ -6,9 +6,15 @@ import {
   getCatalogMaterialById,
   isApplyingRemoteSceneChange,
   runWithoutNodeWriteLock,
+  surfaceCoordinates,
   useScene,
 } from '@pascal-app/core'
-import { useEditor, useInteractionScope } from '@pascal-app/editor'
+import {
+  setPaintSurfaceGuard,
+  useEditor,
+  useInteractionScope,
+  usePaintRegionMode,
+} from '@pascal-app/editor'
 import { useViewer } from '@pascal-app/viewer'
 import {
   ArrowDown,
@@ -46,8 +52,11 @@ import {
   sendNavCommand,
   spinDegrees,
 } from '@/lib/customer-nav'
+import { assetOn, finishRefusal, placeChoices } from '@/lib/places'
 import type { RoomInfo } from '@/lib/property-rooms'
 import { topOver } from '@/lib/room-parts'
+import { STUDIO_PAINTS } from '@/lib/studio-paints'
+import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
 
 const HOLD_DELAY_MS = 380
 const HOLD_REPEAT_MS = 90
@@ -271,7 +280,8 @@ type ItemLike = AnyNode & {
   rotation: [number, number, number]
   // Items placed on the floor slab carry their real position here; the document rewrites
   // `position` and `rotation` from it, so a move has to change it too.
-  surfaceBinding?: { u: number; v: number }
+  surfaceBinding?: { target: string; feature: string; u: number; v: number }
+  surfaceRotation?: number
   side?: 'front' | 'back'
   asset: { dimensions: [number, number, number]; attachTo?: string }
 }
@@ -281,6 +291,21 @@ type WallLike = AnyNode & {
   end: [number, number]
   height?: number
   topProfile?: [number, number][]
+}
+
+/** What a piece hung by hand is fixed to holds its real place, so a move has to change that as well. */
+function boundTo(item: ItemLike, position: [number, number, number]) {
+  const binding = item.surfaceBinding
+  const nodes = useScene.getState().nodes
+  const host = binding && nodes[binding.target as AnyNodeId]
+  if (!host) return {}
+  const { u, v } = surfaceCoordinates(
+    host,
+    binding.feature,
+    position,
+    (id) => nodes[id as AnyNodeId],
+  )
+  return { surfaceBinding: { ...binding, u, v } }
 }
 
 /** Buttons for a picture, shelf or light: along and up a wall, or across a ceiling. */
@@ -321,7 +346,8 @@ function HungItemControls({
             { width: size.width, depth: item.asset.dimensions[2], height: room.height },
             { x: live.position[0] + dx, z: live.position[2] + dz, spin: live.rotation[1] },
           )
-          return apply({ position: [fitted.x, live.position[1], fitted.z] })
+          const position: [number, number, number] = [fitted.x, live.position[1], fitted.z]
+          return apply({ position, ...boundTo(live, position) })
         }
         const wall = useScene.getState().nodes[live.parentId as AnyNodeId] as unknown as
           | WallLike
@@ -351,8 +377,10 @@ function HungItemControls({
             turn,
           },
         )
+        const position: [number, number, number] = [moved.x, moved.y, live.position[2]]
         apply({
-          position: [moved.x, moved.y, live.position[2]],
+          position,
+          ...boundTo(live, position),
           rotation: [live.rotation[0], live.rotation[1], moved.roll],
           wallT: moved.t,
         })
@@ -375,9 +403,16 @@ function HungItemControls({
           spin: live.rotation[1] + turn * degreesToRadians(step),
         },
       )
+      const position: [number, number, number] = [fitted.x, live.position[1], fitted.z]
       apply({
-        position: [fitted.x, live.position[1], fitted.z],
+        position,
         rotation: [live.rotation[0], fitted.spin, live.rotation[2]],
+        ...boundTo(live, position),
+        // Seen from under the ceiling, which faces down, the turn runs the other way.
+        ...(live.surfaceBinding && {
+          surfaceRotation:
+            (live.surfaceRotation ?? 0) - (fitted.spin - live.rotation[1]),
+        }),
       })
     } catch (error) {
       setProblem(`The turn failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -661,6 +696,52 @@ function SelfHiding({ picked, children }: { picked: string | undefined; children
   )
 }
 
+/** Our own paints and finishes go only where Cocoon says; the rest of the library is as it was. */
+function useFinishesKeptToTheirPlace() {
+  const { materials } = usePublishedCatalogue()
+  useEffect(() => {
+    const ours = new Map([...STUDIO_PAINTS, ...materials].map((one) => [one.id, one]))
+    setPaintSurfaceGuard((node, role, preset) => {
+      const finish = ours.get(preset?.replace(/^library:/, '') ?? '')
+      if (node.type === 'wall')
+        return /skirting|crown|chairrail/i.test(role ?? '') ? null : finishRefusal(finish, 'wall')
+      if (node.type === 'slab' || node.type === 'zone') return finishRefusal(finish, 'floor')
+      return node.type === 'ceiling' ? finishRefusal(finish, 'ceiling') : null
+    })
+    return () => setPaintSurfaceGuard(null)
+  }, [materials])
+}
+
+/** For a product that goes in more than one place: which of them it is being put in now. */
+function PlaceChooser() {
+  const { assets } = usePublishedCatalogue()
+  const item = useEditor((state) => state.selectedItem)
+  const made = assets.find((one) => one.id === item?.id)
+  if (!item || !made) return null
+  const choices = placeChoices(made)
+  if (!choices.length) return null
+  // `made` still has every place; which one is in hand now shows on the item itself.
+  const now = placeChoices({ ...item, places: (made as { places?: unknown }).places } as never)
+  return (
+    <span className="flex gap-1" role="group" aria-label="Where it goes">
+      {choices.map(({ place, label }) => {
+        const on = !!now.find((one) => one.place === place)?.on
+        return (
+          <button
+            aria-pressed={on}
+            className={`rounded-full px-2.5 py-0.5 ${on ? 'bg-white text-[#20211f]' : 'bg-[#20211f]/15 hover:bg-[#20211f]/30'}`}
+            key={place}
+            onClick={() => useEditor.getState().setSelectedItem(assetOn(made, place))}
+            type="button"
+          >
+            {label}
+          </button>
+        )
+      })}
+    </span>
+  )
+}
+
 /** Right-hand buttons: the only way the view, or a selected item, moves. */
 export function NavPanel({ room }: { room: RoomInfo }) {
   const [step, setStep] = useState<StepSize>(DEFAULT_STEP)
@@ -668,6 +749,10 @@ export function NavPanel({ room }: { room: RoomInfo }) {
   const selected = useScene((state) =>
     selectedId ? (state.nodes[selectedId as AnyNodeId] as AnyNode | undefined) : undefined,
   )
+  useFinishesKeptToTheirPlace()
+  const placing = useEditor((state) => state.mode === 'build' && state.tool === 'item')
+  const painting = useEditor((state) => state.mode === 'material-paint')
+  const refused = usePaintRegionMode((state) => state.notice)
   /** What is in hand, and stays in hand when the menu folds away; null when nothing is. */
   const inHand = useEditor((state) => {
     if (state.mode === 'build' && state.tool) return `Placing: ${state.tool.replaceAll('-', ' ')}`
@@ -698,6 +783,7 @@ export function NavPanel({ room }: { room: RoomInfo }) {
           className="dark pointer-events-auto absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-[#b69a65]/90 py-1 pr-1 pl-3 font-medium text-[#20211f] text-xs shadow-lg backdrop-blur-md"
         >
           {inHand}
+          {placing && <PlaceChooser />}
           <button
             className="rounded-full bg-[#20211f] px-2.5 py-0.5 text-[#f5f1e8] hover:bg-black"
             onClick={() => useEditor.getState().setMode('select')}
@@ -705,6 +791,11 @@ export function NavPanel({ room }: { room: RoomInfo }) {
           >
             Done
           </button>
+          {painting && refused && (
+            <p className="absolute top-full left-1/2 mt-36 w-max max-w-[80vw] -translate-x-1/2 whitespace-normal rounded-lg bg-zinc-950/85 md:mt-2 px-3 py-1.5 text-center text-zinc-100">
+              {refused}
+            </p>
+          )}
         </div>
       ) : (
         <div

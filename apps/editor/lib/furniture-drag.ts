@@ -145,12 +145,12 @@ export const inTheWay = (piece: Standing, others: readonly Standing[]) =>
       overlap(piece, other),
   )
 
-/** Small things, like a lamp or a vase, can go on top of a table that is big enough for them. */
+/** What goes on a table that is big enough for it: what Cocoon says does, or small things when it does not say. */
 export const goesOnTop = (
   piece: { width: number; depth: number; height: number },
   top: Footprint,
+  allowed?: boolean,
 ) =>
-  Math.max(piece.width, piece.depth) <= 0.5 &&
-  piece.height <= 0.8 &&
+  (allowed ?? (Math.max(piece.width, piece.depth) <= 0.5 && piece.height <= 0.8)) &&
   piece.width <= top.width &&
   piece.depth <= top.depth

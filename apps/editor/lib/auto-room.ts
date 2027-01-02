@@ -17,6 +17,7 @@ import { type RoomWall, roomWalls } from './artwork-on-wall'
 import type { FittedFeature, StudioStyle, StyleRequirement } from './feature'
 import { featureRefOf } from './feature'
 import { beforeWall, fitFeature, planBoxOf } from './feature-fit'
+import { assetOn, type Place, placesOf } from './places'
 import { roomLevelId } from './room-level'
 import { headroomOver } from './room-loft'
 import { nearestFit, roomOutline, type ShapedRoom } from './room-shape'
@@ -117,6 +118,8 @@ const ORDER = [
   'floor_lamp',
   'mirror',
   'rug',
+  'table_lamp',
+  'ornament',
 ]
 const rank = (type: string) => (ORDER.includes(type) ? ORDER.indexOf(type) : ORDER.length)
 const plain = (type: string) => type.replaceAll('_', ' ').replace(/\btv\b/, 'TV')
@@ -136,7 +139,36 @@ const GAP = 0.03
 const WALK = 0.75
 const STEP = 0.1
 
-type Put = { asset: Known<AssetInput>; type: string; box: PlanAabb; at: Point; spin: number }
+/** Small finishing touches, used where the catalogue has one and the room has somewhere to stand it. */
+const TOUCHES: Record<string, StyleRequirement[]> = {
+  living_room: [object('table_lamp', 0, 1), object('ornament', 0, 1)],
+  bedroom: [object('table_lamp', 0, 2)],
+  dining_room: [object('ornament', 0, 1)],
+  office: [object('table_lamp', 0, 1)],
+  hallway: [object('table_lamp', 0, 1)],
+}
+/** What small things stand on, the likeliest first. The top of these is their full height unless Cocoon says. */
+const TOPS = ['bedside_table', 'side_table', 'console_table', 'coffee_table', 'dining_table']
+const NEEDS_TOP_HEIGHT = ['desk', 'tv_unit', 'cabinet']
+const NO_TOP = 'no table for it to stand on'
+
+/** Where to try a product: where Cocoon says it usually goes, then anywhere else it may. */
+function placesFor({ roomFacts, attachTo, ...asset }: Known<AssetInput>): Place[] {
+  const usual: Place =
+    roomFacts.placement === 'on_furniture'
+      ? 'table'
+      : roomFacts.placement === 'wall_hung'
+        ? 'wall'
+        : roomFacts.placement === 'ceiling'
+          ? 'ceiling'
+          : 'floor'
+  const places = placesOf(asset)
+  if (places) return [...places].sort((a, b) => Number(b === usual) - Number(a === usual))
+  if (attachTo) return [attachTo === 'ceiling' ? 'ceiling' : 'wall']
+  return usual === 'floor' || usual === 'table' ? [usual] : []
+}
+
+type Put = { id: string; asset: Known<AssetInput>; type: string; box: PlanAabb; at: Point; spin: number }
 type Spot = { at: Point; spin: number }
 
 const turned = (spin: number, x: number, z: number): Point => ({
@@ -392,7 +424,7 @@ function furnish(
     const box = itemPlanAabb(node.position, node.asset.dimensions, spin)
     if (type) {
       const asset = { ...node.asset, roomFacts: facts as RoomFacts } as Known<AssetInput>
-      placed.push({ asset, type, box, at: { x: node.position[0], z: node.position[2] }, spin })
+      placed.push({ id: node.id, asset, type, box, at: { x: node.position[0], z: node.position[2] }, spin })
     }
     if ((node.asset.dimensions?.[1] ?? 1) >= 0.05) standing.push(box)
   }
@@ -606,6 +638,23 @@ function furnish(
     return onWalls(asset, type)
   }
 
+  /** On top of the likeliest table with nothing on it yet that is big enough. */
+  function onTable(asset: Known<AssetInput>): ItemNode | null {
+    const [wide = 1, , deep = 1] = asset.dimensions ?? []
+    const order = (one: Put) => [...TOPS, ...NEEDS_TOP_HEIGHT].indexOf(one.type)
+    for (const table of placed.filter((one) => order(one) >= 0).sort((a, b) => order(a) - order(b))) {
+      const [topWide = 0, tall = 0, topDeep = 0] = table.asset.dimensions ?? []
+      const height = table.asset.surface?.height ?? (TOPS.includes(table.type) ? tall : null)
+      if (height === null || topped.has(table.id) || wide > topWide || deep > topDeep) continue
+      topped.add(table.id)
+      return item(asset, table.id, [0, height, 0], 0)
+    }
+    return null
+  }
+  const topped = new Set(
+    all.flatMap((node) => (node.type === 'item' && node.parentId ? [node.parentId] : [])),
+  )
+
   /** A piece that hangs: on a wall at its fixing height, or from the middle of a flat ceiling. */
   function hang(asset: Known<AssetInput>, type: string): ItemNode | string {
     const [wide = 1, tall = 1] = asset.dimensions ?? []
@@ -697,12 +746,14 @@ function furnish(
     spin: number,
     extra: object = {},
   ) {
+    // So that a small thing can be moved about on it by hand too.
+    const top = TOPS.includes(_facts.productType ?? '') && !asset.attachTo && !asset.surface
     return ItemNode.parse({
       name: asset.name,
       parentId,
       position,
       rotation: [0, spin, 0],
-      asset,
+      asset: top ? { ...asset, surface: { height: asset.dimensions?.[1] ?? 1 } } : asset,
       ...extra,
     })
   }
@@ -717,13 +768,19 @@ function furnish(
     unpriced: feature && feature.pence === null ? 1 : 0,
   }
   const covered = feature && INSTEAD_OF[feature.feature.category]
-  const needs = (style?.rooms.find((one) => one.roomType === roomType)?.requirements ??
+  const asked = (style?.rooms.find((one) => one.roomType === roomType)?.requirements ??
     (style ? [] : BASICS[roomType]) ??
     []) as StyleRequirement[]
   const suits = (facts: RoomFacts) =>
     (!facts.roomTypes.length || facts.roomTypes.includes(roomType)) &&
     (!style || facts.styles.includes(style.code))
   const products = fillable(assets).filter((asset) => suits(asset.roomFacts))
+  const touches = (TOUCHES[roomType] ?? []).filter(
+    (one) =>
+      !asked.some((other) => other.productType === one.productType) &&
+      products.some((asset) => asset.roomFacts.productType === one.productType),
+  )
+  const needs = [...asked, ...touches]
 
   const chosen: Known<AssetInput>[] = placed.map((one) => one.asset)
   /** How well a product goes with the style and with what is chosen already. */
@@ -769,33 +826,33 @@ function furnish(
     if (!affordable.length) return 'over the budget'
     let reason = 'no clear place for it'
     for (const asset of affordable) {
-      const { placement } = asset.roomFacts
-      let node: ItemNode
-      if (asset.attachTo) {
-        const made = hang(asset, type)
-        if (typeof made === 'string') {
-          reason = made
-          continue
+      let node: ItemNode | null = null
+      const places = placesFor(asset)
+      if (!places.length) reason = 'it has to be placed by hand'
+      for (const place of places) {
+        const here = assetOn(asset, place)
+        if (place === 'wall' || place === 'ceiling') {
+          const made = hang(here, type)
+          if (typeof made === 'string') reason = made
+          else node = made
+        } else if (place === 'table') {
+          node = onTable(here)
+          if (!node) reason = NO_TOP
+        } else {
+          const spot = levelId ? spotFor(here, type) : null
+          if (!spot) {
+            reason = 'no clear place for it'
+            continue
+          }
+          const box = itemPlanAabb([spot.at.x, 0, spot.at.z], here.dimensions, spot.spin)
+          node = item(here, levelId!, [spot.at.x, 0, spot.at.z], spot.spin)
+          placed.push({ id: node.id, asset: here, type, box, ...spot })
+          if (type !== 'rug') standing.push(box)
+          kept.push(...[frontOf(here, type, spot)].flatMap((zone) => zone ?? []))
         }
-        node = made
-      } else if (
-        placement === 'on_furniture' ||
-        placement === 'wall_hung' ||
-        placement === 'ceiling'
-      ) {
-        // Cocoon says it is fixed to something, but its model is set to stand on the floor.
-        reason = 'it has to be placed by hand'
-        continue
-      } else {
-        const spot = levelId ? spotFor(asset, type) : null
-        if (!spot) continue
-        const box = itemPlanAabb([spot.at.x, 0, spot.at.z], asset.dimensions, spot.spin)
-        const put = { asset, type, box, ...spot }
-        placed.push(put)
-        if (type !== 'rug') standing.push(box)
-        kept.push(...[frontOf(asset, type, spot)].flatMap((zone) => zone ?? []))
-        node = item(asset, levelId!, [spot.at.x, 0, spot.at.z], spot.spin)
+        if (node) break
       }
+      if (!node) continue
       const pence = cost(asset.id)
       result.items.push({ node, type, name: asset.name, pence })
       if (pence === null) result.unpriced++
@@ -881,17 +938,23 @@ function furnish(
   for (const one of wanted) {
     if (failed.has(one.productType)) continue
     // A pair of bedside tables is usual; a second sofa or bed is not, unless it is asked for.
-    const usual = ['bedside_table', 'dining_chair', 'cabinet', 'basin'].includes(one.productType)
+    const usual = ['bedside_table', 'table_lamp', 'dining_chair', 'cabinet', 'basin'].includes(one.productType)
       ? one.max
       : Math.min(one.max, Math.max(one.min, have.get(one.productType) ? 0 : 1))
     for (let count = one.min; count < usual; count++) {
       const got = add(one.productType, 0, lastOf.get(one.productType))
       if (typeof got === 'string') {
-        if (!count) result.skipped.push({ what: plain(one.productType), reason: got })
+        if (!count && !touches.includes(one)) result.skipped.push({ what: plain(one.productType), reason: got })
         break
       }
       lastOf.set(one.productType, got)
     }
+  }
+  // What had no table to stand on may have one now that the rest of the room is in.
+  for (const miss of result.skipped.filter((one) => one.reason === NO_TOP)) {
+    const type = must.find((one) => plain(one) === miss.what)
+    if (type && typeof add(type, 0) !== 'string')
+      result.skipped.splice(result.skipped.indexOf(miss), 1)
   }
   return { ...result, essentials }
 }
