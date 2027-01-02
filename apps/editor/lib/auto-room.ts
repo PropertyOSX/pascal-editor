@@ -92,6 +92,7 @@ export const ROOM_TYPES: { id: string; name: string }[] = [
   { id: 'bedroom', name: 'Bedroom' },
   { id: 'dining_room', name: 'Dining room' },
   { id: 'kitchen', name: 'Kitchen' },
+  { id: 'open_plan', name: 'Open plan kitchen and living' },
   { id: 'bathroom', name: 'Bathroom' },
   { id: 'office', name: 'Office' },
   { id: 'hallway', name: 'Hallway' },
@@ -100,6 +101,10 @@ export const ROOM_TYPES: { id: string; name: string }[] = [
 
 /** Bigger and more important first, so what a piece goes with is there before it. */
 const ORDER = [
+  'kitchen_run',
+  'kitchen_tall',
+  'kitchen_island',
+  'bar_stool',
   'bed',
   'sofa',
   'dining_table',
@@ -525,6 +530,15 @@ function furnish(
       .filter((one) => one.wanted > 0 && one.wanted < one.wall.width && one.far > 0)
       .sort((a, b) => a.far - b.far)
 
+  /** Seats go under what they belong to, so that does not count as in the way. */
+  function besides(one: Put, find: () => Spot | null) {
+    const own = standing.indexOf(one.box)
+    if (own >= 0) standing.splice(own, 1)
+    const spot = find()
+    if (own >= 0) standing.splice(own, 0, one.box)
+    return spot
+  }
+
   function spotFor(asset: Known<AssetInput>, type: string): Spot | null {
     const [wide = 1, , deep = 1] = asset.dimensions ?? []
     const first = (spots: (Spot | null)[], goesWith?: Put) =>
@@ -551,6 +565,79 @@ function furnish(
         })),
       )
     }
+    if (roomType === 'open_plan' && type === 'kitchen_run') {
+      // At one end, which leaves the length of the room to live in.
+      for (const wall of [...walls].sort((a, b) => a.width - b.width)) {
+        const spot = againstWall(asset, type, wall)
+        if (spot) return spot
+      }
+      return null
+    }
+    if (roomType === 'open_plan' && type === 'sofa' && the('kitchen_run')) {
+      // Along a side wall at the far end, so the TV can face it and the kitchen is behind.
+      const run = the('kitchen_run')!
+      const ahead = turned(run.spin, 0, 1)
+      const sides = walls
+        .filter((wall) => Math.abs(ahead.x * wall.normal.x + ahead.z * wall.normal.z) < 0.01)
+        .map((wall) => {
+          const away = (at: number) =>
+            Math.hypot(
+              wall.corner.x + wall.right.x * at - run.at.x,
+              wall.corner.z + wall.right.z * at - run.at.z,
+            )
+          const room = Math.min(wall.width / 2, wide / 2 + 0.8)
+          return { wall, wanted: away(0) > away(wall.width) ? room : wall.width - room }
+        })
+      return onWalls(asset, type, sides)
+    }
+    if (type === 'kitchen_island') {
+      const run = the('kitchen_run')
+      if (!run) return null
+      const out = (run.asset.dimensions?.[2] ?? 0.6) / 2 + deep / 2
+      // A metre to walk and open a dishwasher, and never under 900 mm.
+      return first(
+        [1, 1.1, 0.9].flatMap((gap) =>
+          [0, 0.3, -0.3, 0.6, -0.6].map((x) => ({
+            at: from(run, x, out + gap),
+            spin: run.spin,
+          })),
+        ),
+      )
+    }
+    if (type === 'kitchen_tall' && the('kitchen_run')) {
+      const run = the('kitchen_run')!
+      const beside = ((run.asset.dimensions?.[0] ?? 0) + wide) / 2 + 0.01
+      const wall = walls.find((one) => backs(run, one))
+      const spot =
+        wall &&
+        onWalls(
+          asset,
+          type,
+          [-1, 1].map((end) => ({ wall, wanted: middleOn(wall, run.box) + end * beside })),
+          false,
+        )
+      return spot || onWalls(asset, type)
+    }
+    if (type === 'bar_stool') {
+      const island = the('kitchen_island')
+      if (!island) return null
+      const [islandWide = 1, , islandDeep = 1] = island.asset.dimensions ?? []
+      const seats = Math.max(1, Math.floor(islandWide / 0.65))
+      // The top overhangs on the side away from the kitchen, and a stool tucks in under it.
+      return besides(island, () =>
+        first(
+          Array.from({ length: seats }, (_, i) => ({
+            at: from(
+              island,
+              ((i + 0.5) / seats - 0.5) * islandWide,
+              islandDeep / 2 + deep / 2 - 0.15,
+            ),
+            spin: island.spin + Math.PI,
+          })),
+          island,
+        ),
+      )
+    }
     if (type === 'dining_chair') {
       const table = the('dining_table', 'desk')
       if (!table) return null
@@ -571,12 +658,7 @@ function furnish(
           { at: from(table, end, 0), spin: table.spin - Math.PI / 2 },
           { at: from(table, -end, 0), spin: table.spin + Math.PI / 2 },
         )
-      // Chairs go under the table they belong to, so it does not count as in the way.
-      const own = standing.indexOf(table.box)
-      if (own >= 0) standing.splice(own, 1)
-      const spot = first(places, table)
-      if (own >= 0) standing.splice(own, 0, table.box)
-      return spot
+      return besides(table, () => first(places, table))
     }
     if (type === 'rug') {
       const under = the('coffee_table') ?? the('bed', 'dining_table')
@@ -661,17 +743,22 @@ function furnish(
     if (asset.attachTo === 'ceiling') {
       const ceiling = all.find((node) => node.type === 'ceiling')
       if (!ceiling || room.shape?.slopes?.length) return 'the ceiling is not flat'
-      const over = the('dining_table')?.at ?? { x: 0, z: 0 }
+      const over = the('kitchen_island', 'dining_table')?.at ?? { x: 0, z: 0 }
       if (hung.ceiling) return 'there is one there already'
       hung.ceiling = true
       return item(asset, ceiling.id, [over.x, -tall, over.z], 0)
     }
     const fixing = asset.roomFacts.fixingHeightMm
     const foot = fixing === null ? 1.5 - tall / 2 : fixing / 1000
-    const above = the(type === 'mirror' ? 'console_table' : 'sofa')
+    const above = the(type === 'mirror' ? 'console_table' : 'sofa', 'bed')
     const order = above ? [...walls].sort((a, b) => backs(above, b) - backs(above, a)) : clearest
     for (const wall of order) {
-      const wanted = above && backs(above, wall) ? middleOn(wall, above.box) : undefined
+      let wanted = above && backs(above, wall) ? middleOn(wall, above.box) : undefined
+      // Wall lights go one to each side of what is under them, or of the middle of the wall.
+      if (type === 'wall_light') {
+        const up = result.items.filter((one) => one.type === type).length
+        wanted = (wanted ?? wall.width / 2) + (up % 2 ? 1 : -1) * 0.85
+      }
       const face = outline.faces[wall.index]!
       for (const middle of along(wall.width, wide, wanted)) {
         const [u0, u1] = [middle - wide / 2, middle + wide / 2]
@@ -938,7 +1025,15 @@ function furnish(
   for (const one of wanted) {
     if (failed.has(one.productType)) continue
     // A pair of bedside tables is usual; a second sofa or bed is not, unless it is asked for.
-    const usual = ['bedside_table', 'table_lamp', 'dining_chair', 'cabinet', 'basin'].includes(one.productType)
+    const usual = [
+      'bedside_table',
+      'table_lamp',
+      'wall_light',
+      'dining_chair',
+      'bar_stool',
+      'cabinet',
+      'basin',
+    ].includes(one.productType)
       ? one.max
       : Math.min(one.max, Math.max(one.min, have.get(one.productType) ? 0 : 1))
     for (let count = one.min; count < usual; count++) {

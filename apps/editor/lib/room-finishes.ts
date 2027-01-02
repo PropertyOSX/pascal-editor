@@ -22,10 +22,13 @@ export function finishWrites(
       data: { slots: { ...(nodes[id] as { slots?: object }).slots, [slot]: ref } },
     })
     if (surface === 'wall') return roomWalls(nodes, room).map((wall) => onSlot(wall.id, wall.face))
+    const all = Object.values(nodes)
+    const zone = all.find((node) => node?.type === 'zone')
+    // The floor's look belongs to the room; Pascal works the slab under it out again and drops paint put there.
+    if (surface === 'floor' && zone)
+      return [{ id: zone.id, data: { floor: { ...zone.floor, finish: ref } } }]
     const type = surface === 'floor' ? 'slab' : 'ceiling'
-    return Object.values(nodes).flatMap((node) =>
-      node?.type === type ? [onSlot(node.id, 'surface')] : [],
-    )
+    return all.flatMap((node) => (node?.type === type ? [onSlot(node.id, 'surface')] : []))
   })
 }
 

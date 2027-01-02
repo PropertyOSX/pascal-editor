@@ -501,3 +501,74 @@ describe('where things go', () => {
     expect(design('bedroom', []).skipped.some((one) => /lamp/.test(one.what))).toBe(false)
   })
 })
+
+describe('kitchens', () => {
+  const pieces = [
+    product('run', 'kitchen_run', [4.2, 2.2, 0.63], {
+      clearanceMm: { front: 900, back: null, left: null, right: null },
+    }),
+    product('small-run', 'kitchen_run', [2.7, 2.2, 0.63], { roomTypes: ['kitchen'] }),
+    product('tall', 'kitchen_tall', [1.2, 2.2, 0.63], {}),
+    product('island', 'kitchen_island', [2.4, 0.9, 1], { placement: 'free_standing' }),
+    product('stool', 'bar_stool', [0.42, 0.88, 0.42], { placement: 'free_standing' }),
+  ]
+  const need = (productType: string, min: number, max = min) => ({
+    productType,
+    surface: 'object',
+    min,
+    max,
+  })
+  const style = {
+    id: 's',
+    code: 'warm',
+    name: 'Warm',
+    palette: ['#ffffff'],
+    preferredMaterials: [],
+    rooms: [
+      { roomType: 'kitchen', requirements: [need('kitchen_run', 1), need('kitchen_tall', 1)] },
+      {
+        roomType: 'open_plan',
+        requirements: [
+          need('kitchen_run', 1),
+          need('kitchen_island', 1),
+          need('bar_stool', 3),
+          need('dining_table', 1),
+          need('dining_chair', 4),
+          need('sofa', 1),
+          need('tv_unit', 1),
+        ],
+      },
+    ],
+  } as unknown as StudioStyle
+  const design = (roomType: string, width: number, length: number) => {
+    const { room: info, nodes } = room({ width, length, height: 2.4 })
+    return designRoom({
+      room: info,
+      nodes,
+      assets: [...CATALOGUE, ...pieces],
+      roomType,
+      style,
+      priceOf,
+    })
+  }
+  test('open plan: kitchen at one end, stools at the island, sofa and TV at the other', () => {
+    for (const [width, length] of [[6, 9], [7.5, 7]] as const) {
+      const { items, skipped } = design('open_plan', width, length)
+      expect(skipped).toEqual([])
+      const at = (type: string) => items.find((one) => one.type === type)!.node
+      const far = (a: ItemNode, b: ItemNode) =>
+        Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2])
+      const [run, island, sofa] = [at('kitchen_run'), at('kitchen_island'), at('sofa')]
+      // The island is square to the run with at least 900 mm between them.
+      expect(far(run, island)).toBeGreaterThanOrEqual(0.315 + 0.9 + 0.5 - 1e-6)
+      expect(far(run, sofa)).toBeGreaterThan(far(run, island))
+      expect(items.filter((one) => one.type === 'bar_stool')).toHaveLength(3)
+    }
+  })
+  test('a separate kitchen has room for its tall units beside the run or across from it', () => {
+    expect(design('kitchen', 3.2, 3.4).items.map((one) => one.type)).toEqual([
+      'kitchen_run',
+      'kitchen_tall',
+    ])
+  })
+})

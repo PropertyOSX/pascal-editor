@@ -1229,3 +1229,14 @@ Owner's decision: park this and come back to it. Notes only, nothing here is bui
 6. **Needs from the owner:** a real supplier range with sizes and prices.
 
 Also for later: a style with several colour combinations, and colours that choose furniture as well as walls and ceiling (today only style and materials choose furniture). The "Courtyard at Dusk" TV wall made today is a fixed 3.2 m model; as a recipe its arches would keep their shape while slats, bench and mosaic run to length. It and its coffee table are trial files, in neither Cocoon nor this repository.
+
+## 2027-01-02 · propertyos/customer-mode · change colours, and kitchens in Design my room
+
+- Picking a piece offers **Change colours**: each part its model names (`slot_…`) with our own finishes for furniture, the ones that suit it first, and "change all the same". `lib/item-colours.ts`, `components/item-colours.tsx`.
+- Design my room knows an open plan kitchen and living room. The kitchen run goes at one end, the island a metre from it, stools on its far side, and the sofa along a side wall at the other end. A separate kitchen puts its tall units beside the run or across from it.
+- Wall lights go one to each side of the sofa or bed.
+- Fixed: Design my room never changed the floor. It painted the slab, which Pascal works out again; it now sets the room's own floor finish, as painting by hand does.
+
+Checks: 20 room recipes at 36 room sizes laid out from a real range of 110 products, read back as plans; 390 library tests pass, 1 fails (failed before); no type errors, Biome clean. In a browser on a local copy: living rooms, a bedroom and a kitchen filled, a sofa recoloured.
+NOT checked: open plan in a browser (layout tests only), a real phone or graphics card.
+NOT deployed: waiting for the owner.

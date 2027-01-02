@@ -57,6 +57,7 @@ import type { RoomInfo } from '@/lib/property-rooms'
 import { topOver } from '@/lib/room-parts'
 import { STUDIO_PAINTS } from '@/lib/studio-paints'
 import { usePublishedCatalogue } from '@/lib/use-published-catalogue'
+import { ItemColours } from './item-colours'
 
 const HOLD_DELAY_MS = 380
 const HOLD_REPEAT_MS = 90
@@ -808,6 +809,9 @@ export function NavPanel({ room }: { room: RoomInfo }) {
         >
           {label.text}
         </div>
+      )}
+      {!inHand && selectedId && selected?.type === 'item' && (
+        <ItemColours itemId={selectedId} key={selectedId} />
       )}
       <SelfHiding picked={selectedId}>
         <h3 className="font-semibold text-xs">
