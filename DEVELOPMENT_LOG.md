@@ -1,10 +1,10 @@
 # PropertyOS development log
 
-## START HERE: where things stand (1 January 2027)
+## START HERE: where things stand (2 January 2027)
 
 Everything below this section is history, oldest first. This section is the summary; keep it true, and rewrite it rather than adding to it.
 
-**State.** Live site: app code `01bfb20c`, deployment `jjukly2cxn`, 1 January 2027. It includes fitted features, room design and pricing from Cocoon, which stay hidden until Cocoon publishes features and approved products. Cocoon runs `propertyos/catalogue-live` at `78ccce1`, deployment `5g9t4nzht6`, with its database updated.
+**State.** Live site: app code `0812908d`, deployment `qla17pfi9x`, 2 January 2027. It includes fitted features, room design and pricing from Cocoon, which stay hidden until Cocoon publishes features and approved products. Cocoon runs `propertyos/catalogue-live` at `78ccce1`, deployment `5g9t4nzht6`, with its database updated.
 
 **Words, in code and on screen.** A *style* is the look of a room. A *feature* is one fitted thing we build, such as a TV wall or wardrobe (`FittedFeature`). A *design* is the whole finished room, and nothing smaller. What customers make from their own pictures is *artwork*. Chimney breasts and alcoves are also called features inside `lib/room-shape.ts`; saved rooms hold that name, so it stays.
 
@@ -1180,4 +1180,4 @@ The owner agreed to take the placeholder prices off the live studio. `lib/studio
 To charge for fitting, put the owner's real rates, VAT included and in pence per m², in `SERVICE_RATES_PENCE_PER_M2`.
 
 Checks: `bun test lib proxy.test.ts`, with only the failures that were there before; Biome clean and no type errors in the changed files. NOT checked: the basket on the live site, signed in.
-Next: deploy this commit to `propertyos-studio` / `production`. To go back, redeploy `01bfb20c`.
+Live: deployment `qla17pfi9x` of `0812908d` SUCCEEDED and the health check answers. To go back, redeploy `01bfb20c`.
