@@ -7,10 +7,16 @@ import { useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
 import { NAV_EVENT, type NavCommand, navViewStore } from '@/lib/customer-nav'
-import { orbitView, type RoomInfo, surfaceView, wallView } from '@/lib/property-rooms'
+import {
+  orbitView,
+  type RoomInfo,
+  roomFillDistance,
+  surfaceView,
+  wallView,
+} from '@/lib/property-rooms'
 import { roomLevelId } from '@/lib/room-level'
-import { roomOutline } from '@/lib/room-shape'
 import { isSettledHungItem } from '@/lib/room-lock'
+import { roomOutline } from '@/lib/room-shape'
 
 export function CustomerMode() {
   useLayoutEffect(() => {
@@ -109,17 +115,24 @@ export function CustomerCamera({ room }: { room: RoomInfo }) {
   const showRoom = (c: CameraControlsImpl, animate: boolean) => {
     c.maxPolarAngle = sideLimit
     c.setTarget(view.target.x, view.target.y, view.target.z, animate)
-    c.rotateTo(Math.PI / 5, Math.PI / 3, animate)
-    c.dollyTo(view.start, animate)
+    const angles = { azimuth: Math.PI / 5, polar: Math.PI / 3 }
+    c.rotateTo(angles.azimuth, angles.polar, animate)
+    const lens = 'fov' in camera ? { fov: camera.fov as number, aspect: camera.aspect } : null
+    c.dollyTo(lens ? roomFillDistance(room, lens, angles) : view.start, animate)
   }
   useEffect(() => () => setLens(null), [])
+  // The controls arrive after the first render, and the viewer changes the camera for its own just after that.
+  // This runs once for each camera and size of room: new controls for the same camera keep the customer's view.
+  const opened = useRef('')
+  const size = [camera.uuid, x, y, z].join()
   useLayoutEffect(() => {
-    const c = control.current
-    if (!c) return
-    showRoom(c, false)
-    c.update(0)
+    // For a moment the old controls are still here beside the new camera.
+    if (!live || live.camera !== camera || opened.current === size) return
+    opened.current = size
+    showRoom(live, false)
+    live.update(0)
     useEditor.getState().setOpeningCameraSettled(true)
-  }, [x, y, z, view.start, view.target.x, view.target.y, view.target.z])
+  }, [live, size])
   useEffect(() => {
     const onView = (event: Event) => {
       const c = control.current

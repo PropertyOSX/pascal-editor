@@ -42,6 +42,33 @@ export function orbitView({ width, length, height }: RoomInfo) {
   }
 }
 
+/**
+ * How far back the camera stands for the whole room to fill the picture. `azimuth` and `polar` are
+ * the camera's own angles; `fill` is the share of the picture, across or up, the room may take.
+ */
+export function roomFillDistance(
+  { width, length, height }: RoomInfo,
+  lens: { fov: number; aspect: number },
+  { azimuth, polar }: { azimuth: number; polar: number },
+  fill = 0.84,
+) {
+  const { target } = orbitView({ width, length, height } as RoomInfo)
+  const up = Math.tan((lens.fov * Math.PI) / 360) * fill
+  const across = up * lens.aspect
+  const [sa, ca, sp, cp] = [Math.sin(azimuth), Math.cos(azimuth), Math.sin(polar), Math.cos(polar)]
+  let distance = 0
+  for (const x of [-width / 2, width / 2])
+    for (const y of [0, height])
+      for (const z of [-length / 2, length / 2]) {
+        const [dx, dy, dz] = [x - target.x, y - target.y, z - target.z]
+        const towards = dx * sp * sa + dy * cp + dz * sp * ca
+        const right = Math.abs(dx * ca - dz * sa)
+        const rise = Math.abs(-dx * cp * sa + dy * sp - dz * cp * ca)
+        distance = Math.max(distance, towards + right / across, towards + rise / up)
+      }
+  return distance
+}
+
 // Square-on to one of the main walls (0 is Wall 1), from the room side, whole wall in frame.
 export function wallView(room: RoomInfo, index: number, fovDegrees: number, aspect: number) {
   const { height } = room

@@ -22,6 +22,7 @@ Everything below this section is history, oldest first. This section is the summ
 | Import room | `components/import-room.tsx`, `lib/scan-file.ts`, `lib/room-scan.ts`, `lib/room-fittings.ts` |
 | Make your own | `components/artwork-maker.tsx`, `components/artwork-mover.tsx`, `lib/artwork-area.ts`, `lib/artwork-on-wall.ts`, `lib/put-artwork-on-wall.ts`, `lib/maker-layout.ts` |
 | 3D rooms | `components/walkthrough.tsx`, `components/photo-bridge.tsx` and the service in `services/photo-render` (`walkthrough.py`, `maker.py`, `viewer/`) |
+| Moving furniture | `components/furniture-mover.tsx` (pointer and drawing), `lib/furniture-drag.ts` (where it may go) |
 | Basket and prices | `lib/basket.ts`, `lib/property-cart.ts`, `lib/catalogue-prices.ts` |
 | Fitted features | `lib/feature.ts` (reading and pricing), `lib/feature-fit.ts` (fitting to a wall), `components/feature-details.tsx`; worked examples in `lib/fixtures/features.ts` |
 | Filling and designing a room | `lib/auto-room.ts`, `lib/room-finishes.ts`, `lib/room-changes.ts`, `components/room-designer.tsx` |
@@ -1181,3 +1182,18 @@ To charge for fitting, put the owner's real rates, VAT included and in pence per
 
 Checks: `bun test lib proxy.test.ts`, with only the failures that were there before; Biome clean and no type errors in the changed files. NOT checked: the basket on the live site, signed in.
 Live: deployment `qla17pfi9x` of `0812908d` SUCCEEDED and the health check answers. To go back, redeploy `01bfb20c`.
+
+## 2027-01-02 · propertyos/customer-mode · press and drag to move furniture
+
+The owner found moving furniture erratic beside other room planners. Measured here: pressing on a piece and dragging turned the camera and drew a select box, and the piece never moved. It only moved by Pascal's click, carry, click, which let it leave the room and drew a grid, measurements and a warning.
+
+Now, in the customer room only:
+- `FurnitureMover` takes the press before the camera or Pascal, as `ArtworkMover` does. The piece follows the pointer or finger, stays in the room, goes flat to a wall within 12 cm and turns red where something stands or a door needs the space. Let go on red, it goes to the last clear place. Small things go on and off tables. The room is written once, as one undo step; Escape cancels. Going on or off a table is written by Pascal's own `createPlacementFamilyGesture`.
+- Pointing at or over a wall means the foot of that wall. Without that, pieces jumped about near the horizon.
+- `Editor` has a new opt-in prop `plainCanvas`: no placing grid, no room name pill, no drag-to-select box. The professional editor is unchanged.
+- The room fills the screen on opening (`roomFillDistance`). The opening view had never been applied: the viewer swaps its camera just after the first render, and the view was set on the old one.
+- The Navigation panel folds away while a piece is being dragged.
+
+Checks, in a browser on a local copy: drag to walls, over another piece, above the horizon; on, along and off a table; undo of each; click only selects; reopened after saving; a finger at phone size; empty space still turns the view; placing from the catalogue. 15 new tests; `bun test lib proxy.test.ts` has only the failures it had before; editor component tests, types and Biome clean.
+NOT checked: how smooth it is on a real computer or phone (no graphics card here), L-shaped rooms and lofts in the browser (tests only), dragging an artwork again after this change.
+NOT deployed: waiting for the owner to see the clip and say so. Then deploy this branch to `propertyos-studio` / `production`. To go back, redeploy `0812908d`.

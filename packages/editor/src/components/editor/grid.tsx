@@ -42,6 +42,7 @@ export const Grid = ({
   fadeDistance = 100,
   fadeStrength = 1,
   revealRadius = 10,
+  hidden = false,
 }: {
   cellSize?: number
   cellThickness?: number
@@ -52,6 +53,8 @@ export const Grid = ({
   fadeDistance?: number
   fadeStrength?: number
   revealRadius?: number
+  /** Never drawn; its pointer events still run, as tools place things by them. */
+  hidden?: boolean
 }) => {
   const immersive = useImmersiveXRPresentation()
   const isDark = useViewer((state) => getSceneTheme(state.sceneTheme).appearance === 'dark')
@@ -415,7 +418,7 @@ export const Grid = ({
     baseAlphaUniform.value = 0
     cellSizeUniform.value = editorState.gridSnapStep
     patchAlphaUniform.value = 1.5
-    gridRef.current.visible = snapPatchVisible && !lostTargetRef.current
+    gridRef.current.visible = snapPatchVisible && !lostTargetRef.current && !hidden
   })
 
   // Pass the geometry as a prop instead of a JSX child so the mesh

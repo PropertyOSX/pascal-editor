@@ -46,6 +46,7 @@ import { CurtainFreeze } from './curtain'
 import { CustomerCamera, CustomerMode, WallTabs } from './customer-camera'
 import { EditorNavbar } from './editor-navbar'
 import { FloorKeeper } from './floor-keeper'
+import { FurnitureMover } from './furniture-mover'
 import { KitchenCommands } from './kitchen-browser'
 import { NavPanel } from './nav-panel'
 import { OpenCatalogue } from './open-catalogue'
@@ -519,12 +520,14 @@ function SceneEditor({
               <PhotoBridge />
               <ClearWalls room={room} />
               <ArtworkMover room={room} />
+              <FurnitureMover room={room} />
             </>
           ) : undefined
         }
         disablePostFx={lightPreview}
         floatingPanels={Boolean(room)}
         levelSelector={!room}
+        plainCanvas={Boolean(room)}
         toolDock={!room}
         immersive={vr?.session ? vr.immersive : undefined}
         layoutVersion="v2"

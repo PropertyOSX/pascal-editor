@@ -306,6 +306,8 @@ export interface EditorProps {
   /** Host-owned content mounted inside the editor's React Three Fiber scene. */
   viewerSceneSlot?: ReactNode
   cameraControlsSlot?: ReactNode
+  /** No placing grid, room name labels or drag-to-select box: a host with its own way of moving things. */
+  plainCanvas?: boolean
   /** Host-owned SVG content mounted in the transformed floor-plan scene. */
   floorplanSceneSlot?: ReactNode
 
@@ -984,9 +986,17 @@ function PaintCursorBadge({
 // Subscribes to `gridSnapStep` so the visible grid cell size matches whatever
 // the wall draft tool snaps to — otherwise the cursor lands between visible
 // grid lines when the user picks a finer snap (0.25 / 0.1 / 0.05).
-function SnapAwareGrid() {
+function SnapAwareGrid({ hidden }: { hidden: boolean }) {
   const gridSnapStep = useEditor((s) => s.gridSnapStep)
-  return <Grid cellColor="#aaa" cellSize={gridSnapStep} fadeDistance={500} sectionColor="#ccc" />
+  return (
+    <Grid
+      cellColor="#aaa"
+      cellSize={gridSnapStep}
+      fadeDistance={500}
+      hidden={hidden}
+      sectionColor="#ccc"
+    />
+  )
 }
 
 // ── Viewer scene content: memoized so <Viewer> doesn't re-render on mode/viewMode changes ──
@@ -1000,6 +1010,7 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
   onThumbnailCapture,
   viewerSceneSlot,
   cameraControlsSlot,
+  plainCanvas = false,
   presentationsReady,
 }: {
   isVersionPreviewMode: boolean
@@ -1010,6 +1021,7 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
   onThumbnailCapture?: (blob: Blob, cameraData: SnapshotCameraData) => void
   viewerSceneSlot?: ReactNode
   cameraControlsSlot?: ReactNode
+  plainCanvas?: boolean
   presentationsReady: boolean
 }) {
   // Studio mode is a clean render/snapshot surface — no selection or editing
@@ -1023,7 +1035,7 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
     <>
       <SceneEnvironment />
       {!(isFirstPersonMode || isStudioMode || isCaptureMode) && <SelectionManager />}
-      {!(noEditing || isXRMode) && <BoxSelectTool />}
+      {!(noEditing || isXRMode || plainCanvas) && <BoxSelectTool />}
       {!noEditing && <EditorHandleHitPriority />}
       {!noEditing && <NodeArrowHandles />}
       {!noEditing && <FootprintHeightHandle />}
@@ -1037,7 +1049,7 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
       {!(noEditing || isXRMode) && <FloatingActionMenu />}
       {!(noEditing || isXRMode) && <GroupFloatingActionMenu />}
       {!(noEditing || isXRMode) && <FloatingBuildingActionMenu />}
-      {!(noEditing || isXRMode) && <RoomLabels3D />}
+      {!(noEditing || isXRMode || plainCanvas) && <RoomLabels3D />}
       {!(isFirstPersonMode || isXRMode) && <WallMeasurementLabel />}
       <ExportManager />
       {isFirstPersonMode ? <ViewerZoneSystem /> : <ZoneSystem />}
@@ -1046,7 +1058,7 @@ const ViewerSceneContent = memo(function ViewerSceneContent({
       {!noEditing && <SelectionAffordanceManager />}
       <RoofEditSystem />
       <StairEditSystem />
-      {!(isLoading || isFirstPersonMode) && <SnapAwareGrid />}
+      {!(isLoading || isFirstPersonMode) && <SnapAwareGrid hidden={plainCanvas} />}
       {!(isLoading || noEditing) && <ToolManager />}
       {isFirstPersonMode && <FirstPersonControls />}
       {isCaptureMode && !isXRMode && <CaptureCameraRig />}
@@ -1293,6 +1305,7 @@ const ViewerCanvas = memo(function ViewerCanvas({
   sceneDataPending,
   viewerSceneSlot,
   cameraControlsSlot,
+  plainCanvas,
   floorplanSceneSlot,
   disablePostFx = false,
   immersive,
@@ -1315,6 +1328,7 @@ const ViewerCanvas = memo(function ViewerCanvas({
   presentationsReady: boolean
   sceneDataPending: boolean
   viewerSceneSlot?: ReactNode
+  plainCanvas?: boolean
   cameraControlsSlot?: ReactNode
   floorplanSceneSlot?: ReactNode
   disablePostFx?: boolean
@@ -1514,6 +1528,7 @@ const ViewerCanvas = memo(function ViewerCanvas({
                   onThumbnailCapture={onThumbnailCapture}
                   presentationsReady={presentationsReady}
                   cameraControlsSlot={cameraControlsSlot}
+                  plainCanvas={plainCanvas}
                   viewerSceneSlot={viewerSceneSlot}
                 />
               </Viewer>
@@ -1679,6 +1694,7 @@ function EditorContent({
   multiSelectionFooter,
   viewerSceneSlot,
   cameraControlsSlot,
+  plainCanvas,
   floorplanSceneSlot,
   projectId,
   onLoad,
@@ -2084,6 +2100,7 @@ function EditorContent({
       sceneReadyKey={sceneReadyKey}
       showLoader={showLoader}
       cameraControlsSlot={cameraControlsSlot}
+      plainCanvas={plainCanvas}
       viewerSceneSlot={viewerSceneSlot}
       floorplanSceneSlot={floorplanSceneSlot}
       immersive={immersive}

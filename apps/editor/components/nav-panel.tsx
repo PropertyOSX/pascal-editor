@@ -613,6 +613,11 @@ function SelfHiding({ picked, children }: { picked: string | undefined; children
     window.addEventListener('pointerdown', onPress, true)
     return () => window.removeEventListener('pointerdown', onPress, true)
   }, [tuck])
+  // Taking hold of a piece picks it, which opens this; it must not cover the floor the piece is going over.
+  const dragging = useViewer((state) => state.inputDragging)
+  useEffect(() => {
+    if (dragging) tuck()
+  }, [dragging, tuck])
   return (
     <>
       <button
