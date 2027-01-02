@@ -4,7 +4,7 @@
 
 Everything below this section is history, oldest first. This section is the summary; keep it true, and rewrite it rather than adding to it.
 
-**State.** Live site: app code `0812908d`, deployment `qla17pfi9x`, 2 January 2027. It includes fitted features, room design and pricing from Cocoon, which stay hidden until Cocoon publishes features and approved products. Cocoon runs `propertyos/catalogue-live` at `78ccce1`, deployment `5g9t4nzht6`, with its database updated.
+**State.** Live site: app code `7967618f`, deployment `s0pupi4m2v`, 2 January 2027. It includes fitted features, room design and pricing from Cocoon, which stay hidden until Cocoon publishes features and approved products. Cocoon runs `propertyos/catalogue-live` at `78ccce1`, deployment `5g9t4nzht6`, with its database updated.
 
 **Words, in code and on screen.** A *style* is the look of a room. A *feature* is one fitted thing we build, such as a TV wall or wardrobe (`FittedFeature`). A *design* is the whole finished room, and nothing smaller. What customers make from their own pictures is *artwork*. Chimney breasts and alcoves are also called features inside `lib/room-shape.ts`; saved rooms hold that name, so it stays.
 
@@ -1196,4 +1196,4 @@ Now, in the customer room only:
 
 Checks, in a browser on a local copy: drag to walls, over another piece, above the horizon; on, along and off a table; undo of each; click only selects; reopened after saving; a finger at phone size; empty space still turns the view; placing from the catalogue. 15 new tests; `bun test lib proxy.test.ts` has only the failures it had before; editor component tests, types and Biome clean.
 NOT checked: how smooth it is on a real computer or phone (no graphics card here), L-shaped rooms and lofts in the browser (tests only), dragging an artwork again after this change.
-NOT deployed: waiting for the owner to see the clip and say so. Then deploy this branch to `propertyos-studio` / `production`. To go back, redeploy `0812908d`.
+Live on the owner's yes: deployment `s0pupi4m2v` of `7967618f` SUCCEEDED and the health check answers. Not yet seen signed in on the live site. To go back, redeploy `0812908d`.
