@@ -12,6 +12,7 @@ import { blankRoom } from './property-scenes'
 import { finishFittingPence, finishWrites } from './room-finishes'
 import { CUSTOMER_ROOM_LOCK } from './room-lock'
 
+const rates = { walls: 1800, ceiling: 1600, floor: 4500 }
 const info = { number: 1, width: 4, length: 5, height: 2.4 }
 const graph = blankRoom(info)
 const nodes = graph.nodes as unknown as Record<string, AnyNode>
@@ -20,12 +21,15 @@ const feature = readFeature(TV_WALL, 'https://cocoon.example.com')!
 test('a finish goes on the room side of every wall, and is charged as the basket charges it', () => {
   const writes = finishWrites(nodes, info, [{ surface: 'wall', material: { id: 'sage' } }])
   expect(writes).toHaveLength(4)
-  expect(finishFittingPence(nodes, info, 'floor')).toBe(20 * 4500)
+  expect(finishFittingPence(nodes, info, 'floor', rates)).toBe(20 * 4500)
   const painted = { ...nodes }
   for (const { id, data } of writes) painted[id] = { ...painted[id], ...data } as AnyNode
-  const cart = roomCart({ id: 'r', name: 'R' }, painted as never, info)
+  const cart = roomCart({ id: 'r', name: 'R' }, painted as never, info, cataloguePrices(), rates)
   expect(cart.services.map((one) => one.id)).toEqual(['walls'])
-  expect(finishFittingPence(nodes, info, 'wall')).toBe(cart.servicesTotal)
+  expect(finishFittingPence(nodes, info, 'wall', rates)).toBe(cart.servicesTotal)
+  expect(finishFittingPence(painted, info, 'wall', rates)).toBe(0)
+  // With no rate there is no price, rather than a free wall.
+  expect(finishFittingPence(nodes, info, 'wall')).toBeNull()
   expect(finishFittingPence(painted, info, 'wall')).toBe(0)
 })
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { formatPence } from '@/lib/basket'
+import { priceText, totalText } from '@/lib/basket'
 import type { PropertyCart } from '@/lib/property-cart'
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
@@ -9,6 +9,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /** The property's master cart: a summary that opens into a room-by-room breakdown. */
 export function PropertyCartButton({ cart }: { cart: PropertyCart }) {
   const [open, setOpen] = useState(false)
+  const lines = cart.rooms.flatMap((room) => [...room.items, ...room.services])
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
@@ -24,7 +25,7 @@ export function PropertyCartButton({ cart }: { cart: PropertyCart }) {
         type="button"
       >
         Property basket · {plural(cart.rooms.length, 'room')} · {plural(cart.itemCount, 'item')} ·{' '}
-        {plural(cart.serviceCount, 'service')} · {formatPence(cart.total)}
+        {plural(cart.serviceCount, 'service')} · {totalText(lines)}
       </button>
       {open && (
         <div className="cartBackdrop" onClick={() => setOpen(false)} role="presentation">
@@ -51,11 +52,11 @@ export function PropertyCartButton({ cart }: { cart: PropertyCart }) {
                 <section key={room.id}>
                   <div className="cartRow cartRoomTitle">
                     <h4>{room.name}</h4>
-                    <span>{formatPence(room.total)}</span>
+                    <span>{totalText([...room.items, ...room.services])}</span>
                   </div>
                   <div className="cartRow cartTier">
                     <strong>Items</strong>
-                    <span>{formatPence(room.itemsTotal)}</span>
+                    <span>{totalText(room.items)}</span>
                   </div>
                   {room.items.length ? (
                     room.items.map((line) => (
@@ -64,9 +65,7 @@ export function PropertyCartButton({ cart }: { cart: PropertyCart }) {
                           {line.name}
                           <small>{line.includes}</small>
                         </span>
-                        <span>
-                          {line.pence === null ? 'Price on request' : formatPence(line.pence)}
-                        </span>
+                        <span>{priceText(line.pence)}</span>
                       </div>
                     ))
                   ) : (
@@ -74,7 +73,7 @@ export function PropertyCartButton({ cart }: { cart: PropertyCart }) {
                   )}
                   <div className="cartRow cartTier">
                     <strong>Services</strong>
-                    <span>{formatPence(room.servicesTotal)}</span>
+                    <span>{totalText(room.services)}</span>
                   </div>
                   {room.services.length ? (
                     room.services.map((line) => (
@@ -82,7 +81,7 @@ export function PropertyCartButton({ cart }: { cart: PropertyCart }) {
                         <span>
                           {line.name} ({Math.round(line.area * 10) / 10} m²)
                         </span>
-                        <span>{formatPence(line.pence)}</span>
+                        <span>{priceText(line.pence)}</span>
                       </div>
                     ))
                   ) : (
@@ -95,7 +94,7 @@ export function PropertyCartButton({ cart }: { cart: PropertyCart }) {
               <small>All prices are supply and fit. Shows each room as last saved.</small>
               <div className="cartRow cartGrand">
                 <span>Total</span>
-                <span>{formatPence(cart.total)}</span>
+                <span>{totalText(lines)}</span>
               </div>
             </div>
           </div>

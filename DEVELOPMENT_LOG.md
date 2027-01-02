@@ -1172,3 +1172,12 @@ Next: in Cocoon press "Check every file", approve tags, enter prices and fitting
 - Supplier files need textures, exact sizes and finishes, prices with the VAT basis, and written permission to show them on a customer website. Check size, materials, file weight and rights before publishing any.
 - A handover was written for the Cocoon developer. Only one of us edits a repository at a time.
 - Open jobs for Cocoon are in its own private log.
+
+## 2027-01-02 · propertyos/customer-mode · no made-up prices
+
+The owner agreed to take the placeholder prices off the live studio. `lib/studio-prices.ts` held invented rates for walls, ceilings and floors and two invented furniture prices. The furniture prices are gone and each rate is now `null`, which reads "Price on request". A total never passes for the whole price: it says "Price on request" when nothing in it has a price, or "£899.00 + 1 on request" when some do. Design my room does the same, and with a budget set it leaves out finishes with no price.
+
+To charge for fitting, put the owner's real rates, VAT included and in pence per m², in `SERVICE_RATES_PENCE_PER_M2`.
+
+Checks: `bun test lib proxy.test.ts`, with only the failures that were there before; Biome clean and no type errors in the changed files. NOT checked: the basket on the live site, signed in.
+Next: deploy this commit to `propertyos-studio` / `production`. To go back, redeploy `01bfb20c`.

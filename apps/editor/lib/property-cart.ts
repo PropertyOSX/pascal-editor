@@ -1,4 +1,11 @@
-import { type BasketLine, basketLines, basketTotal, type ServiceLine, serviceLines } from './basket'
+import {
+  type BasketLine,
+  basketLines,
+  basketTotal,
+  type ServiceLine,
+  type ServiceRates,
+  serviceLines,
+} from './basket'
 import { cataloguePrices, type Prices } from './catalogue-prices'
 import { SERVICE_RATES_PENCE_PER_M2 } from './studio-prices'
 
@@ -28,9 +35,10 @@ export function roomCart(
   nodes: Nodes,
   size: RoomSize,
   prices: Prices = cataloguePrices(),
+  rates: ServiceRates = SERVICE_RATES_PENCE_PER_M2,
 ): RoomCart {
   const items = basketLines(nodes, prices)
-  const services = serviceLines(nodes, size, SERVICE_RATES_PENCE_PER_M2)
+  const services = serviceLines(nodes, size, rates)
   const itemsTotal = basketTotal(items)
   const servicesTotal = basketTotal(services)
   return { ...room, items, services, itemsTotal, servicesTotal, total: itemsTotal + servicesTotal }

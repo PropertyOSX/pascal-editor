@@ -30,12 +30,13 @@ type BasketNode = {
   parameters?: unknown
 }
 
-export type ServiceRates = { walls: number; ceiling: number; floor: number }
+/** Pence per square metre; null is "Price on request". */
+export type ServiceRates = Record<'walls' | 'ceiling' | 'floor', number | null>
 export type ServiceLine = {
   id: 'walls' | 'ceiling' | 'floor'
   name: string
   area: number
-  pence: number
+  pence: number | null
 }
 
 export type BasketLine = { id: string; name: string; pence: number | null; includes: string }
@@ -156,7 +157,9 @@ export function serviceLines(
   )
   const lines: ServiceLine[] = []
   const add = (id: ServiceLine['id'], name: string, area: number) => {
-    if (area > 0) lines.push({ id, name, area, pence: Math.round(area * rates[id]) })
+    const rate = rates[id]
+    if (area > 0)
+      lines.push({ id, name, area, pence: rate === null ? null : Math.round(area * rate) })
   }
   add('walls', 'Supply and fit wall finish', wallArea + roof.walls)
   const flat = sizes ? flatCeilingArea(room) : floorArea
@@ -167,6 +170,18 @@ export function serviceLines(
 
 export const formatPence = (pence: number) =>
   new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(pence / 100)
+
+/** One line's price in words. */
+export const priceText = (pence: number | null) =>
+  pence === null ? 'Price on request' : formatPence(pence)
+
+/** A total in words. It never passes for the whole price while a line in it has none. */
+export function totalText(lines: { pence: number | null }[]) {
+  const unpriced = lines.filter((line) => line.pence === null).length
+  if (!unpriced) return formatPence(basketTotal(lines))
+  if (unpriced === lines.length) return 'Price on request'
+  return `${formatPence(basketTotal(lines))} + ${unpriced} on request`
+}
 
 /**
  * Where a price label floats in the room, in world metres: just above a floor item, beside a wall

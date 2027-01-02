@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FeaturePicture } from '@/components/feature-picture'
 import { designRoom, fillable, type PlannedFinish, ROOM_TYPES } from '@/lib/auto-room'
-import { formatPence } from '@/lib/basket'
+import { formatPence, priceText } from '@/lib/basket'
 import type { RoomInfo } from '@/lib/property-rooms'
 import { applyRoomDesign } from '@/lib/room-changes'
 import { finishFittingPence } from '@/lib/room-finishes'
@@ -225,9 +225,7 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
                   src={one.node.asset.thumbnail}
                 />
                 <span className="min-w-0 flex-1 truncate">{one.name}</span>
-                <span className="text-zinc-300">
-                  {one.pence === null ? 'Price on request' : formatPence(one.pence)}
-                </span>
+                <span className="text-zinc-300">{priceText(one.pence)}</span>
               </li>
             ))}
             {planned?.finishes.map((one: PlannedFinish) => (
@@ -239,7 +237,7 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
                 <span className="min-w-0 flex-1 truncate">
                   {SURFACES[one.surface]}: {one.material.label}
                 </span>
-                <span className="text-zinc-300">{formatPence(one.pence)}</span>
+                <span className="text-zinc-300">{priceText(one.pence)}</span>
               </li>
             ))}
           </ul>
@@ -258,9 +256,13 @@ function Planner({ room, onClose }: { room: RoomInfo; onClose: () => void }) {
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-white/10 border-t pt-3">
           <div>
-            <div className="font-semibold">{formatPence(planned?.pence ?? 0)}</div>
+            <div className="font-semibold">
+              {planned?.unpriced && !planned.pence
+                ? 'Price on request'
+                : formatPence(planned?.pence ?? 0)}
+            </div>
             <div className="text-[11px] text-zinc-400">
-              {planned?.unpriced ? `plus ${planned.unpriced} on request. ` : ''}
+              {planned?.unpriced && planned.pence ? `plus ${planned.unpriced} on request. ` : ''}
               What is already in the room stays.
             </div>
           </div>

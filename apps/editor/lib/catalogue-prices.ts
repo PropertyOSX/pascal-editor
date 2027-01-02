@@ -1,7 +1,6 @@
 import type { Recipe } from '@pascal-app/core/procedural-items'
 import { type FittedFeature, featureRefOf, priceFeature, readOffer, withVat } from './feature'
 import type { StudioCatalogue } from './studio-catalogue'
-import { priceInPence } from './studio-prices'
 
 export type Prices = {
   /** One of a product, VAT included; null is "Price on request". */
@@ -44,7 +43,7 @@ export function cataloguePrices({ assets, materials, features } = NONE): Prices 
   )
   const byId = new Map<string, FittedFeature>(features.map((feature) => [feature.id, feature]))
   return {
-    item: (id) => (items.has(id) ? items.get(id)! : priceInPence(id)),
+    item: (id) => items.get(id) ?? null,
     feature: (node) => {
       const ref = featureRefOf(node)
       const feature = ref && byId.get(ref.id)

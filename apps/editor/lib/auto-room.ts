@@ -175,7 +175,7 @@ export type PlannedItem = { node: ItemNode; type: string; name: string; pence: n
 export type PlannedFinish = {
   surface: 'wall' | 'floor' | 'ceiling'
   material: MaterialCatalogItem
-  pence: number
+  pence: number | null
 }
 export type PlannedFeature = {
   node: ProceduralItemNode
@@ -213,7 +213,7 @@ type Plan = {
   /** What a feature costs as it is fitted here. */
   featurePence?: (node: ProceduralItemNode) => number | null
   /** What having a finish fitted costs in this room. */
-  finishPence?: (surface: PlannedFinish['surface']) => number
+  finishPence?: (surface: PlannedFinish['surface']) => number | null
 }
 
 /** The piece of furniture a kind of feature does the job of, so the room is not given both. */
@@ -858,8 +858,13 @@ function furnish(
             a.id.localeCompare(b.id),
         )
       const pence = finishPence(surface)
-      if (!found.length || pence > left) {
-        const reason = found.length ? 'over the budget' : `nothing approved in ${style.name} yet`
+      const unknown = limited && pence === null
+      if (!found.length || unknown || (pence ?? 0) > left) {
+        const reason = !found.length
+          ? `nothing approved in ${style.name} yet`
+          : unknown
+            ? 'it has no price yet'
+            : 'over the budget'
         result.skipped.push({
           what: need.productType === 'paint' ? `${surface} paint` : plain(need.productType),
           reason,
@@ -867,8 +872,9 @@ function furnish(
         continue
       }
       result.finishes.push({ surface, material: found[variant % found.length]!, pence })
-      result.pence += pence
-      left -= pence
+      if (pence === null) result.unpriced++
+      result.pence += pence ?? 0
+      left -= pence ?? 0
     }
   }
 

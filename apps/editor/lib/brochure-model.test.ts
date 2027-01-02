@@ -115,7 +115,7 @@ describe('brochure model', () => {
   })
 
   test('a missing price says so', () => {
-    expect(priceText(entries[3]!, cataloguePrices())).toBe('£899.00')
+    expect(priceText(entries[3]!, { ...cataloguePrices(), item: () => 89900 })).toBe('£899.00')
     expect(priceText(entries[4]!, cataloguePrices())).toBe('Price on request')
     expect(priceText(entries[0]!, cataloguePrices())).toBe('Price on request')
   })

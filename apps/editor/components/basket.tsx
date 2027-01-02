@@ -6,7 +6,14 @@ import { Html } from '@react-three/drei'
 import { ShoppingBasket, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { basketLines, basketTotal, formatPence, itemLabelPoint, serviceLines } from '@/lib/basket'
+import {
+  basketLines,
+  formatPence,
+  itemLabelPoint,
+  priceText,
+  serviceLines,
+  totalText,
+} from '@/lib/basket'
 import { useCurtainOpen } from '@/lib/curtain-state'
 import type { RoomInfo } from '@/lib/property-rooms'
 import { SERVICE_RATES_PENCE_PER_M2 } from '@/lib/studio-prices'
@@ -45,9 +52,7 @@ export function Basket({ room }: { room: RoomInfo }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
   if (hidden) return null
-  const itemsTotal = basketTotal(lines)
-  const servicesTotal = basketTotal(services)
-  const total = itemsTotal + servicesTotal
+  const total = totalText([...lines, ...services])
   const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
   return (
     <>
@@ -58,7 +63,7 @@ export function Basket({ room }: { room: RoomInfo }) {
         type="button"
       >
         <ShoppingBasket className="h-3.5 w-3.5" />
-        {plural(lines.length, 'item')} · {plural(services.length, 'service')} · {formatPence(total)}
+        {plural(lines.length, 'item')} · {plural(services.length, 'service')} · {total}
       </button>
       {open &&
         createPortal(
@@ -89,7 +94,7 @@ export function Basket({ room }: { room: RoomInfo }) {
                 <section>
                   <div className="mb-1 flex justify-between border-white/10 border-b pb-1 font-medium">
                     <h3>Items</h3>
-                    <span>{formatPence(itemsTotal)}</span>
+                    <span>{totalText(lines)}</span>
                   </div>
                   {lines.length ? (
                     <ul className="divide-y divide-white/5">
@@ -99,9 +104,7 @@ export function Basket({ room }: { room: RoomInfo }) {
                             <span className="block truncate">{line.name}</span>
                             <span className="block text-xs text-zinc-400">{line.includes}</span>
                           </span>
-                          <span className="text-zinc-300">
-                            {line.pence === null ? 'Price on request' : formatPence(line.pence)}
-                          </span>
+                          <span className="text-zinc-300">{priceText(line.pence)}</span>
                           <button
                             aria-label={`Remove ${line.name} from the room`}
                             className="rounded p-1.5 hover:bg-white/10"
@@ -120,7 +123,7 @@ export function Basket({ room }: { room: RoomInfo }) {
                 <section>
                   <div className="mb-1 flex justify-between border-white/10 border-b pb-1 font-medium">
                     <h3>Services</h3>
-                    <span>{formatPence(servicesTotal)}</span>
+                    <span>{totalText(services)}</span>
                   </div>
                   {services.length ? (
                     <ul className="divide-y divide-white/5">
@@ -129,7 +132,7 @@ export function Basket({ room }: { room: RoomInfo }) {
                           <span className="min-w-0 flex-1">
                             {line.name} ({Math.round(line.area * 10) / 10} m²)
                           </span>
-                          <span className="text-zinc-300">{formatPence(line.pence)}</span>
+                          <span className="text-zinc-300">{priceText(line.pence)}</span>
                         </li>
                       ))}
                     </ul>
@@ -142,7 +145,7 @@ export function Basket({ room }: { room: RoomInfo }) {
                 <p className="text-xs text-zinc-400">All prices are supply and fit.</p>
                 <div className="mt-1 flex justify-between font-semibold text-base">
                   <span>Total</span>
-                  <span>{formatPence(total)}</span>
+                  <span>{total}</span>
                 </div>
               </div>
             </div>
